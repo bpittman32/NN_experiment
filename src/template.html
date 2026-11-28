@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Race Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday lab bench: a toy you poke at, with honest telemetry
+   IDEA a night race circuit seen from the timing tower, with a pit-wall telemetry board
+   PICTURE the live track: asphalt, kerbs, grass, cars learning to drive, the leader's eyes drawn
+   COLOUR grass green field, asphalt charcoal, kerb red/white, leader yellow, rivals cyan
+   TYPE Saira Condensed (timing boards) + Inter
+   LAYOUT title, track full width, controls; telemetry + chart beside settings; stacks on phone */
+:root{color-scheme:dark;--bg:#0f1a12;--panel:#16221a;--edge:#2a3a2e;--ink:#eef3ee;--mute:#a9b8ab;--yel:#ffd21f;--cy:#4fd8ff;--red:#ff3b30;--grn:#2f7d3a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Saira Condensed",Inter,sans-serif}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;letter-spacing:-.01em;margin:0;font-weight:800}
+h2{font-size:24px;margin:0 0 10px;font-weight:600}
+.wrap{max-width:1240px;margin:0 auto;padding:16px max(16px,3vw) 40px}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin-bottom:10px}
+.top p{margin:0;color:var(--mute);font-size:15px}
+.stage{position:relative;width:100%;aspect-ratio:1000/740;background:var(--grn);border-radius:10px;overflow:hidden;border:1px solid var(--edge)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;left:10px;top:8px;display:flex;gap:14px;pointer-events:none;text-shadow:0 1px 3px #000}
+.hud div{font-family:"Saira Condensed",sans-serif;font-size:clamp(15px,2.6vw,22px);font-weight:600;line-height:1.1}
+.hud small{display:block;font:12px Inter,sans-serif;color:#d8e6da}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+button,select,input[type=text],textarea{font:16px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--edge);border-radius:8px}
+button,select{min-height:44px;padding:0 14px;cursor:pointer}
+button:hover,select:hover{border-color:#4a6450}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--yel);outline-offset:2px}
+button.on{background:var(--yel);color:#141414;border-color:var(--yel);font-weight:600}
+.seg{display:flex;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-width:48px}
+.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:14px 16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:10px;margin-bottom:12px}
+.num{font-size:30px;font-weight:600;line-height:1;white-space:nowrap}
+.lab{font-size:13px;color:var(--mute)}
+.meter{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3.5em;align-items:center;gap:8px;font-size:14px;margin:6px 0}
+.meter .t{height:12px;background:#0c140e;border-radius:6px;position:relative;overflow:hidden}
+.meter .f{position:absolute;top:0;bottom:0;background:var(--yel)}
+.meter .v{text-align:right;font-variant-numeric:tabular-nums}
+.fig{position:relative;height:220px;margin-top:8px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:13px Inter,sans-serif;fill:var(--mute)}
+.set{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.5em;align-items:center;gap:8px;margin:8px 0;font-size:15px}
+.set output{text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--yel);height:32px}
+textarea{width:100%;height:90px;padding:8px;font:13px ui-monospace,monospace}
+.note{font-size:14px;color:var(--mute);margin:6px 0 0}
+.err{color:#ff8a80}
+table.rec{width:100%;border-collapse:collapse;font-size:15px}
+table.rec th{text-align:left;font-weight:600;color:var(--mute);font-size:13px;padding:6px 8px 6px 0;border-bottom:1px solid var(--edge)}
+table.rec td{padding:8px 8px 8px 0;border-bottom:1px solid var(--edge);vertical-align:top}
+table.rec td.t{white-space:nowrap;font-variant-numeric:tabular-nums}
+table.rec td.t b{font-family:"Saira Condensed",Inter,sans-serif;font-size:21px;font-weight:600}
+table.rec td.t small{display:block;color:var(--mute);font-size:13px}
+table.rec tr.now td:first-child{color:var(--yel);font-weight:600}
+table.rec button{min-height:36px;padding:0 10px;font-size:14px;margin-top:6px}
+.scroll{overflow-x:auto}
+@keyframes flash{from{background:rgba(255,210,31,.35)}to{background:transparent}}
+table.rec td.new{animation:flash 2.5s ease-out}
+@media(prefers-reduced-motion:reduce){table.rec td.new{animation:none}}
+details.grp{border-top:1px solid var(--edge);padding:4px 0}
+details.grp summary{cursor:pointer;min-height:48px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;padding:6px 0;font-family:"Saira Condensed",Inter,sans-serif;font-size:20px;font-weight:600;list-style:none;user-select:none}
+details.grp summary::-webkit-details-marker{display:none}
+details.grp summary::after{content:"";width:10px;height:10px;border-right:2.5px solid var(--yel);border-bottom:2.5px solid var(--yel);transform:rotate(45deg) translate(-3px,-3px);transition:transform .15s}
+details.grp[open] summary::after{transform:rotate(-135deg) translate(-3px,-3px)}
+details.grp summary small{grid-column:1;grid-row:2;font:13px Inter,sans-serif;color:var(--mute)}
+details.grp summary::after{grid-column:2;grid-row:1/3}
+details.grp summary:focus-visible{outline:2px solid var(--yel);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){details.grp summary::after{transition:none}}
+.set select{width:100%}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
+.chk input{width:22px;height:22px;accent-color:var(--yel)}
+.nnfig{position:relative;height:clamp(240px,34vw,340px)}
+.nnfig canvas{position:absolute;inset:0;width:100%;height:100%}
+#bApply.pending{background:var(--yel);color:#141414;border-color:var(--yel);font-weight:600}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:16px;margin-top:16px}
+.how p{margin:4px 0 0;font-size:15px;color:#d3ddd4}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>Race Lab</h1>
+    <p>Small neural nets learn to drive by evolution. Same code runs here and on Claude's side.</p>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud"><div><span id="hGen">0</span><small>generation</small></div><div><span id="hAlive">0</span><small>alive</small></div><div><span id="hMode">Evolving</span><small>mode</small></div><div><span id="hMap">Kidney</span><small id="hNext">map</small></div></div>
+  </div>
+
+  <div class="bar">
+    <button id="bPlay" class="on">Pause</button>
+    <div class="seg" id="speed"><button data-s="1" class="on">1×</button><button data-s="4">4×</button><button data-s="16">16×</button><button data-s="max">Max</button></div>
+    <select id="selTrack" aria-label="Track"></select>
+    <button id="bWatch">Watch best</button>
+    <button id="bReset">New population</button>
+  </div>
+  <div class="bar">
+    <select id="selRot" aria-label="Rotate maps"><option value="0">Rotate maps: off</option><option value="g1">Every generation</option><option value="g3">Every 3 generations</option><option value="g10">Every 10 generations</option><option value="s30">Every 30 seconds</option><option value="s120">Every 2 minutes</option></select>
+    <select id="selPool" aria-label="Map pool"><option value="all">Pool: all maps + random</option><option value="named">Pool: named maps</option><option value="random">Pool: random only</option></select>
+    <button id="bNext">Next map now</button>
+    <button id="bWake">Keep screen on</button>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Telemetry</h2>
+      <div class="stats">
+        <div><div class="num" id="sLaps">0.00</div><div class="lab">best distance, laps</div></div>
+        <div><div class="num" id="sLap">–</div><div class="lab">best lap ever</div></div>
+        <div><div class="num" id="sFin">0</div><div class="lab" id="sFinL">finished 3 laps</div></div>
+      </div>
+      <p class="note" id="sParts" style="margin:-4px 0 10px">Score breakdown appears after the first generation.</p>
+      <div class="lab">Leader's controls, live</div>
+      <div class="meter"><span>Steering</span><div class="t"><div class="f" id="mSteer"></div></div><span class="v" id="vSteer">0</span></div>
+      <div class="meter"><span>Gas</span><div class="t"><div class="f" id="mThr"></div></div><span class="v" id="vThr">0</span></div>
+      <div class="meter"><span>Brake</span><div class="t"><div class="f" id="mBrk" style="background:var(--red)"></div></div><span class="v" id="vBrk">0</span></div>
+      <div class="meter"><span>Speed</span><div class="t"><div class="f" id="mSpd"></div></div><span class="v" id="vSpd">0</span></div>
+      <div class="meter"><span>Side slip</span><div class="t"><div class="f" id="mSlip" style="background:var(--red)"></div></div><span class="v" id="vSlip">0</span></div>
+      <div class="lab" style="margin-top:12px" id="chartL">Distance per generation (yellow best, cyan average, out of 3 laps)</div>
+      <div class="fig"><svg id="chart"></svg></div>
+    </div>
+
+    <div class="panel">
+      <h2>Settings</h2>
+      <div id="sets"></div>
+      <p class="note" id="pend">Car, track and training changes apply right away. Eyes and brain changes need a restart.</p>
+      <button id="bApply" style="margin-top:8px;align-self:flex-start">Apply and restart</button>
+      <h2 style="margin-top:20px">Drivers</h2>
+      <div class="bar" style="margin-top:0">
+        <select id="selPre" aria-label="Pretrained driver"><option value="">Load Claude's driver…</option><option value="kidney">Trained on Kidney</option><option value="technical">Trained on Technical</option><option value="hairpin">Trained on Hairpins</option><option value="random">Trained on 200 random maps</option></select>
+        <button id="bSeed">Restart from best brain</button>
+        <button id="bCopy">Copy best brain</button>
+      </div>
+      <textarea id="taBrain" aria-label="Brain JSON" placeholder="Paste a brain JSON here, then Load"></textarea>
+      <div class="bar"><button id="bLoad">Load pasted brain</button></div>
+      <p class="note" id="msg">Drivers trained on one track can be tested on the others.</p>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2>Best times</h2>
+    <div class="scroll"><table class="rec"><thead><tr><th>Map</th><th>Stock lap</th><th>Any setup</th></tr></thead><tbody id="recBody"></tbody></table></div>
+    <p class="note">Stock counts only laps driven with the default car, a dry track, normal width and no oil, so those times compare fairly. Any setup takes every lap. Laps count from evolving and from watching.</p>
+    <div class="bar"><button id="bRecClear">Clear records</button></div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <h2>Leader's brain, live</h2>
+    <div class="nnfig"><canvas id="nn"></canvas></div>
+    <p class="note" id="nnNote">Each dot is a neuron: orange is firing positive, blue negative. Lines show signal flowing right now, brighter for stronger.</p>
+  </div>
+
+  <div class="how">
+    <div><h2>Eyes</h2><p>Each car sees only distance rays fanned across its field of view (7 rays over 150° to start), plus speed, turn rate and sideways slip, its inner ear. No map, no GPS.</p></div>
+    <div><h2>Brain</h2><p>A small network from eyes to steering and throttle/brake. You choose its layers, neuron type, one combined pedal or separate gas and brake, and memory: memory neurons feed their output back in as input on the next tick, so the car can remember what it saw a moment ago.</p></div>
+    <div><h2>Learning</h2><p>Each generation the elites carry over unchanged and the rest are bred from parents picked by the selection method, then mutated. The score is distance, plus the speed reward, minus the smoothness and safety penalties you set.</p></div>
+    <div><h2>Maps</h2><p>Nine hand-built circuits plus a generator that makes a new valid random track on demand. Rotating maps forces drivers to learn driving, not memorise one circuit.</p></div>
+    <div><h2>Physics</h2><p>Tires have a grip limit. Take a corner too fast and the car slides wide, so good drivers learn to brake before the turn.</p></div>
+  </div>
+</div>
+
+<script>/*SIM*/</script>
+<script>
+{
+const S = RaceSim;
+const PRE = /*BRAINS*/;
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const opts = Object.assign({}, S.DEFAULTS, { nLayers: 1, n1: 10, n2: 8, n3: 6, seed: (Math.random() * 1e9) | 0 });
+const BRAIN0 = { rays: 7, fov: 150, nLayers: 1, n1: 10, act: 'tanh', memory: 0 };
+let ev, running = true, speed = '1', mode = 'evolve', watch = null, trail = [], bg = null, view = null, respawn = 0;
+
+const F0 = v => v, F2 = v => (+v).toFixed(2);
+// [key, label, type r=range s=select c=check, a, b, step | options, format, group, kind live|track|restart, showIf]
+const SETS = [
+  ['pop', 'Population', 'r', 20, 150, 5, F0, 'eyes', 'live'],
+  ['rays', 'Eye rays', 'r', 3, 15, 1, F0, 'eyes', 'restart'],
+  ['fov', 'Field of view', 'r', 30, 300, 10, v => v + '°', 'eyes', 'restart'],
+  ['nLayers', 'Hidden layers', 'r', 1, 3, 1, F0, 'brain', 'restart'],
+  ['n1', 'Layer 1 neurons', 'r', 2, 24, 1, F0, 'brain', 'restart'],
+  ['n2', 'Layer 2 neurons', 'r', 2, 24, 1, F0, 'brain', 'restart', () => opts.nLayers >= 2],
+  ['n3', 'Layer 3 neurons', 'r', 2, 24, 1, F0, 'brain', 'restart', () => opts.nLayers >= 3],
+  ['act', 'Neuron type', 's', [['tanh', 'Tanh: smooth, −1 to 1'], ['relu', 'ReLU: off, or straight line'], ['leaky', 'Leaky ReLU'], ['sigmoid', 'Sigmoid: 0 to 1'], ['sine', 'Sine: wavy'], ['step', 'Step: on/off only']], 0, 0, null, 'brain', 'restart'],
+  ['memory', 'Memory neurons', 'r', 0, 4, 1, F0, 'brain', 'restart'],
+  ['pedals', 'Pedals', 's', [['combined', 'One output: gas or brake'], ['separate', 'Separate gas and brake']], 0, 0, null, 'brain', 'restart'],
+  ['accel', 'Engine power', 'r', 100, 500, 10, F0, 'car', 'live'],
+  ['brake', 'Brakes', 'r', 150, 900, 10, F0, 'car', 'live'],
+  ['drag', 'Air drag', 'r', 0.15, 0.8, 0.01, F2, 'car', 'live'],
+  ['steerRate', 'Steering speed', 'r', 1, 15, 0.5, F0, 'car', 'live'],
+  ['maxSteer', 'Steering lock', 'r', 0.2, 0.9, 0.05, v => Math.round(v * 57.3) + '°', 'car', 'live'],
+  ['grip', 'Tire grip', 'r', 250, 900, 10, F0, 'car', 'live'],
+  ['surface', 'Surface', 's', [['dry', 'Dry'], ['wet', 'Wet: 60 % grip'], ['ice', 'Ice: 25 % grip']], 0, 0, null, 'car', 'live'],
+  ['width', 'Track width', 'r', 0.7, 1.4, 0.05, v => Math.round(v * 100) + ' %', 'car', 'track'],
+  ['oil', 'Oil patches', 'r', 0, 12, 1, F0, 'car', 'track'],
+  ['wSpeed', 'Reward speed', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live'],
+  ['wSmooth', 'Punish twitchy steering', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live'],
+  ['wSafe', 'Punish wall brushes', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live'],
+  ['select', 'Selection', 's', [['tournament', 'Tournament'], ['roulette', 'Roulette, by score'], ['truncation', 'Top 25 % only']], 0, 0, null, 'train', 'live'],
+  ['tourK', 'Tournament size', 'r', 2, 10, 1, F0, 'train', 'live', () => opts.select === 'tournament'],
+  ['cross', 'Crossover', 's', [['uniform', 'Uniform, gene by gene'], ['onepoint', 'One-point splice'], ['none', 'None, mutation only']], 0, 0, null, 'train', 'live'],
+  ['mutRate', 'Mutation rate', 'r', 0.01, 0.4, 0.01, F2, 'train', 'live'],
+  ['mutSize', 'Mutation size', 'r', 0.05, 1, 0.05, F2, 'train', 'live'],
+  ['anneal', 'Shrink mutations over time', 'c', 0, 0, 0, null, 'train', 'live'],
+  ['elite', 'Elites kept', 'r', 0, 10, 1, F0, 'train', 'live'],
+  ['maxTime', 'Time limit', 'r', 20, 120, 5, v => v + ' s', 'train', 'live'],
+  ['laps', 'Laps to finish', 'r', 1, 5, 1, F0, 'train', 'live']
+];
+const GROUPS = [['eyes', 'Eyes and population'], ['brain', 'Brain'], ['car', 'Car and conditions'], ['train', 'Training and scoring']];
+let openGrp = {}; try { openGrp = JSON.parse(localStorage.getItem('racelab.open') || '{}'); } catch (e) {}
+$('sets').innerHTML = GROUPS.map(([g, name]) => `<details class="grp" data-g="${g}" ${openGrp[g] ? 'open' : ''}><summary>${name}<small id="sum_${g}"></small></summary>` +
+  SETS.filter(x => x[7] === g).map(([k, l, t, a, b, st]) => t === 'r'
+    ? `<label class="set" id="w_${k}" for="r_${k}"><span>${l}</span><input type="range" id="r_${k}" min="${a}" max="${b}" step="${st}"><output id="o_${k}"></output></label>`
+    : t === 's' ? `<label class="set" id="w_${k}" for="r_${k}"><span>${l}</span><select id="r_${k}" style="grid-column:span 2">${a.map(o => `<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>`
+    : `<label class="chk" id="w_${k}" for="r_${k}"><input type="checkbox" id="r_${k}"><span>${l}</span></label>`).join('') + '</details>').join('');
+for (const d of document.querySelectorAll('details.grp')) d.addEventListener('toggle', () => { openGrp[d.dataset.g] = d.open; try { localStorage.setItem('racelab.open', JSON.stringify(openGrp)); } catch (e) {} });
+let pending = false;
+function syncSets() {
+  for (const [k, , t, , , , f, , , showIf] of SETS) {
+    const el = $('r_' + k);
+    if (t === 'c') el.checked = !!opts[k]; else el.value = opts[k];
+    if (t === 'r') $('o_' + k).textContent = f(+opts[k]);
+    $('w_' + k).style.display = showIf && !showIf() ? 'none' : '';
+  }
+  const sumTxt = {
+    eyes: `${opts.pop} cars · ${opts.rays} rays · ${opts.fov}°`,
+    brain: `${[opts.n1, opts.n2, opts.n3].slice(0, opts.nLayers).join('–')} ${opts.act}${opts.memory ? ' · mem ' + opts.memory : ''}${opts.pedals === 'separate' ? ' · 2 pedals' : ''}`,
+    car: `${S.SURFACES[opts.surface].name}${opts.oil ? ' · ' + opts.oil + ' oil' : ''}${opts.width !== 1 ? ' · ' + Math.round(opts.width * 100) + ' % wide' : ''}`,
+    train: `${opts.select}${opts.anneal ? ' · shrinking' : ''} · ${opts.laps} lap${opts.laps > 1 ? 's' : ''}`
+  };
+  for (const g in sumTxt) $('sum_' + g).textContent = sumTxt[g];
+}
+function setPending(on) { pending = on; $('bApply').classList.toggle('pending', on); $('pend').textContent = on ? 'Brain or eye changes are waiting. Apply and restart to use them.' : 'Car, track and training changes apply right away. Eyes and brain changes need a restart.'; }
+for (const [k, , t, , , , , , kind] of SETS) $('r_' + k).addEventListener(t === 'r' ? 'input' : 'change', e => {
+  const v = t === 'c' ? e.target.checked : t === 's' ? e.target.value : +e.target.value;
+  opts[k] = v;
+  if (kind === 'restart') setPending(true);
+  else if (ev) {
+    ev.cfg[k] = v;
+    if (k === 'mutSize' || (k === 'anneal' && v)) ev.mutNow = ev.cfg.mutSize;
+    if (kind === 'track') { ev.rebuildTrack(); bg = null; watch = null; trail = []; }
+    if (k === 'surface') bg = null;
+    if (k === 'laps') { drawChart(); $('sFinL').textContent = 'finished ' + v + ' lap' + (v > 1 ? 's' : ''); }
+  }
+  syncSets();
+});
+function hiddenFromOpts() { opts.hidden = [opts.n1, opts.n2, opts.n3].slice(0, opts.nLayers); }
+$('selTrack').innerHTML = Object.entries(S.TRACKS).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join('') + '<option value="rnd">Random (new)</option>';
+let rot = '0', pool = 'all', rotGens = 0, rotClock = 0, rotDue = false, lastT = performance.now();
+
+function build(keep) {
+  const old = ev;
+  hiddenFromOpts(); setPending(false);
+  ev = S.Evolver(opts);
+  if (keep && old && old.layers.join() === ev.layers.join()) {
+    ev.brains = old.brains; ev.gen = old.gen; ev.history = old.history; ev.bestEver = old.bestEver; ev.reset();
+  }
+  bg = null; trail = []; watch = null; $('hMap').textContent = ev.track.name;
+  drawChart();
+}
+function setMode(m) {
+  mode = m; $('hMode').textContent = m === 'watch' ? 'Watching best' : 'Evolving';
+  $('bWatch').textContent = m === 'watch' ? 'Back to evolving' : 'Watch best';
+  $('bWatch').classList.toggle('on', m === 'watch'); watch = null; trail = [];
+}
+function setMap(def, why) {
+  setTimeout(renderRecords, 0);
+  opts.trackDef = def; ev.setTrack(def); bg = null; watch = null; trail = [];
+  $('hMap').textContent = def.name; rotGens = 0; rotClock = 0; rotDue = false;
+  const named = Object.keys(S.TRACKS).find(k => S.TRACKS[k] === def);
+  $('selTrack').value = named || 'rnd';
+  if (why) say(why);
+}
+function pickMap() {
+  const names = Object.keys(S.TRACKS).filter(k => S.TRACKS[k].name !== ev.track.name);
+  const useRnd = pool === 'random' || (pool === 'all' && Math.random() < 0.5);
+  return useRnd ? S.randomTrackDef((Math.random() * 1e9) | 0) : S.TRACKS[names[Math.floor(Math.random() * names.length)]];
+}
+function rotLabel() {
+  if (rot === '0') return 'map';
+  if (rot[0] === 'g') { const n = +rot.slice(1) - rotGens; return 'next map in ' + n + ' gen' + (n === 1 ? '' : 's'); }
+  return rotDue ? 'next map at gen end' : 'next map in ' + Math.max(0, Math.ceil(+rot.slice(1) - rotClock)) + 's';
+}
+function say(t, bad) { $('msg').textContent = t; $('msg').className = 'note' + (bad ? ' err' : ''); }
+
+// ---------- drawing ----------
+function fit() {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  const s = Math.min(cv.width / 1000, cv.height / 740);
+  view = { s, ox: (cv.width - 1000 * s) / 2, oy: (cv.height - 740 * s) / 2 + 20 * s };
+  bg = null;
+}
+function poly(c, pts) { c.moveTo(pts[0][0], pts[0][1]); for (const p of pts) c.lineTo(p[0], p[1]); c.closePath(); }
+function drawBg() {
+  bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
+  const c = bg.getContext('2d'), t = ev.track;
+  const g = c.createLinearGradient(0, 0, 0, bg.height); g.addColorStop(0, '#2e7a39'); g.addColorStop(1, '#245f2d');
+  c.fillStyle = g; c.fillRect(0, 0, bg.width, bg.height);
+  c.save(); c.translate(view.ox, view.oy); c.scale(view.s, view.s);
+  // mown-grass stripes
+  c.fillStyle = 'rgba(255,255,255,.035)'; for (let x = -100; x < 1100; x += 80) c.fillRect(x, -100, 40, 1000);
+  c.beginPath(); poly(c, t.left); poly(c, t.right);
+  c.fillStyle = '#2b2e33'; c.fill('evenodd');
+  const sf = ev.cfg.surface;
+  if (sf !== 'dry') { c.fillStyle = sf === 'wet' ? 'rgba(70,115,175,.28)' : 'rgba(205,232,255,.42)'; c.fill('evenodd'); }
+  for (const o of t.oil || []) {
+    const gO = c.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
+    gO.addColorStop(0, 'rgba(5,5,8,.95)'); gO.addColorStop(.75, 'rgba(10,10,20,.85)'); gO.addColorStop(1, 'rgba(10,10,20,0)');
+    c.fillStyle = gO; c.beginPath(); c.arc(o.x, o.y, o.r, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(160,110,255,.45)'; c.lineWidth = 1.5; c.beginPath(); c.arc(o.x - o.r * .2, o.y - o.r * .15, o.r * .55, .4, 2.6); c.stroke();
+    c.strokeStyle = 'rgba(80,220,200,.35)'; c.beginPath(); c.arc(o.x + o.r * .1, o.y + o.r * .1, o.r * .4, 3.5, 5.6); c.stroke();
+  }
+  // kerbs
+  for (const w of [t.left, t.right]) {
+    c.lineWidth = 4;
+    for (let i = 0; i < w.length; i++) {
+      const a = w[i], b = w[(i + 1) % w.length];
+      c.strokeStyle = (Math.floor(i / 2) % 2) ? '#f2f2f2' : '#e0352b';
+      c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+    }
+  }
+  // centre dashes and start line
+  c.setLineDash([10, 14]); c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 1.5;
+  c.beginPath(); poly(c, t.center); c.stroke(); c.setLineDash([]);
+  const p = t.center[0], tn = t.tan[0], hw = t.hw;
+  for (let k = 0; k < 8; k++) for (let j = 0; j < 2; j++) {
+    c.fillStyle = (k + j) % 2 ? '#111' : '#fff';
+    const u = -hw + (2 * hw) * k / 8, x = p[0] - tn[1] * u + tn[0] * (j * 5 - 5), y = p[1] + tn[0] * u + tn[1] * (j * 5 - 5);
+    c.save(); c.translate(x, y); c.rotate(Math.atan2(tn[1], tn[0])); c.fillRect(0, 0, 5, 2 * hw / 8 + .5); c.restore();
+  }
+  c.restore();
+}
+function carShape(c, car, col, a) {
+  c.save(); c.translate(car.x, car.y); c.rotate(car.h); c.globalAlpha = a;
+  c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(-8, -3.5, 18, 9);
+  c.fillStyle = col; c.fillRect(-9, -4.5, 18, 9);
+  c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(1, -3.5, 4, 7);
+  c.restore();
+}
+function rays(c, car) {
+  if (!car.rays) return;
+  const n = ev.cfg.rays, fov = ev.cfg.fov * Math.PI / 180;
+  c.lineWidth = 1.2;
+  car.rays.forEach((d, r) => {
+    const a = car.h + (n === 1 ? 0 : -fov / 2 + fov * r / (n - 1));
+    const x = car.x + Math.cos(a) * d, y = car.y + Math.sin(a) * d;
+    c.strokeStyle = 'rgba(255,210,31,.5)'; c.beginPath(); c.moveTo(car.x, car.y); c.lineTo(x, y); c.stroke();
+    if (d < ev.cfg.rayRange) { c.fillStyle = '#ffd21f'; c.beginPath(); c.arc(x, y, 2.5, 0, 7); c.fill(); }
+  });
+}
+function leader() {
+  if (mode === 'watch') return watch;
+  let best = null;
+  for (const c of ev.cars) if (c.alive && (!best || c.progress > best.progress)) best = c;
+  return best || ev.cars.reduce((a, b) => (b.best > a.best ? b : a));
+}
+const nn = $('nn'), nctx = nn.getContext('2d'), rec = [];
+let nnTick = 0;
+function nnLabels() {
+  const c = ev.cfg, a = [];
+  for (let i = 0; i < c.rays; i++) a.push('eye ' + (i + 1));
+  a.push('speed', 'turn', 'slip');
+  for (let i = 0; i < c.memory; i++) a.push('mem ' + (i + 1));
+  return a;
+}
+function drawNN(L) {
+  const d = Math.min(2, window.devicePixelRatio || 1), W = Math.round(nn.clientWidth * d), H = Math.round(nn.clientHeight * d);
+  if (!W) return;
+  if (nn.width !== W || nn.height !== H) { nn.width = W; nn.height = H; }
+  nctx.clearRect(0, 0, W, H);
+  if (!L || !L.lastIn) return;
+  S.netForward(ev.layers, L.brain, L.lastIn, ev.cfg.act, rec);
+  const lay = ev.layers, nL = lay.length, padL = 64 * d, padR = 120 * d, top = 12 * d, bot = 12 * d;
+  const X = l => padL + (W - padL - padR) * l / (nL - 1);
+  const Y = (l, i) => top + (H - top - bot) * (lay[l] === 1 ? .5 : i / (lay[l] - 1));
+  const w = L.brain;
+  let o = 0;
+  nctx.lineWidth = 1.2 * d;
+  for (let l = 0; l < nL - 1; l++) {
+    const nin = lay[l], nout = lay[l + 1];
+    for (let j = 0; j < nout; j++) {
+      for (let i = 0; i < nin; i++) {
+        const sig = w[o + i] * rec[l][i], a = Math.min(.85, Math.abs(sig) / 1.6);
+        if (a > .04) { nctx.strokeStyle = sig > 0 ? `rgba(255,176,46,${a})` : `rgba(79,216,255,${a})`; nctx.beginPath(); nctx.moveTo(X(l), Y(l, i)); nctx.lineTo(X(l + 1), Y(l + 1, j)); nctx.stroke(); }
+      }
+      o += nin + 1;
+    }
+  }
+  const maxN = Math.max(...lay), r = Math.max(3 * d, Math.min(9 * d, (H - top - bot) / maxN / 2.6));
+  const labIn = nnLabels(), labOut = (ev.cfg.pedals === 'separate' ? ['steer', 'gas', 'brake'] : ['steer', 'gas']).concat(Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)));
+  nctx.font = `${13 * d}px Inter, system-ui, sans-serif`; nctx.textBaseline = 'middle';
+  for (let l = 0; l < nL; l++) for (let i = 0; i < lay[l]; i++) {
+    const v = Math.max(-1, Math.min(1, rec[l][i] || 0)), x = X(l), y = Y(l, i);
+    nctx.fillStyle = '#0c140e'; nctx.beginPath(); nctx.arc(x, y, r + 1.5 * d, 0, 7); nctx.fill();
+    nctx.fillStyle = v >= 0 ? `rgba(255,176,46,${.15 + .85 * v})` : `rgba(79,216,255,${.15 - .85 * v})`;
+    nctx.beginPath(); nctx.arc(x, y, r, 0, 7); nctx.fill();
+    const showLab = lay[l] * 15 * d < H - top - bot || i % 2 === 0;
+    if (l === 0 && showLab) { nctx.fillStyle = '#a9b8ab'; nctx.textAlign = 'right'; nctx.fillText(labIn[i] || '', x - r - 6 * d, y); }
+    if (l === nL - 1) { nctx.fillStyle = '#eef3ee'; nctx.textAlign = 'left'; nctx.fillText(labOut[i] + ' ' + (v >= 0 ? '+' : '') + v.toFixed(2), x + r + 6 * d, y); }
+  }
+}
+function draw() {
+  if (!view) fit();
+  if (!bg) drawBg();
+  ctx.drawImage(bg, 0, 0);
+  ctx.save(); ctx.translate(view.ox, view.oy); ctx.scale(view.s, view.s);
+  const L = leader();
+  if (mode === 'evolve') {
+    for (const c of ev.cars) if (c.alive && c !== L) carShape(ctx, c, '#4fd8ff', .75);
+  } else if (trail.length > 1) {
+    for (let i = 1; i < trail.length; i++) {
+      const v = Math.min(1, trail[i][2] / 340);
+      ctx.strokeStyle = `hsl(${200 - v * 160},90%,60%)`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(trail[i - 1][0], trail[i - 1][1]); ctx.lineTo(trail[i][0], trail[i][1]); ctx.stroke();
+    }
+  }
+  if (L) { rays(ctx, L); carShape(ctx, L, '#ffd21f', L.alive ? 1 : .5); }
+  ctx.restore();
+  // telemetry
+  $('hGen').textContent = ev.gen;
+  $('hAlive').textContent = mode === 'watch' ? (watch && watch.alive ? '1/1' : '0/1') : ev.alive() + '/' + ev.cars.length;
+  if ((nnTick = (nnTick + 1) % 3) === 0) drawNN(L);
+  if (L) {
+    const sp = Math.hypot(L.vx, L.vy), st = L.out[0] || 0, gas = L.gas || 0, brk = L.brk || 0;
+    bi('mSteer', st); $('vSteer').textContent = st.toFixed(2);
+    one('mThr', gas); $('vThr').textContent = gas.toFixed(2);
+    one('mBrk', brk); $('vBrk').textContent = brk.toFixed(2);
+    one('mSpd', sp / 400); $('vSpd').textContent = sp.toFixed(0);
+    one('mSlip', Math.abs(L.slip) / 120); $('vSlip').textContent = Math.abs(L.slip).toFixed(0);
+  }
+}
+function bi(id, v) { const e = $(id), w = Math.min(1, Math.abs(v)) * 50; e.style.left = (v < 0 ? 50 - w : 50) + '%'; e.style.width = w + '%'; e.style.background = v < 0 && id === 'mThr' ? 'var(--red)' : ''; }
+function one(id, v) { const e = $(id); e.style.left = 0; e.style.width = Math.min(100, v * 100) + '%'; }
+
+function drawChart() {
+  const s = $('chart'), W = s.clientWidth, H = s.clientHeight, h = ev ? ev.history : [];
+  if (!W) return;
+  const m = { l: 30, r: 10, t: 8, b: 22 }, iw = W - m.l - m.r, ih = H - m.t - m.b, n = Math.max(h.length, 10);
+  const LP = ev ? ev.cfg.laps : 3, X = i => m.l + iw * i / Math.max(1, n - 1), Y = v => m.t + ih * (1 - Math.min(v, LP) / LP);
+  let o = '';
+  $('chartL').textContent = 'Distance per generation (yellow best, cyan average, out of ' + LP + ' lap' + (LP > 1 ? 's' : '') + ')';
+  for (let v = 0; v <= LP; v++) o += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2a3a2e"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  let prev = null;
+  const changes = h.filter((r, i) => i && r.track !== h[i - 1].track).length;
+  if (changes <= 25) h.forEach((r, i) => { if (prev && r.track !== prev) o += `<line x1="${X(i)}" x2="${X(i)}" y1="${m.t}" y2="${H - m.b}" stroke="#a9b8ab" stroke-dasharray="3 4"/>`; prev = r.track; });
+  const line = (k, col, w) => h.length ? `<polyline fill="none" stroke="${col}" stroke-width="${w}" points="${h.map((r, i) => X(i).toFixed(1) + ',' + Y(r[k]).toFixed(1)).join(' ')}"/>` : '';
+  o += line('avgLaps', '#4fd8ff', 1.5) + line('bestLaps', '#ffd21f', 2.5);
+  o += `<text x="${m.l}" y="${H - 4}">gen 0</text><text x="${W - m.r}" y="${H - 4}" text-anchor="end">gen ${Math.max(0, n - 1)}</text>`;
+  if (!h.length) o += `<text x="${m.l + iw / 2}" y="${m.t + ih / 2}" text-anchor="middle">First generation running…</text>`;
+  s.innerHTML = o;
+}
+const ro = new ResizeObserver(() => { fit(); drawChart(); });
+ro.observe($('stage')); const ro2 = new ResizeObserver(drawChart); ro2.observe($('chart'));
+
+function onGen(rec) {
+  saveState();
+  if (rec.lapBrain) checkRecord(rec.bestLap, rec.lapBrain);
+  { const p = rec.parts, f = v => Math.round(v).toLocaleString();
+    $('sParts').textContent = `Last best score ${f(rec.best)} = distance ${f(p.distance)}` + (p.speed ? ` + speed ${f(p.speed)}` : '') + (p.smooth ? ` − twitch ${f(-p.smooth)}` : '') + (p.safe ? ` − walls ${f(-p.safe)}` : '') + (ev.cfg.anneal ? ` · mutation size ${rec.mut.toFixed(2)}` : ''); }
+  rotGens++;
+  if (rot !== '0' && ((rot[0] === 'g' && rotGens >= +rot.slice(1)) || rotDue)) setMap(pickMap());
+  $('sLaps').textContent = rec.bestLaps.toFixed(2);
+  $('sFin').textContent = rec.finishers + '/' + ev.cars.length;
+  const bl = Math.min(Infinity, ...ev.history.map(r => r.bestLap).filter(v => typeof v === 'number' && v > 0));
+  $('sLap').textContent = isFinite(bl) ? bl.toFixed(2) + 's' : '–';
+  drawChart();
+}
+
+// ---------- loop ----------
+function stepOnce() {
+  if (mode === 'evolve') {
+    if (ev.alive() === 0) { const r = ev.nextGen(); ev.reset(); onGen(r); }
+    else ev.tick();
+  } else {
+    if (!watch) { watch = S.newCar(ev.track, ev.bestEver || ev.brains[0], ev.cfg); trail = []; respawn = 0; }
+    if (watch.alive) { const nl = watch.lapTimes.length; S.step(ev.track, ev.cfg, watch, ev.layers); if (watch.lapTimes.length > nl) { const lt = watch.lapTimes, k = lt.length - 1; checkRecord(lt[k] - (k ? lt[k - 1] : 0), watch.brain); } trail.push([watch.x, watch.y, Math.hypot(watch.vx, watch.vy)]); if (trail.length > 900) trail.shift(); }
+    else if (++respawn > 90) watch = null;
+  }
+}
+function frame() {
+  const now = performance.now(), dtw = Math.min(0.25, (now - lastT) / 1000); lastT = now;
+  if (running && rot[0] === 's') {
+    rotClock += dtw;
+    if (rotClock >= +rot.slice(1)) { if (mode === 'watch') setMap(pickMap()); else rotDue = true; }
+  }
+  $('hNext').textContent = rotLabel();
+  if (running) {
+    if (speed === 'max') { const t0 = performance.now(); while (performance.now() - t0 < 14) stepOnce(); }
+    else for (let i = 0; i < +speed; i++) stepOnce();
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// ---------- controls ----------
+$('bPlay').onclick = () => { running = !running; $('bPlay').textContent = running ? 'Pause' : 'Run'; $('bPlay').classList.toggle('on', running); };
+$('speed').onclick = e => { const b = e.target.closest('button'); if (!b) return; speed = b.dataset.s; for (const x of $('speed').children) x.classList.toggle('on', x === b); };
+$('selTrack').onchange = e => { const v = e.target.value; setMap(v === 'rnd' ? S.randomTrackDef((Math.random() * 1e9) | 0) : S.TRACKS[v], 'Same population, new map. Watch how much carries over.'); };
+$('selRot').onchange = e => { rot = e.target.value; rotGens = 0; rotClock = 0; rotDue = false; say(rot === '0' ? 'Rotation off.' : (rot[0] === 's' ? 'Timer runs while unpaused. When evolving, the map changes at the end of the generation in progress so scores stay fair.' : 'Map changes between generations.')); };
+$('selPool').onchange = e => { pool = e.target.value; };
+$('bNext').onclick = () => setMap(pickMap(), 'New map: ' + ev.track.name + '.');
+$('bWatch').onclick = () => setMode(mode === 'watch' ? 'evolve' : 'watch');
+$('bReset').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build(false); setMode('evolve'); onGenReset(); say('Fresh random brains.'); saveState(); };
+$('bApply').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; const prev = ev.bestEver, prevL = ev.layers.join(), prevA = ev.cfg.act, prevP = ev.cfg.pedals, prevLayers = ev.layers; build(false);
+  if (prev && prevP === 'combined' && ev.cfg.pedals === 'separate' && prevA === ev.cfg.act) {
+    const cv = S.toSeparatePedals(prevLayers, prev);
+    if (cv.layers.join() === ev.layers.join()) { ev.importBrain({ layers: cv.layers, act: ev.cfg.act, pedals: 'separate', weights: cv.weights }); ev.reset(); setMode('evolve'); say('Converted your best brain to separate gas and brake. It drives exactly as before; evolution can now split the pedals.'); saveState(); return; }
+  }
+  if (prev && prevL === ev.layers.join() && prevA === ev.cfg.act) { ev.importBrain({ layers: ev.layers, act: ev.cfg.act, pedals: ev.cfg.pedals, weights: Array.from(prev) }); ev.reset(); setMode('evolve'); say('Same brain shape, so the new population starts from your best brain.'); saveState(); return; } setMode('evolve'); onGenReset(); say('Restarted with a ' + ev.layers.join('–') + ' ' + ev.cfg.act + ' network' + (ev.cfg.memory ? ' with ' + ev.cfg.memory + ' memory neurons' : '') + '.'); };
+function onGenReset() { $('sLaps').textContent = '0.00'; $('sLap').textContent = '–'; $('sFin').textContent = '0'; }
+// A brain carries its own shape; set the eyes and brain options to match it before loading
+function brainOpts(o) {
+  const mem = o.memory || 0, hid = o.layers.slice(1, -1);
+  return { rays: o.rays ?? (o.layers[0] - 3 - mem), fov: o.fov ?? opts.fov, act: o.act || 'tanh', memory: mem, pedals: o.pedals || 'combined',
+    nLayers: hid.length, n1: hid[0], n2: hid[1] ?? opts.n2, n3: hid[2] ?? opts.n3 };
+}
+function loadBrain(json, label, watchIt = true) {
+  try {
+    const o = typeof json === 'string' ? JSON.parse(json) : json;
+    if (!o || !Array.isArray(o.layers) || !Array.isArray(o.weights)) throw new Error('That doesn\u2019t look like a brain from Race Lab.');
+    if (o.layers.length < 3 || o.layers.length > 5) throw new Error('Race Lab brains have 1 to 3 hidden layers.');
+    Object.assign(opts, brainOpts(o)); hiddenFromOpts(); syncSets();
+    if (ev.layers.join() !== S.layersFor(S.makeConfig(opts)).join() || ev.cfg.act !== opts.act || ev.cfg.fov !== opts.fov || ev.cfg.pedals !== opts.pedals) build(false);
+    ev.importBrain(o); ev.reset(); setPending(false);
+    if (watchIt) setMode('watch'); else setMode('evolve');
+    say(label + (watchIt ? ' loaded. Watching it drive; press Back to evolving to keep training from it.' : ''));
+    saveState();
+  } catch (e) { say(e.message, true); }
+}
+$('bSeed').onclick = () => {
+  const best = ev.bestEver || ev.brains[0];
+  ev.importBrain({ layers: ev.layers, act: ev.cfg.act, pedals: ev.cfg.pedals, weights: Array.from(best) }); ev.reset(); setMode('evolve');
+  say('New population bred from your best brain. Generation count and chart carry on.'); saveState();
+};
+
+// ---------- best times per named map (this browser only) ----------
+const RKEY = 'racelab.records', STOCK_KEYS = ['accel', 'brake', 'drag', 'roll', 'steerRate', 'maxSteer', 'wheelbase', 'grip', 'radius', 'surface', 'width', 'oil'];
+let records = {}; try { records = JSON.parse(localStorage.getItem(RKEY) || '{}') || {}; } catch (e) { records = {}; }
+let fresh = {};
+const mapKey = () => Object.keys(S.TRACKS).find(k => S.TRACKS[k].name === ev.track.name && !ev.track.def.random);
+const isStock = () => STOCK_KEYS.every(k => ev.cfg[k] === S.DEFAULTS[k]);
+function condTag() {
+  const c = ev.cfg, d = S.DEFAULTS, out = [];
+  if (c.surface !== 'dry') out.push(S.SURFACES[c.surface].name.toLowerCase());
+  if (c.oil) out.push(c.oil + ' oil');
+  if (c.width !== 1) out.push(Math.round(c.width * 100) + ' % wide');
+  if (['accel', 'brake', 'drag', 'steerRate', 'maxSteer', 'grip'].some(k => c[k] !== d[k])) out.push('tuned car');
+  return out.join(', ');
+}
+function checkRecord(lap, brain) {
+  const key = mapKey(); if (!key || !isFinite(lap) || lap <= 0 || !brain) return;
+  const r = records[key] = records[key] || {}, now = new Date().toISOString().slice(0, 10), got = [];
+  const entry = () => ({ lap: +lap.toFixed(3), gen: ev.gen, date: now, cond: condTag(),
+    brain: { layers: ev.layers, act: ev.cfg.act, pedals: ev.cfg.pedals, memory: ev.cfg.memory, rays: ev.cfg.rays, fov: ev.cfg.fov, weights: Array.from(brain).map(v => +v.toFixed(4)) } });
+  if (isStock() && (!r.stock || lap < r.stock.lap)) { r.stock = entry(); got.push('stock'); fresh[key + 'stock'] = 1; }
+  if (!r.any || lap < r.any.lap) { r.any = entry(); got.push('any'); fresh[key + 'any'] = 1; }
+  if (!got.length) return;
+  try { localStorage.setItem(RKEY, JSON.stringify(records)); } catch (e) {}
+  say(`New ${got.includes('stock') ? 'stock' : 'any-setup'} record on ${S.TRACKS[key].name}: ${lap.toFixed(2)} s lap.`);
+  renderRecords();
+}
+function cell(e, key, kind) {
+  if (!e) return '<td class="t">–</td>';
+  const sub = 'gen ' + e.gen + ' · ' + e.date.slice(5) + (kind === 'any' && e.cond ? ' · ' + e.cond : '');
+  return `<td class="t${fresh[key + kind] ? ' new' : ''}"><b>${e.lap.toFixed(2)} s</b><small>${sub}</small></td>`;
+}
+function renderRecords() {
+  const cur = ev && mapKey();
+  $('recBody').innerHTML = Object.keys(S.TRACKS).map(k => {
+    const r = records[k] || {}, best = r.stock || r.any;
+    return `<tr class="${k === cur ? 'now' : ''}"><td>${S.TRACKS[k].name}${best ? `<br><button data-w="${k}" aria-label="Watch the ${S.TRACKS[k].name} record holder">Watch</button>` : ''}</td>${cell(r.stock, k, 'stock')}${cell(r.any, k, 'any')}</tr>`;
+  }).join('');
+  fresh = {};
+}
+$('recBody').onclick = e => {
+  const b = e.target.closest('button[data-w]'); if (!b) return;
+  const k = b.dataset.w, r = records[k], e2 = r.stock || r.any;
+  opts.trackDef = S.TRACKS[k];
+  loadBrain(e2.brain, 'Record holder for ' + S.TRACKS[k].name, false);
+  if (ev.track.name !== S.TRACKS[k].name) setMap(S.TRACKS[k]);
+  setMode('watch');
+  say(`Watching the ${r.stock ? 'stock' : 'any-setup'} record holder on ${S.TRACKS[k].name} (${e2.lap.toFixed(2)} s). It drives with your current car settings.`);
+  $('stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+let clearArm = 0;
+$('bRecClear').onclick = () => {
+  if (Date.now() - clearArm > 3000) { clearArm = Date.now(); $('bRecClear').textContent = 'Tap again to clear all'; setTimeout(() => { $('bRecClear').textContent = 'Clear records'; }, 3000); return; }
+  records = {}; try { localStorage.removeItem(RKEY); } catch (e) {} clearArm = 0; $('bRecClear').textContent = 'Clear records'; renderRecords(); say('Records cleared.');
+};
+
+// ---------- save and resume (this browser only) ----------
+const KEY = 'racelab.v1';
+function snapshot() {
+  if (!ev) return null;
+  const keep = {}; for (const k in S.DEFAULTS) if (k !== 'seed' && k !== 'trackDef') keep[k] = opts[k];
+  for (const k of ['nLayers', 'n1', 'n2', 'n3', 'hidden']) keep[k] = opts[k];
+  return { v: 1, opts: keep, track: ev.track.def, brain: JSON.parse(ev.exportBrain()), gen: ev.gen, history: ev.history.slice(-400), saved: Date.now() };
+}
+function saveState() { try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (e) {} }
+function restore(st) {
+  Object.assign(opts, st.opts); opts.trackDef = st.track; opts.seed = (Math.random() * 1e9) | 0;
+  build(false);
+  ev.importBrain(st.brain); ev.gen = st.gen || 0; ev.history = (st.history || []).map(r => Object.assign(r, { bestLap: typeof r.bestLap === 'number' && r.bestLap > 0 ? r.bestLap : Infinity })); ev.reset();
+  const named = Object.keys(S.TRACKS).find(k => S.TRACKS[k].name === st.track.name);
+  $('selTrack').value = named || 'rnd';
+  if (ev.history.length) onGen(ev.history[ev.history.length - 1]);
+  say(`Picked up where you left off: generation ${ev.gen} on ${st.track.name}. New population starts over.`);
+}
+$('selPre').onchange = e => {
+  const k = e.target.value; if (!k) return;
+  loadBrain(PRE[k], k === 'random' ? 'Driver trained on 200 random maps' : 'Driver trained on ' + S.TRACKS[k].name); e.target.value = '';
+};
+$('bCopy').onclick = async () => {
+  const j = ev.exportBrain(); $('taBrain').value = j;
+  try { await navigator.clipboard.writeText(j); say('Best brain copied. Paste it to Claude to analyse or keep training.'); }
+  catch (e) { say('Brain is in the box below; select and copy it.'); }
+};
+$('bLoad').onclick = () => { const t = $('taBrain').value.trim(); if (!t) return say('Paste a brain JSON first.', true); loadBrain(t, 'Pasted brain'); };
+
+opts.trackDef = S.TRACKS.kidney; $('selTrack').value = 'kidney'; // ---------- keep the screen awake ----------
+let wakeOn = false, lock = null, vid = null;
+async function wakeAcquire() {
+  try { lock = await navigator.wakeLock.request('screen'); return 'wake lock'; }
+  catch (e) {
+    if (!vid) {
+      vid = document.createElement('video');
+      Object.assign(vid, { muted: true, loop: true, playsInline: true, src: 'data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMvbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAll0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHRbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABfG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAATxzdGJsAAAAvHN0c2QAAAAAAAAAAQAAAKxhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAMmF2Y0MBZAAK/+EAF2dkAAqs2V7ARAAAAwAEAAADAAg8SJZYAQAEaO+8sP34+AAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAALdAAAC3QAAAAYc3R0cwAAAAAAAAABAAAAAgAAQAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAAAgAAAAEAAAAcc3RzegAAAAAAAAAAAAAAAgAAAtEAAAAMAAAAFHN0Y28AAAAAAAAAAQAAA18AAABidWR0YQAAAFptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAC1pbHN0AAAAJal0b28AAAAdZGF0YQAAAAEAAAAATGF2ZjYwLjE2LjEwMAAAAAhmcmVlAAAC5W1kYXQAAAK3BgX//7PcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MSBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgzOjB4MyBtZT1oZXggc3VibWU9MiBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0wIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MCA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0wIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgc3RpdGNoYWJsZT0xIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTEga2V5aW50PTI1MCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD0xMCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAASZYiEABn/7H/CVX/RApEebX/xAAAACEGaIRiDH/7w' });
+      vid.setAttribute('playsinline', ''); vid.setAttribute('muted', '');
+      vid.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:0;top:0';
+      document.body.appendChild(vid);
+    }
+    await vid.play(); return 'video trick';
+  }
+}
+function wakeRelease() { try { lock && lock.release(); } catch (e) {} lock = null; if (vid) vid.pause(); }
+$('bWake').onclick = async () => {
+  if (wakeOn) { wakeOn = false; wakeRelease(); $('bWake').classList.remove('on'); $('bWake').textContent = 'Keep screen on'; say('Screen can sleep again.'); return; }
+  try {
+    const how = await wakeAcquire(); wakeOn = true;
+    $('bWake').classList.add('on'); $('bWake').textContent = 'Screen stays on';
+    say('Screen kept on (' + how + '). Leave this page open in front; switching apps stops it.');
+  } catch (e) { say('This viewer blocked keeping the screen on. Set Auto-Lock to Never in your phone settings instead.', true); }
+};
+document.addEventListener('visibilitychange', () => { if (wakeOn && document.visibilityState === 'visible') wakeAcquire().catch(() => {}); });
+
+function start(data) {
+  let st = data && data.race;
+  if (!st) { try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { st = null; } }
+  if (st && st.v === 1 && st.brain) { try { restore(st); } catch (e) { build(false); } } else build(false);
+  syncSets(); fit(); drawChart(); renderRecords(); requestAnimationFrame(frame);
+}
+window.claude?.hot?.snapshot?.(() => ({ race: snapshot() }));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
