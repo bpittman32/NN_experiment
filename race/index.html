@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Race Lab</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="icon" type="image/png" href="../icon-192.png">
+<meta name="theme-color" content="#101418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Race Lab">
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -87,6 +95,8 @@ details.grp summary:focus-visible{outline:2px solid var(--yel);outline-offset:2p
 #bApply.pending{background:var(--yel);color:#141414;border-color:var(--yel);font-weight:600}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .ghost{background:transparent}
+.back{display:none;color:var(--mute);font-size:14px;text-decoration:none;margin-bottom:2px}
+.back:hover{color:var(--ink)}
 .main{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 @media(min-width:1000px){.main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.left{position:sticky;top:12px}}
 .ctl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
@@ -119,7 +129,7 @@ button.danger{border-color:#7a3a36;color:#ffb3ad}
 <body>
 <div class="wrap">
   <header class="top">
-    <div><h1>Race Lab</h1><p>Small neural nets learn to drive by evolution.</p></div>
+    <div><a class="back" id="back" href="../">← All experiments</a><h1>Race Lab</h1><p>Small neural nets learn to drive by evolution.</p></div>
     <button id="bWake" class="ghost">Keep screen on</button>
   </header>
 
@@ -219,11 +229,536 @@ button.danger{border-color:#7a3a36;color:#ffb3ad}
   </div>
 </div>
 
-<script>/*SIM*/</script>
+<script>// RaceSim core: track, car physics, sensors, neural net, evolution.
+// Runs in the browser (window.RaceSim) and in Node (module.exports).
+(function (root) {
+  'use strict';
+
+  // ---------- RNG (seedable, so headless runs are repeatable) ----------
+  function rng(seed) {
+    let a = seed >>> 0;
+    const r = function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    r.gauss = function () {
+      let u = 0, v = 0;
+      while (u === 0) u = r();
+      while (v === 0) v = r();
+      return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    };
+    return r;
+  }
+
+  // ---------- Tracks ----------
+  // Control points of a closed centerline (world units ~ px, world 1000x700).
+  const TRACKS = {
+    oval: { name: 'Oval', width: 80, pts: [[200,350],[230,200],[350,130],[650,130],[770,200],[800,350],[770,500],[650,570],[350,570],[230,500]] },
+    kidney: { name: 'Kidney', width: 74, pts: [[170,330],[220,170],[380,110],[560,170],[605,265],[675,265],[740,170],[860,200],[880,380],[800,560],[600,600],[420,520],[300,590],[180,500]] },
+    technical: { name: 'Technical', width: 66, pts: [[130,420],[140,200],[260,110],[400,170],[440,300],[540,330],[600,200],[720,110],[860,160],[880,320],[790,375],[790,445],[860,520],[760,620],[560,580],[505,465],[425,465],[360,600],[200,600]] },
+    speedway: { name: 'Speedway', width: 90, pts: [[100,360],[150,150],[500,100],[850,150],[900,360],[850,570],[500,620],[150,570]] },
+    triangle: { name: 'Triangle', width: 76, pts: [[150,600],[325,350],[500,100],[675,350],[850,600],[500,610]] },
+    chicane: { name: 'Chicanes', width: 70, pts: [[150,350],[200,180],[320,120],[420,165],[500,110],[580,165],[680,120],[800,180],[850,350],[800,520],[680,580],[580,535],[500,590],[420,535],[320,580],[200,520]] },
+    notch: { name: 'Notch', width: 70, pts: [[120,600],[120,120],[880,120],[880,600],[620,600],[620,340],[380,340],[380,600]] },
+    mountain: { name: 'Mountain', width: 66, pts: [[120,500],[150,250],[280,120],[400,250],[480,150],[620,100],[760,200],[700,330],[860,380],[880,560],[700,640],[540,520],[380,640],[220,620]] },
+    hairpin: { name: 'Hairpins', width: 64, pts: [[100,600],[100,160],[195,80],[290,160],[290,460],[370,540],[450,460],[450,160],[545,80],[640,160],[640,460],[720,540],[800,460],[800,160],[870,100],[925,200],[925,600],[820,670],[500,670],[180,670]] }
+  };
+
+  function catmull(p0, p1, p2, p3, t) {
+    const t2 = t * t, t3 = t2 * t;
+    return [
+      0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+      0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+    ];
+  }
+
+  function buildTrack(def, widthScale) {
+    const width = def.width * (widthScale || 1);
+    const P = def.pts, n = P.length, raw = [];
+    for (let i = 0; i < n; i++) {
+      const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
+      const seg = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      const steps = Math.max(4, Math.round(seg / 6));
+      for (let s = 0; s < steps; s++) raw.push(catmull(p0, p1, p2, p3, s / steps));
+    }
+    // resample to even spacing (~8 units)
+    const spacing = 8, c = [raw[0]];
+    let acc = 0;
+    for (let i = 1; i <= raw.length; i++) {
+      const a = raw[i - 1], b = raw[i % raw.length];
+      let d = Math.hypot(b[0] - a[0], b[1] - a[1]), t0 = 0;
+      while (acc + d * (1 - t0) >= spacing) {
+        const need = spacing - acc;
+        t0 += need / d;
+        c.push([a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0]);
+        acc = 0;
+      }
+      acc += d * (1 - t0);
+    }
+    if (Math.hypot(c[c.length - 1][0] - c[0][0], c[c.length - 1][1] - c[0][1]) < spacing * 0.5) c.pop();
+    const N = c.length, hw = width / 2;
+    const left = [], right = [], tan = [], s = new Float64Array(N);
+    let L = 0;
+    for (let i = 0; i < N; i++) {
+      const a = c[(i - 1 + N) % N], b = c[(i + 1) % N];
+      let tx = b[0] - a[0], ty = b[1] - a[1];
+      const tl = Math.hypot(tx, ty); tx /= tl; ty /= tl;
+      tan.push([tx, ty]);
+      left.push([c[i][0] - ty * hw, c[i][1] + tx * hw]);
+      right.push([c[i][0] + ty * hw, c[i][1] - tx * hw]);
+      if (i > 0) L += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]);
+      s[i] = L;
+    }
+    L += Math.hypot(c[0][0] - c[N - 1][0], c[0][1] - c[N - 1][1]);
+    // inner walls of tight corners fold over themselves: cut those little loops out
+    function clean(poly) {
+      let p = poly.slice(), changed = true;
+      while (changed) {
+        changed = false;
+        const n = p.length;
+        outer: for (let i = 0; i < n; i++) {
+          const a = p[i], b = p[(i + 1) % n];
+          for (let k = 2; k < 40; k++) {
+            const j = (i + k) % n, cc = p[j], d = p[(j + 1) % n];
+            const den = (b[0] - a[0]) * (d[1] - cc[1]) - (b[1] - a[1]) * (d[0] - cc[0]);
+            if (!den) continue;
+            const t = ((cc[0] - a[0]) * (d[1] - cc[1]) - (cc[1] - a[1]) * (d[0] - cc[0])) / den;
+            const u = ((cc[0] - a[0]) * (b[1] - a[1]) - (cc[1] - a[1]) * (b[0] - a[0])) / den;
+            if (t > 0 && t < 1 && u > 0 && u < 1) {
+              const X = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+              const keep = [];
+              for (let m = 0; m < n; m++) {
+                const off = (m - i - 1 + n) % n;
+                if (off < k) { if (off === 0) keep.push(X); } else keep.push(p[m]);
+              }
+              p = keep; changed = true; break outer;
+            }
+          }
+        }
+      }
+      return p;
+    }
+    const leftW = clean(left), rightW = clean(right);
+    // wall segments + spatial grid
+    const segs = [];
+    for (const w of [leftW, rightW]) for (let i = 0; i < w.length; i++) {
+      const j = (i + 1) % w.length;
+      segs.push([w[i][0], w[i][1], w[j][0], w[j][1]]);
+    }
+    const cell = 60, grid = new Map();
+    const key = (gx, gy) => gx * 10007 + gy;
+    segs.forEach((g, k) => {
+      const x0 = Math.floor(Math.min(g[0], g[2]) / cell), x1 = Math.floor(Math.max(g[0], g[2]) / cell);
+      const y0 = Math.floor(Math.min(g[1], g[3]) / cell), y1 = Math.floor(Math.max(g[1], g[3]) / cell);
+      for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) {
+        const kk = key(gx, gy);
+        if (!grid.has(kk)) grid.set(kk, []);
+        grid.get(kk).push(k);
+      }
+    });
+    return { name: def.name, def, width, hw, center: c, left: leftW, right: rightW, tan, s, L, N, segs, grid, cell, key };
+  }
+
+
+  // ---------- Track checks + random generator ----------
+  // A track is valid if no two far-apart stretches of centerline come closer than ~1.5 widths.
+  function trackOK(t) {
+    const c = t.center, N = t.N, minD = t.width * 1.5, skip = Math.ceil(t.width * 2.2 / 8);
+    for (let i = 0; i < N; i += 2) for (let j = i + skip; j < N; j += 2) {
+      if (N - (j - i) < skip) continue;
+      if ((c[i][0] - c[j][0]) ** 2 + (c[i][1] - c[j][1]) ** 2 < minD * minD) return false;
+    }
+    for (const w of [t.left, t.right]) for (const p of w) if (p[0] < 10 || p[0] > 990 || p[1] < 10 || p[1] > 715) return false;
+    return true;
+  }
+  function randomTrackDef(seed) {
+    const R = rng(seed);
+    for (let tries = 0; tries < 200; tries++) {
+      const K = 8 + Math.floor(R() * 9), width = 60 + Math.floor(R() * 22), pts = [];
+      const rot = R() * Math.PI * 2;
+      for (let k = 0; k < K; k++) {
+        const a = rot + (k + (R() - 0.5) * 0.6) * 2 * Math.PI / K;
+        const r = 0.3 + R() * 0.7;
+        pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+      }
+      // stretch to fill the field
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      for (const p of pts) { p[0] = Math.round(110 + (p[0] - x0) / (x1 - x0) * 780); p[1] = Math.round(95 + (p[1] - y0) / (y1 - y0) * 540); }
+      const def = { name: 'Random ' + (seed % 10000), width, pts, random: true };
+      if (trackOK(buildTrack(def))) return def;
+    }
+    return TRACKS.oval;
+  }
+
+  // ---------- Neural net ----------
+  // layers: [inputs, ...hidden, outputs]. Hidden neurons use the chosen activation; outputs are always tanh (-1..1).
+  const ACT = {
+    tanh: Math.tanh,
+    relu: x => x > 0 ? x : 0,
+    leaky: x => x > 0 ? x : 0.1 * x,
+    sigmoid: x => 1 / (1 + Math.exp(-x)),
+    sine: Math.sin,
+    step: x => x > 0 ? 1 : -1
+  };
+  function netSize(layers) {
+    let n = 0;
+    for (let i = 0; i < layers.length - 1; i++) n += (layers[i] + 1) * layers[i + 1];
+    return n;
+  }
+  // record: optional array that receives every layer's activations (for the neuron view)
+  function netForward(layers, w, input, act, record) {
+    const f = ACT[act] || Math.tanh;
+    let x = input, o = 0;
+    if (record) { record.length = 0; record.push(input); }
+    for (let l = 0; l < layers.length - 1; l++) {
+      const nin = layers[l], nout = layers[l + 1], y = new Array(nout), last = l === layers.length - 2;
+      for (let j = 0; j < nout; j++) {
+        let sum = w[o + nin]; // bias
+        for (let i = 0; i < nin; i++) sum += w[o + i] * x[i];
+        y[j] = last ? Math.tanh(sum) : f(sum);
+        o += nin + 1;
+      }
+      x = y;
+      if (record) record.push(y);
+    }
+    return x;
+  }
+
+  // ---------- Config ----------
+  const SURFACES = { dry: { name: 'Dry', grip: 1, drag: 1 }, wet: { name: 'Wet', grip: 0.6, drag: 1.15 }, ice: { name: 'Ice', grip: 0.25, drag: 0.8 } };
+  const DEFAULTS = {
+    track: 'kidney',
+    rays: 7, fov: 150, rayRange: 220,     // "eyes": distance rays across a field of view (degrees)
+    hidden: [10], act: 'tanh', memory: 0, pedals: 'combined', handbrake: false, // pedals: one gas/brake output or separate; optional handbrake output  // brain: hidden layer sizes, neuron type, memory neurons fed back next tick
+    pop: 60, elite: 4, mutRate: 0.12, mutSize: 0.35,
+    select: 'tournament', tourK: 3, cross: 'uniform', anneal: false, annealMin: 0.05,
+    wSpeed: 1, wSmooth: 0, wSafe: 0,      // scoring weights
+    dt: 1 / 60, maxTime: 60, laps: 3, stallTime: 2.5,
+    // physics
+    accel: 260, brake: 520, drag: 0.35, roll: 12, maxSteer: 0.55, wheelbase: 18,
+    grip: 520, steerRate: 6, radius: 7,
+    surface: 'dry', width: 1, oil: 0, physics: 'simple',   // physics: simple (one grip limit) or drift (front and rear tires)
+    seed: 1
+  };
+
+  function makeConfig(over) { return Object.assign({}, DEFAULTS, over || {}); }
+  function nCtl(cfg) { return (cfg.pedals === 'separate' ? 3 : 2) + (cfg.handbrake ? 1 : 0); }
+  function layersFor(cfg) { return [cfg.rays + 3 + cfg.memory].concat(cfg.hidden, [nCtl(cfg) + cfg.memory]); }
+  // Turn a one-pedal brain into a two-pedal brain that drives identically:
+  // gas = old throttle, brake = minus old throttle (each pedal reads only its positive half).
+  function toSeparatePedals(layers, w) {
+    const nin = layers[layers.length - 2], nout = layers[layers.length - 1], row = nin + 1;
+    const start = w.length - nout * row, out = Array.from(w.slice(0, start));
+    for (let j = 0; j < nout; j++) {
+      const r = Array.from(w.slice(start + j * row, start + (j + 1) * row));
+      out.push(...r);
+      if (j === 1) out.push(...r.map(v => -v));
+    }
+    return { layers: layers.slice(0, -1).concat([nout + 1]), weights: out };
+  }
+  // Add a handbrake output that starts firmly released (zero weights, bias -2), so driving is unchanged.
+  function addHandbrake(layers, w, nCtlBefore) {
+    const nin = layers[layers.length - 2], nout = layers[layers.length - 1], row = nin + 1;
+    const start = w.length - nout * row, out = Array.from(w.slice(0, start));
+    for (let j = 0; j < nout; j++) {
+      if (j === nCtlBefore) { for (let i = 0; i < nin; i++) out.push(0); out.push(-2); }
+      out.push(...Array.from(w.slice(start + j * row, start + (j + 1) * row)));
+    }
+    if (nout === nCtlBefore) { for (let i = 0; i < nin; i++) out.push(0); out.push(-2); }
+    return { layers: layers.slice(0, -1).concat([nout + 1]), weights: out };
+  }
+
+  // Oil patches: low-grip spots scattered along the track (never near the start line)
+  function makeOil(track, n, seed) {
+    const R = rng(seed), out = [];
+    for (let k = 0; k < n; k++) {
+      const i = Math.floor(track.N * (0.12 + 0.8 * R())), c = track.center[i], t = track.tan[i];
+      const off = (R() * 2 - 1) * track.hw * 0.55;
+      out.push({ x: c[0] - t[1] * off, y: c[1] + t[0] * off, r: 12 + R() * 10 });
+    }
+    return out;
+  }
+
+  // ---------- Car ----------
+  function newCar(track, brain, cfg) {
+    const c = track.center[0], t = track.tan[0];
+    return {
+      x: c[0], y: c[1], h: Math.atan2(t[1], t[0]), vx: 0, vy: 0, steer: 0, yawRate: 0,
+      alive: true, idx: 0, laps: 0, progress: 0, best: 0, lastImprove: 0, t: 0,
+      lapTimes: [], finished: false, brain, rays: null, out: [0, 0], slip: 0,
+      mem: new Array((cfg && cfg.memory) || 0).fill(0), jerk: 0, close: 0, lastCmd: 0, onOil: false, crashed: false
+    };
+  }
+
+  function nearestIdx(track, car) {
+    let best = car.idx, bd = Infinity;
+    for (let k = -12; k <= 12; k++) {
+      const i = (car.idx + k + track.N) % track.N, p = track.center[i];
+      const d = (p[0] - car.x) ** 2 + (p[1] - car.y) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    }
+    return [best, Math.sqrt(bd)];
+  }
+
+  function castRays(track, cfg, car) {
+    const out = new Array(cfg.rays), R = cfg.rayRange;
+    const cand = new Set(), cell = track.cell;
+    const gx0 = Math.floor((car.x - R) / cell), gx1 = Math.floor((car.x + R) / cell);
+    const gy0 = Math.floor((car.y - R) / cell), gy1 = Math.floor((car.y + R) / cell);
+    for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) {
+      const lst = track.grid.get(track.key(gx, gy));
+      if (lst) for (const k of lst) cand.add(k);
+    }
+    const fov = cfg.fov * Math.PI / 180;
+    for (let r = 0; r < cfg.rays; r++) {
+      const a = car.h + (cfg.rays === 1 ? 0 : -fov / 2 + fov * r / (cfg.rays - 1));
+      const dx = Math.cos(a), dy = Math.sin(a);
+      let best = R;
+      for (const k of cand) {
+        const g = track.segs[k];
+        const ex = g[2] - g[0], ey = g[3] - g[1];
+        const den = dx * ey - dy * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const qx = g[0] - car.x, qy = g[1] - car.y;
+        const t = (qx * ey - qy * ex) / den, u = (qx * dy - qy * dx) / den;
+        if (t > 0 && t < best && u >= 0 && u <= 1) best = t;
+      }
+      out[r] = best;
+    }
+    return out;
+  }
+
+  // Two-axle ("bicycle") model. Front and rear tires each have a grip limit set by the weight on them,
+  // grip falls off once a tire slides past its peak, the rear is driven (throttle eats rear grip),
+  // braking shifts weight forward, and the handbrake locks the rear. This is what lets a car drift.
+  function tireForce(alpha, cap, B) { return -cap * Math.sin(1.5 * Math.atan(B * alpha)); }
+  function driftPhysics(cfg, car, surf, grip, gas, brk, hb, u, v) {
+    const n = 4, h = cfg.dt / n, L = cfg.wheelbase, a = L * 0.5, b = L * 0.5, Iz = a * b;
+    const delta = car.steer * cfg.maxSteer, cd = Math.cos(delta), sd = Math.sin(delta);
+    let r = car.yawRate;
+    for (let k = 0; k < n; k++) {
+      const drive = gas * cfg.accel, braking = brk * cfg.brake;
+      const ax = drive - braking - hb * 150;
+      const Nf = Math.max(0.2, Math.min(0.8, b / L - 0.22 * ax / grip)), Nr = 1 - Nf;
+      const Rf = grip * Nf, Rr = grip * Nr, LONG = 1.4;            // tires take more force lengthwise than sideways
+      let FxF = -0.6 * braking, FxR = drive - 0.4 * braking - hb * 150;
+      FxF = Math.max(-LONG * Rf * .98, FxF);
+      FxR = Math.max(-LONG * Rr * .98, Math.min(LONG * Rr * .98, FxR)); // wheelspin / lockup cap
+      const latF = Rf * Math.sqrt(Math.max(0, 1 - (FxF / (LONG * Rf)) ** 2));
+      const latR = Rr * Math.sqrt(Math.max(0, 1 - (FxR / (LONG * Rr)) ** 2)) * (1 - 0.75 * hb);
+      const us = Math.max(u, 5);
+      const af = Math.atan2(v + a * r, us) - delta, ar = Math.atan2(v - b * r, us);
+      const Fyf = tireForce(af, latF, 12), Fyr = tireForce(ar, latR, 12.5);
+      const du = FxR + FxF * cd - Fyf * sd - cfg.drag * surf.drag * u - (u > 0 ? cfg.roll : 0) + v * r;
+      const dv = Fyf * cd + FxF * sd + Fyr - u * r;
+      const dr = (a * (Fyf * cd + FxF * sd) - b * Fyr) / Iz;
+      u = Math.max(0, u + du * h); v += dv * h; r += dr * h;
+      // at walking pace tire models misbehave: blend toward simple rolling geometry
+      const w = Math.max(0, Math.min(1, (u - 20) / 40));
+      if (w < 1) { r = w * r + (1 - w) * u * Math.tan(delta) / L; v *= w; }
+      car.h += r * h;
+      const c = Math.cos(car.h), s = Math.sin(car.h);
+      car.vx = u * c - v * s; car.vy = u * s + v * c;
+      car.x += car.vx * h; car.y += car.vy * h;
+    }
+    car.yawRate = r; car.slip = v;
+  }
+
+  // controller(car, sensors) -> [steer, throttle]; default is the neural net
+  function step(track, cfg, car, layers, controller, record) {
+    if (!car.alive) return;
+    const dt = cfg.dt, surf = SURFACES[cfg.surface] || SURFACES.dry;
+    car.rays = castRays(track, cfg, car);
+    const ch = Math.cos(car.h), sh = Math.sin(car.h);
+    let vf = car.vx * ch + car.vy * sh;
+    let vl = -car.vx * sh + car.vy * ch;
+    const sensors = {
+      rays: car.rays.map(d => d / cfg.rayRange),
+      speed: vf / 400, yaw: car.yawRate / 3, slip: vl / 100
+    };
+    let out;
+    if (controller) out = controller(car, sensors);
+    else { car.lastIn = sensors.rays.concat([sensors.speed, sensors.yaw, sensors.slip], car.mem); out = netForward(layers, car.brain, car.lastIn, cfg.act, record); }
+    const nc = nCtl(cfg);
+    if (car.mem.length) car.mem = out.slice(nc, nc + car.mem.length);
+    car.out = out;
+    const steerCmd = Math.max(-1, Math.min(1, out[0]));
+    let gas, brk;
+    if (cfg.pedals === 'separate') { gas = Math.max(0, Math.min(1, out[1])); brk = Math.max(0, Math.min(1, out[2])); }
+    else { const thr = Math.max(-1, Math.min(1, out[1])); gas = Math.max(0, thr); brk = Math.max(0, -thr); }
+    const hb = cfg.handbrake ? Math.max(0, Math.min(1, out[nc - 1])) : 0;
+    car.gas = gas; car.brk = brk; car.hb = hb;
+    car.jerk += Math.abs(steerCmd - car.lastCmd); car.lastCmd = steerCmd;
+    if (Math.min(...car.rays) < 18) car.close += dt;
+    // steering servo has finite speed
+    const ds = steerCmd - car.steer, maxd = cfg.steerRate * dt;
+    car.steer += Math.max(-maxd, Math.min(maxd, ds));
+    let grip = cfg.grip * surf.grip;
+    car.onOil = false;
+    if (track.oil) for (const o of track.oil) if ((o.x - car.x) ** 2 + (o.y - car.y) ** 2 < o.r * o.r) { grip *= 0.15; car.onOil = true; break; }
+    if (cfg.physics === 'drift') driftPhysics(cfg, car, surf, grip, gas, brk, hb, vf, vl);
+    else {
+      // longitudinal
+      let a = gas * cfg.accel - brk * cfg.brake - hb * 150;   // both pedals at once is allowed
+      a -= cfg.drag * surf.drag * vf + (vf > 0 ? cfg.roll : 0);
+      vf = Math.max(0, vf + a * dt);
+      const wx = vf * ch - vl * sh, wy = vf * sh + vl * ch; // world velocity before turning
+      // yaw from steering geometry
+      car.yawRate = vf * Math.tan(car.steer * cfg.maxSteer) / cfg.wheelbase;
+      car.h += car.yawRate * dt;
+      // re-express velocity in the new heading; tires can only cancel so much
+      // sideways velocity per step (grip limit) -> car slides wide when too fast
+      const ch2 = Math.cos(car.h), sh2 = Math.sin(car.h);
+      vf = wx * ch2 + wy * sh2;
+      vl = -wx * sh2 + wy * ch2;
+      const maxFix = grip * (1 - 0.6 * hb) * dt;
+      vl -= Math.max(-maxFix, Math.min(maxFix, vl));
+      vf = Math.max(0, vf);
+      car.slip = vl;
+      car.vx = vf * ch2 - vl * sh2;
+      car.vy = vf * sh2 + vl * ch2;
+      car.x += car.vx * dt; car.y += car.vy * dt;
+    }
+    car.slideAng = Math.atan2(Math.abs(car.slip), Math.max(1, Math.hypot(car.vx, car.vy)));
+    car.t += dt;
+    // progress
+    const prev = car.idx;
+    const [idx, dist] = nearestIdx(track, car);
+    if (prev > track.N * 0.8 && idx < track.N * 0.2) car.laps++;
+    else if (prev < track.N * 0.2 && idx > track.N * 0.8) car.laps--;
+    car.idx = idx;
+    car.progress = car.laps * track.L + track.s[idx];
+    if (car.laps > car.lapTimes.length && car.laps > 0) car.lapTimes.push(car.t);
+    if (car.progress > car.best + 1) { car.best = car.progress; car.lastImprove = car.t; }
+    // crash / stall / done
+    if (dist > track.hw - cfg.radius) { car.alive = false; car.crashed = true; }
+    else if (car.t - car.lastImprove > cfg.stallTime) car.alive = false;
+    else if (car.t >= cfg.maxTime) car.alive = false;
+    else if (car.laps >= cfg.laps) { car.alive = false; car.finished = true; }
+  }
+
+  // Score = distance covered, plus weighted rewards and penalties the user can tune.
+  function fitness(track, cfg, car) {
+    let f = car.best;
+    if (car.finished) f += (cfg.maxTime - car.t) * 200 * cfg.wSpeed;  // finishing sooner
+    f -= cfg.wSmooth * car.jerk * 4;                                     // twitchy steering
+    f -= cfg.wSafe * (car.close * 120 + (car.crashed ? 600 : 0));        // brushing walls, crashing
+    return f;
+  }
+  function scoreParts(track, cfg, car) {
+    return {
+      distance: car.best,
+      speed: car.finished ? (cfg.maxTime - car.t) * 200 * cfg.wSpeed : 0,
+      smooth: -cfg.wSmooth * car.jerk * 4,
+      safe: -cfg.wSafe * (car.close * 120 + (car.crashed ? 600 : 0))
+    };
+  }
+
+  // ---------- Evolution ----------
+  function Evolver(cfgIn) {
+    const cfg = makeConfig(cfgIn);
+    const R = rng(cfg.seed);
+    const layers = layersFor(cfg), nW = netSize(layers);
+    const mk = def => { const t = buildTrack(def, cfg.width); t.oil = cfg.oil ? makeOil(t, cfg.oil, cfg.seed * 7 + 3) : []; return t; };
+    let track = mk(cfg.trackDef || TRACKS[cfg.track]);
+    const scale = cfg.act === 'relu' || cfg.act === 'leaky' ? 0.4 : 0.6;
+    const randBrain = () => { const w = new Float64Array(nW); for (let i = 0; i < nW; i++) w[i] = R.gauss() * scale; return w; };
+    const ev = {
+      cfg, layers, track, gen: 0, history: [], bestEver: null, bestFit: -Infinity, bestCar: null, mutNow: cfg.mutSize, stale: 0,
+      brains: Array.from({ length: cfg.pop }, randBrain), cars: null
+    };
+    ev.reset = function () { ev.cars = ev.brains.map(b => newCar(track, b, cfg)); };
+    ev.setTrack = function (def) { track = mk(def); ev.track = track; ev.bestFit = -Infinity; ev.reset(); };
+    ev.rebuildTrack = function () { ev.setTrack(track.def); };
+    ev.alive = () => ev.cars.reduce((n, c) => n + (c.alive ? 1 : 0), 0);
+    ev.tick = function () { for (const c of ev.cars) step(track, cfg, c, layers); };
+    ev.runGen = function () { ev.reset(); while (ev.alive() > 0) ev.tick(); return ev.nextGen(); };
+    ev.nextGen = function () {
+      const scored = ev.cars.map(c => ({ c, f: fitness(track, cfg, c) })).sort((a, b) => b.f - a.f);
+      const top = scored[0], avg = scored.reduce((s, x) => s + x.f, 0) / scored.length;
+      const n0 = scored.length;
+      const rec = {
+        gen: ev.gen, best: top.f, avg, track: track.name, mut: ev.mutNow,
+        bestLaps: Math.min(cfg.laps, Math.max(...scored.map(x => x.c.best)) / track.L),
+        avgLaps: scored.reduce((s, x) => s + Math.min(cfg.laps, x.c.best / track.L), 0) / scored.length,
+        finishers: scored.filter(x => x.c.finished).length,
+        bestLap: Math.min(...scored.flatMap(x => x.c.lapTimes.map((t, i) => t - (i ? x.c.lapTimes[i - 1] : 0))).concat([Infinity])),
+        parts: scoreParts(track, cfg, top.c)
+      };
+      // how each car's run ended, how different the brains are, how fast the leader went, what the road was like
+      { const e = { crash: 0, stall: 0, time: 0, finish: 0 };
+        for (const x of scored) { const c = x.c; if (c.finished) e.finish++; else if (c.crashed) e.crash++; else if (c.t >= cfg.maxTime - 1e-6) e.time++; else e.stall++; }
+        rec.ends = e; rec.pop = n0;
+        let sd = 0; const step = Math.max(1, Math.floor(nW / 400));
+        for (let i = 0; i < nW; i += step) { let m = 0, q = 0; for (const x of scored) m += x.c.brain[i]; m /= n0; for (const x of scored) q += (x.c.brain[i] - m) ** 2; sd += Math.sqrt(q / n0); }
+        rec.diversity = sd / Math.ceil(nW / step);
+        rec.topSpeed = top.c.best / Math.max(0.1, top.c.t);
+        rec.cond = { surface: cfg.surface, oil: cfg.oil, physics: cfg.physics }; }
+      // the car with the fastest single lap this generation (may not be the top scorer)
+      { let bl = Infinity, who = null;
+        for (const x of scored) x.c.lapTimes.forEach((t, i) => { const l = t - (i ? x.c.lapTimes[i - 1] : 0); if (l < bl) { bl = l; who = x.c; } });
+        if (who) rec.lapBrain = Float64Array.from(who.brain); }
+      ev.history.push(rec);
+      if (top.f > ev.bestFit) { ev.bestFit = top.f; ev.bestEver = Float64Array.from(top.c.brain); ev.bestCar = { lapTimes: top.c.lapTimes.slice(), t: top.c.t, finished: top.c.finished }; ev.stale = 0; }
+      else ev.stale++;
+      // annealing: mutations get smaller as the population settles, down to a floor
+      ev.mutNow = cfg.anneal ? Math.max(cfg.annealMin, ev.mutNow * 0.97) : cfg.mutSize;
+      // parent selection
+      const n = scored.length, fmin = scored[n - 1].f;
+      const total = scored.reduce((s, x) => s + (x.f - fmin + 1e-6), 0);
+      const pick = () => {
+        if (cfg.select === 'roulette') {           // chance in proportion to score
+          let r = R() * total;
+          for (const x of scored) { r -= x.f - fmin + 1e-6; if (r <= 0) return x.c.brain; }
+          return scored[0].c.brain;
+        }
+        if (cfg.select === 'truncation')            // only the top quarter breed
+          return scored[Math.floor(R() * Math.max(2, Math.round(n * 0.25)))].c.brain;
+        let b = null;                               // tournament: best of k random entrants
+        for (let k = 0; k < cfg.tourK; k++) { const x = scored[Math.floor(R() * n)]; if (!b || x.f > b.f) b = x; }
+        return b.c.brain;
+      };
+      const next = scored.slice(0, Math.min(cfg.elite, cfg.pop)).map(x => Float64Array.from(x.c.brain));
+      while (next.length < cfg.pop) {
+        const a = pick(), b = pick(), w = new Float64Array(nW);
+        const cut = Math.floor(R() * nW);
+        for (let i = 0; i < nW; i++) {
+          w[i] = cfg.cross === 'none' ? a[i] : cfg.cross === 'onepoint' ? (i < cut ? a[i] : b[i]) : (R() < 0.5 ? a[i] : b[i]);
+          if (R() < cfg.mutRate) w[i] += R.gauss() * ev.mutNow;
+        }
+        next.push(w);
+      }
+      ev.brains = next; ev.gen++;
+      return rec;
+    };
+    ev.exportBrain = () => JSON.stringify({ layers, act: cfg.act, memory: cfg.memory, pedals: cfg.pedals, handbrake: !!cfg.handbrake, rays: cfg.rays, fov: cfg.fov, weights: Array.from(ev.bestEver || ev.brains[0]).map(v => +v.toFixed(4)) });
+    ev.importBrain = function (json) {
+      const o = typeof json === 'string' ? JSON.parse(json) : json;
+      if (o.layers.join() !== layers.join()) throw new Error('Brain shape ' + o.layers.join('-') + ' does not match current ' + layers.join('-'));
+      if (!!o.handbrake !== !!cfg.handbrake) throw new Error('Brain ' + (o.handbrake ? 'has' : 'has no') + ' handbrake output; current setting ' + (cfg.handbrake ? 'has one' : 'has none'));
+      if ((o.pedals || 'combined') !== cfg.pedals) throw new Error('Brain uses ' + (o.pedals || 'combined') + ' pedals; current setting is ' + cfg.pedals);
+      if ((o.act || 'tanh') !== cfg.act) throw new Error('Brain uses ' + (o.act || 'tanh') + ' neurons; current setting is ' + cfg.act);
+      const w = Float64Array.from(o.weights);
+      ev.brains = ev.brains.map((b, i) => i === 0 ? w : (() => { const v = Float64Array.from(w); for (let k = 0; k < nW; k++) if (R() < cfg.mutRate) v[k] += R.gauss() * cfg.mutSize; return v; })());
+      ev.bestEver = Float64Array.from(w);
+    };
+    ev.reset();
+    return ev;
+  }
+
+  const api = { rng, TRACKS, SURFACES, ACT, toSeparatePedals, addHandbrake, nCtl, buildTrack, trackOK, randomTrackDef, makeOil, netSize, netForward, makeConfig, layersFor, newCar, step, fitness, scoreParts, Evolver, DEFAULTS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RaceSim = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
 <script>
 {
 const S = RaceSim;
-const PRE = /*BRAINS*/;
+if (/github\.io$/.test(location.hostname)) document.getElementById('back').style.display = 'inline-block';
+const PRE = {"kidney":{"layers":[10,10,2],"rays":7,"fov":150,"weights":[-0.9741,0.655,-1.1456,0.8466,1.0142,0.1535,0.289,0.3083,0.6586,1.7039,0.0597,0.5546,-1.241,-0.6601,0.0147,-0.1633,0.0855,-1.4217,-1.1684,0.2329,0.4138,1.1076,1.3846,0.4393,0.6115,-1.0333,-0.0766,-1.0414,0.4805,1.7547,2.665,0.0715,-0.6684,0.4811,1.1578,2.1759,0.7245,1.0141,-0.2691,0.3695,1.013,0.6955,-1.4282,-0.0885,1.364,-0.3635,-0.9937,-0.041,0.9176,-1.3543,0.9989,0.0495,-0.6034,0.3327,0.0777,0.4017,1.2918,1.2062,0.1768,-0.5641,0.1576,-0.4693,-0.5848,-0.197,-0.1646,0.0539,0.6506,-1.6755,0.7683,-0.7446,-1.4856,-0.2375,-0.0619,0.5216,0.2778,0.0807,0.1756,-1.0425,-0.9705,-0.052,-0.5363,-0.0468,-1.1411,-0.5485,-0.6071,0.0439,0.0459,1.6263,-0.7943,0.3535,-0.8093,-1.1629,1.2976,1.642,-0.3278,1.3924,0.0971,1.1329,0.2847,-1.1824,-1.3803,-0.0237,0.7128,0.4658,-0.3185,1.0682,-0.609,1.2304,-0.1344,1.4881,0.5065,-0.1069,-0.1695,-1.4712,1.2528,-1.4,-0.4905,-0.2253,1.2209,1.1825,-0.1701,1.0335,2.2646,-0.598,0.5779,-0.5422,0.6405,-1.3871,1.3783,-1.5138,1.6938,-0.5578]},"technical":{"layers":[10,10,2],"rays":7,"fov":150,"weights":[-0.2954,1.1701,0.1023,-0.7731,0.3034,1.5663,-0.6338,-0.5229,1.0217,0.0664,-0.6724,0.2007,-1.7648,0.7533,-0.053,0.0479,0.4382,-0.2884,0.1604,1.3818,-1.2706,0.3646,0.9733,0.2847,-0.6482,1.7887,0.1551,-0.7696,-0.9603,-1.4407,0.2227,0.4652,0.0565,-0.1561,0.1511,0.8562,0.7206,-0.2264,-0.4164,0.8062,1.0669,0.3145,0.5045,-0.5732,0.6612,-1.9349,-0.4092,0.979,2.168,0.7047,0.3077,-0.341,-0.4806,0.8637,-1.1236,-2.2002,1.168,1.2642,0.8194,-0.6376,-0.5648,0.6257,-0.7521,-1,0.2066,0.0533,-1.774,-0.7614,-0.2786,0.8344,-1.2282,1.1369,0.4331,0.1474,-0.5622,-0.7484,2.886,0.5723,-0.0529,2.9898,0.3943,-1.2543,0.8146,0.0794,0.0499,0.5289,-0.9744,-0.5689,0.2668,0.7444,-0.3437,-0.0394,0.9568,1.709,0.7159,1.2257,-0.0723,0.97,-1.2891,-0.139,-0.3575,-0.7412,0.5393,0.8184,-0.1093,0.3407,-1.6292,0.0029,0.4703,0.2374,-0.6528,0.3228,-1.6333,-0.4589,2.3587,-1.5216,-0.5738,-1.1432,0.7781,1.0261,0.2,0.4856,0.6282,2.0863,1.5411,1.0923,0.7763,0.3562,0.0688,-2.2477,1.8559,1.1674]},"hairpin":{"layers":[10,10,2],"rays":7,"fov":150,"weights":[-1.0976,0.0825,-0.145,0.8067,0.8861,0.2097,0.0971,0.0636,-1.4677,0.3019,0.517,0.7561,-0.2136,-2.2812,-0.4239,-0.0153,0.8546,-0.8503,0.4608,0.0922,0.4486,0.7362,-0.3733,1.6837,-0.2999,-1.5483,0.4898,0.0359,-0.0187,-0.653,-0.0403,0.6688,-0.8086,0.317,0.8039,-0.9975,-0.3064,0.1704,-0.6839,0.2603,-0.927,-0.0891,0.3581,1.3555,0.1581,-1.4179,0.1559,-0.7356,1.5332,-0.0405,0.0471,0.4325,0.3981,0.6313,0.3544,-0.3048,1.6469,-0.0709,0.1205,-0.0367,0.3369,0.144,0.4938,-0.6067,1.1961,1.3689,0.091,-2.2416,0.8293,0.9578,-1.127,-1.4796,1.4202,-0.1026,0.3991,0.2656,0.7245,-1.6944,0.2373,0.8956,0.5251,-1.2134,-1.0012,-0.8498,-2.1484,-0.044,0.9379,1.6534,1.0528,-0.4673,0.2842,0.2321,-1.1353,-0.1902,0.8828,1.0698,0.2341,1.8472,0.5303,0.5111,-0.1455,-0.1333,0.5975,0.8955,1.2149,-0.5744,-2.0926,0.1764,-0.0563,0.0278,0.2965,1.3958,-0.1101,0.7733,0.4883,0.215,-1.7972,-1.2452,0.3706,1.8104,0.8242,0.3871,-1.1621,0.4571,-0.5075,-1.2585,0.9397,1.5869,-0.2561,-0.1753,2.7893,0.8226]},"random":{"layers":[10,10,2],"rays":7,"fov":150,"weights":[-0.8512,1.1716,4.8211,0.7867,-3.1966,-0.6744,0.3432,0.0311,0.8681,-1.141,-0.7731,1.0706,-1.4762,-1.0215,2.1499,0.4047,0.5283,0.351,-1.7184,0.0794,1.1862,0.4288,3.6795,-4.3155,-3.4832,-1.6463,2.7281,0.9471,0.665,1.5283,2.0304,0.8791,0.8265,-0.9536,0.5672,-2.0819,-1.3055,-2.4358,1.6799,-1.2203,-1.1226,0.6272,-0.7556,-2.3062,-0.9968,-0.942,2.1049,5.9089,0.3809,0.4045,-3.2428,-4.8212,0.8346,0.8343,-0.7623,-2.3416,1.5334,3.0723,0.0913,-0.4021,0.4064,-0.4518,-0.5103,0.4008,0.1157,-0.2459,1.5074,2.563,-0.9355,-3.1908,-2.3413,1.5226,1.1843,0.3558,2.1379,-1.2223,0.3818,1.4624,0.0841,-2.6246,-5.5849,1.3524,0.0038,1.5809,0.3999,1.2383,0.1931,1.5062,0.4555,0.4275,-0.0288,-0.6147,1.7459,2.1681,1.876,0.7678,-4.4171,3.4358,1.2088,0.5719,-0.001,-1.2981,-1.3061,-0.294,-1.4753,-1.0368,-1.8445,-0.9765,1.3911,-0.9697,-3.5694,0.1664,1.0032,0.6479,-2.0352,-1.0844,1.5511,0.3185,1.9289,0.2808,0.0222,-0.7494,2.1702,0.367,-0.8912,4.9131,-1.0507,-0.6868,-1.3599,-1.0148,0.826,2.4424]}};
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
 const opts = Object.assign({}, S.DEFAULTS, { nLayers: 1, n1: 10, n2: 8, n3: 6, seed: (Math.random() * 1e9) | 0 });

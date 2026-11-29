@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mine Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday lab bench: a toy to poke at, with honest numbers
+   IDEA the classic grey Minesweeper board on a dark desk, LED counters on top, the network's guesses painted on the tiles
+   PICTURE the live board: bevelled tiles, classic number colours, a green-to-red heat map of mine chances, mental flags
+   COLOUR desk charcoal, tile greys, LED red, safe green, warning amber
+   TYPE Saira Condensed (counters, headings) + Inter
+   LAYOUT board left with controls under it, tabs on the right; on a phone board, controls, tabs stacked */
+:root{color-scheme:dark;--bg:#11151b;--panel:#19202a;--edge:#2c3644;--ink:#eef2f6;--mute:#a3afbd;--led:#ff3b30;--ok:#33d17a;--amb:#ffc43d;--acc:#ffc43d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num,.led{font-family:"Saira Condensed",Inter,sans-serif}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0;font-weight:800}
+.wrap{max-width:1240px;margin:0 auto;padding:16px max(16px,3vw) 40px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.top p{margin:0;color:var(--mute);font-size:15px}
+.back{display:none;color:var(--mute);font-size:14px;text-decoration:none;margin-bottom:2px}
+.back:hover{color:var(--ink)}
+.main{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(min-width:1000px){.main{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}.left{position:sticky;top:12px}}
+.boardwrap{background:#bdbdbd;border-radius:10px;padding:10px;box-shadow:inset 3px 3px 0 #f2f2f2,inset -3px -3px 0 #6f6f6f}
+.leds{display:flex;justify-content:space-between;gap:8px;margin-bottom:10px;background:#bdbdbd;padding:6px;box-shadow:inset 2px 2px 0 #7b7b7b,inset -2px -2px 0 #fff}
+.led{background:#120202;color:var(--led);font-size:clamp(20px,3.4vw,28px);font-weight:800;line-height:1;padding:4px 8px;min-width:3.4em;text-align:right;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.led small{display:block;font:11px Inter,sans-serif;color:#ff8a83;letter-spacing:0;text-align:left;margin-bottom:2px}
+.face{flex:none;display:grid;place-items:center;width:52px;background:#bdbdbd;box-shadow:inset 2px 2px 0 #fff,inset -2px -2px 0 #7b7b7b;font:700 14px Inter,sans-serif;color:#222}
+.board{position:relative;width:100%;box-shadow:inset 3px 3px 0 #7b7b7b,inset -3px -3px 0 #fff;padding:3px}
+.board canvas{display:block;margin:0 auto;touch-action:manipulation;cursor:pointer}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+button,select,textarea{font:16px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--edge);border-radius:8px}
+button,select{min-height:44px;padding:0 14px;cursor:pointer}
+button:hover,select:hover{border-color:#566577}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);color:#141414;border-color:var(--acc);font-weight:600}
+.play{min-width:96px;font-weight:600}
+.seg{display:flex;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-width:48px}
+.msgbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 0;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--edge);font-size:15px;min-height:44px}
+.msgbar span{flex:1 1 14em}
+.err{color:#ff8a80}
+button.pending{background:var(--acc);color:#141414;border-color:var(--acc);font-weight:600}
+button.danger{border-color:#7a3a36;color:#ffb3ad}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.tabs button{border-radius:999px;padding:0 6px;font-size:15px}
+.tabs button[aria-selected=true]{background:var(--acc);color:#141414;border-color:var(--acc);font-weight:600}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:14px 16px}
+.tab{display:none}.tab.show{display:block}
+.panel h3{font-size:20px;font-weight:600;margin:16px 0 4px}
+.panel h3:first-child{margin-top:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:10px;margin-bottom:12px}
+.num{font-size:30px;font-weight:600;line-height:1;white-space:nowrap}
+.lab{font-size:13px;color:var(--mute)}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+.set{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4.6em;align-items:center;gap:8px;margin:8px 0;font-size:15px}
+.set output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.set select{grid-column:span 2;width:100%}
+.hint{grid-column:1/-1;margin:-6px 0 4px;font-size:13px;color:var(--mute)}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.chips button{min-height:40px;padding:0 12px;border-radius:999px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:#141414;border-color:var(--ink);font-weight:600}
+.charts{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:6px}
+@media(min-width:640px) and (max-width:999px){.charts.many{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cbox{border-top:1px solid var(--edge);padding-top:8px}
+.fig{position:relative;height:170px;margin-top:4px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:13px Inter,sans-serif;fill:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:4px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.pick{display:grid;grid-template-columns:8.5em minmax(0,1fr);align-items:center;gap:8px;margin:8px 0;font-size:15px}
+.pick select{width:100%}
+textarea{width:100%;height:90px;padding:8px;font:13px ui-monospace,monospace;margin-top:6px}
+.cmp{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.2em;gap:8px 10px;align-items:center;font-size:15px;margin-top:8px}
+.cmp .t{height:14px;background:#0d1117;border-radius:7px;overflow:hidden}
+.cmp .f{height:100%;background:var(--acc)}
+.cmp .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cmp .sub{grid-column:2/-1;margin-top:-6px;font-size:13px;color:var(--mute)}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:16px;margin-top:22px}
+.how h2{font-size:24px;margin:0}
+.how p{margin:4px 0 0;font-size:15px;color:#d3dbe3}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div><a class="back" id="back" href="../">← All experiments</a><h1>Mine Lab</h1><p>A neural network learns Minesweeper by studying the answers, or by evolution.</p></div>
+    <button id="bWake">Keep screen on</button>
+  </header>
+
+  <div class="main">
+    <div class="left">
+      <div class="boardwrap">
+        <div class="leds">
+          <div class="led"><small>games</small><span id="lGames">0</span></div>
+          <div class="face" id="face" title="Current game">…</div>
+          <div class="led"><small>win, last 100</small><span id="lWin">–</span></div>
+        </div>
+        <div class="board"><canvas id="cv" aria-label="Minesweeper board"></canvas></div>
+      </div>
+      <div class="ctl">
+        <button id="bPlay" class="on play">Pause</button>
+        <div class="seg" id="speed" role="group" aria-label="Speed"><button data-s="slow">Slow</button><button data-s="10">Normal</button><button data-s="60" class="on">Fast</button><button data-s="max">Max</button></div>
+        <div class="seg" id="modeSeg" role="group" aria-label="Mode"><button data-m="train" class="on">Train</button><button data-m="watch">Watch</button></div>
+        <button id="bStep">Step</button>
+      </div>
+      <div class="msgbar"><span id="msg">Tap any hidden square to see the network's guess for it.</span><button id="bApplyTop" class="pending" hidden>Apply network changes</button></div>
+    </div>
+
+    <div class="right">
+      <nav class="tabs" id="tabs" role="tablist" aria-label="Panels">
+        <button role="tab" data-tab="charts">Charts</button><button role="tab" data-tab="compare">Compare</button><button role="tab" data-tab="board">Board</button>
+        <button role="tab" data-tab="network">Network</button><button role="tab" data-tab="training">Training</button><button role="tab" data-tab="brains">Brains</button>
+      </nav>
+
+      <section class="tab panel" id="t_charts" role="tabpanel">
+        <div class="stats">
+          <div><div class="num" id="sWin">–</div><div class="lab">wins, last 500 games</div></div>
+          <div><div class="num" id="sClr">–</div><div class="lab">board cleared, avg</div></div>
+          <div><div class="num" id="sRisky">–</div><div class="lab">risky moves per game</div></div>
+        </div>
+        <div class="lab">Show charts (pick any)</div>
+        <div class="chips" id="chips"></div>
+        <label class="pick" for="selWin"><span>Time window</span><select id="selWin"><option value="2000">Last 2,000 games</option><option value="10000" selected>Last 10,000 games</option><option value="50000">Last 50,000 games</option><option value="0">All</option></select></label>
+        <div class="charts" id="charts"></div>
+      </section>
+
+      <section class="tab panel" id="t_compare" role="tabpanel">
+        <h3>Your network against two simple players</h3>
+        <p class="note" style="margin-top:0">Each plays the same fresh boards with no learning. Random clicks any hidden square. The rule solver flags squares that must be mines and opens squares that must be safe, and guesses at random when stuck.</p>
+        <label class="pick" for="selBenchN"><span>Games each</span><select id="selBenchN"><option value="100">100</option><option value="300" selected>300</option><option value="1000">1,000</option></select></label>
+        <div class="bar"><button id="bBench">Run comparison</button></div>
+        <div id="cmp"></div>
+        <h3>Your best so far</h3>
+        <div id="bestTab" class="note" style="margin-top:0">No comparison run yet.</div>
+      </section>
+
+      <section class="tab panel" id="t_board" role="tabpanel">
+        <label class="pick" for="selSize"><span>Board</span><select id="selSize"><option value="beginner">Beginner · 9×9, 10 mines</option><option value="intermediate">Intermediate · 16×16, 40</option><option value="expert">Expert · 30×16, 99</option></select></label>
+        <p class="note" style="margin-top:0">The network only looks at a small patch around one square, so any brain can play any size. It plays best on the size it trained on, though: Claude’s Beginner brain wins over half its Beginner games but almost never wins on Intermediate. Switch any time and keep training.</p>
+        <label class="chk" for="cHeat"><input type="checkbox" id="cHeat" checked><span>Show the network's guesses on hidden squares<br><span class="lab">Green looks safer than average, red riskier; grey-ish means it has no idea.</span></span></label>
+        <label class="chk" for="cPct"><input type="checkbox" id="cPct" checked><span>Write the percentage on each square (when squares are big enough)</span></label>
+        <label class="chk" for="cFlag"><input type="checkbox" id="cFlag" checked><span>Show mental flags (squares it's over 90 % sure are mines)</span></label>
+        <label class="chk" for="cPause"><input type="checkbox" id="cPause"><span>Pause briefly after each game in Watch mode</span></label>
+      </section>
+
+      <section class="tab panel" id="t_network" role="tabpanel">
+        <label class="pick" for="selMethod"><span>Learning method</span><select id="selMethod"><option value="backprop">Backprop: learns from the answers</option><option value="evolve">Evolution: learns from wins</option></select></label>
+        <p class="note" style="margin-top:0">Backprop checks every guess against where the mines really were and nudges the weights toward the right answer. Evolution only sees how well each brain did and breeds the best, like Race Lab. Switching keeps your current brain.</p>
+        <div id="s_net"></div>
+        <p class="note" id="pend">Patch size and neuron changes need a restart; thinking passes apply right away.</p>
+        <button id="bApply">Apply and restart</button>
+      </section>
+
+      <section class="tab panel" id="t_training" role="tabpanel">
+        <div id="s_train"></div>
+        <h3>Start over</h3>
+        <div class="bar"><button id="bReset" class="danger">New random brain</button></div>
+        <p class="note">Throws away the trained brain and the charts.</p>
+      </section>
+
+      <section class="tab panel" id="t_brains" role="tabpanel">
+        <label class="pick" for="selPre"><span>Claude's brain</span><select id="selPre"><option value="">Pick one to load…</option><option value="bp">Backprop, 12,000 Beginner games (about 53 % wins)</option></select></label>
+        <h3>Move a brain between devices</h3>
+        <div class="bar"><button id="bCopy">Copy brain</button></div>
+        <textarea id="taBrain" aria-label="Brain JSON" placeholder="Paste a brain here, then tap Load pasted brain"></textarea>
+        <div class="bar"><button id="bLoad">Load pasted brain</button></div>
+        <p class="note">Progress saves in this browser after every few games.</p>
+      </section>
+    </div>
+  </div>
+
+  <div class="how">
+    <div><h2>What it sees</h2><p>For one hidden square, the network looks at the 5×5 patch around it: which squares are off the board, which are hidden, which numbers show, and how many hidden squares touch each number. It answers with one thing: the chance that square is a mine.</p></div>
+    <div><h2>How it plays</h2><p>It rates every hidden square and opens the one it thinks is safest. The first click is always the middle, and the first click is always safe, as in the real game.</p></div>
+    <div><h2>Thinking passes</h2><p>With two or more passes it looks at the board again, this time seeing its own first guesses about nearby squares. That works like mentally flagging the mines you're sure of, so it can follow chains of logic past its little window.</p></div>
+    <div><h2>Risky moves</h2><p>A move counts as risky when even the safest-looking square had over a 15 % chance of being a mine. Some boards force a guess no matter how good you are.</p></div>
+  </div>
+</div>
+
+<script>/*MS*/</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const PRE = /*BRAINS*/;
+if (/github\.io$/.test(location.hostname)) $('back').style.display = 'inline-block';
+const cv = $('cv'), ctx = cv.getContext('2d');
+const opts = Object.assign({}, MS.DEFAULTS, { seed: (Math.random() * 1e9) | 0 });
+let T = null, running = true, speed = '60', mode = 'train', pending = false, holdUntil = 0, sel = -1, lastSave = 0;
+
+// ---------- settings ----------
+const F0 = v => v, FL = v => (+v).toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+// [key, label, a, b, step, fmt, host, kind, showIf]
+const SETS = [
+  ['radius', 'Patch size', 1, 3, 1, v => (2 * v + 1) + '×' + (2 * v + 1), 's_net', 'restart'],
+  ['nLayers', 'Hidden layers', 1, 2, 1, F0, 's_net', 'restart'],
+  ['n1', 'Layer 1 neurons', 8, 128, 8, F0, 's_net', 'restart'],
+  ['n2', 'Layer 2 neurons', 4, 64, 4, F0, 's_net', 'restart', () => opts.nLayers >= 2],
+  ['passes', 'Thinking passes', 1, 3, 1, F0, 's_net', 'live'],
+  ['lr', 'Learning rate', 0.0003, 0.01, 0.0001, FL, 's_train', 'live', () => opts.method === 'backprop'],
+  ['batch', 'Batch size', 8, 128, 8, F0, 's_train', 'live', () => opts.method === 'backprop'],
+  ['pop', 'Population', 8, 60, 2, F0, 's_train', 'restart', () => opts.method === 'evolve'],
+  ['gamesPer', 'Games per brain', 1, 20, 1, F0, 's_train', 'live', () => opts.method === 'evolve'],
+  ['mutRate', 'Mutation rate', 0.005, 0.3, 0.005, v => (+v).toFixed(3), 's_train', 'live', () => opts.method === 'evolve'],
+  ['mutSize', 'Mutation size', 0.02, 1, 0.02, v => (+v).toFixed(2), 's_train', 'live', () => opts.method === 'evolve']
+];
+const HINT = {
+  radius: 'How much of the board around a square it looks at.', nLayers: 'Layers of neurons between what it sees and its answer.',
+  passes: 'Extra looks that use its own earlier guesses, like mental flags.',
+  lr: 'How big each correction is. Too big and it jumps around; too small and it learns slowly.',
+  batch: 'Remembered examples it learns from after each move.',
+  pop: 'Brains per generation.', gamesPer: 'Boards each brain plays before they are ranked.',
+  mutRate: 'Share of weights changed in each child.', mutSize: 'How big each change is.'
+};
+opts.nLayers = 1; opts.n1 = 64; opts.n2 = 32;
+function render() {
+  for (const host of ['s_net', 's_train']) $(host).innerHTML = SETS.filter(s => s[6] === host).map(([k, l, a, b, st]) =>
+    `<label class="set" id="w_${k}" for="r_${k}"><span>${l}</span><input type="range" id="r_${k}" min="${a}" max="${b}" step="${st}"><output id="o_${k}"></output>${HINT[k] ? `<span class="hint">${HINT[k]}</span>` : ''}</label>`).join('');
+  for (const [k, , , , , , , kind] of SETS) $('r_' + k).addEventListener('input', e => {
+    opts[k] = +e.target.value;
+    if (kind === 'restart') setPending(true); else if (T) T.cfg[k] = opts[k];
+    sync();
+  });
+}
+function sync() {
+  for (const [k, , , , , f, , , showIf] of SETS) { $('r_' + k).value = opts[k]; $('o_' + k).textContent = f(+opts[k]); $('w_' + k).style.display = showIf && !showIf() ? 'none' : ''; }
+  $('selMethod').value = opts.method; $('selSize').value = opts.size;
+}
+function setPending(on) { pending = on; $('bApply').classList.toggle('pending', on); $('bApplyTop').hidden = !on; }
+function say(t, bad) { $('msg').textContent = t; $('msg').className = bad ? 'err' : ''; }
+render();
+
+// ---------- trainer life cycle ----------
+function cfgFromOpts() { opts.hidden = [opts.n1, opts.n2].slice(0, opts.nLayers); return Object.assign({}, opts); }
+function build(saved) { T = MS.Trainer(cfgFromOpts(), saved); setPending(false); sel = -1; }
+function keepAndRebuild(msg) {
+  const same = T && T.layers.join() === MS.Trainer(cfgFromOpts()).layers.join();
+  const saved = { games: T.games, wins: T.wins, hist: T.hist, gen: T.gen, w: same ? T.bestWeights() : null };
+  opts.seed = (Math.random() * 1e9) | 0; build(saved); save();
+  say(same ? msg : 'New network shape, so it starts from a fresh random brain. The charts carry on.');
+}
+$('bApply').onclick = () => keepAndRebuild('Restarted with the same shape, keeping your trained brain.');
+$('bApplyTop').onclick = () => $('bApply').click();
+$('selMethod').onchange = e => { opts.method = e.target.value; sync(); keepAndRebuild(opts.method === 'evolve' ? 'Switched to evolution. The population starts as copies of your current brain with small mutations.' : 'Switched to backprop, starting from your current brain.'); };
+$('selSize').onchange = e => { opts.size = e.target.value; T.cfg.size = opts.size; T.setSize(opts.size); sizeCanvas(); save(); say('Now playing ' + MS.SIZES[opts.size].name + '. Same brain; expect it to struggle until it has trained on this size.'); };
+$('bReset').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build(null); save(); drawCharts(); say('Fresh random brain. It will start out clicking more or less blindly.'); };
+
+// ---------- save / resume ----------
+const KEY = 'minelab.v1';
+function save() {
+  if (!T) return;
+  const keep = {}; for (const k of ['size', 'method', 'radius', 'nLayers', 'n1', 'n2', 'passes', 'lr', 'batch', 'pop', 'gamesPer', 'mutRate', 'mutSize']) keep[k] = opts[k];
+  try { localStorage.setItem(KEY, JSON.stringify({ v: 1, opts: keep, games: T.games, wins: T.wins, gen: T.gen, hist: T.hist.slice(-3000), w: Array.from(T.bestWeights(), v => +v.toFixed(5)) })); } catch (e) {}
+  lastSave = T.games;
+}
+function restore() {
+  let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  if (!st || st.v !== 1) return false;
+  Object.assign(opts, st.opts);
+  try { build({ games: st.games, wins: st.wins, gen: st.gen, hist: st.hist, w: st.w }); } catch (e) { return false; }
+  say(`Picked up where you left off: ${st.games.toLocaleString()} games played.`);
+  return true;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+
+// ---------- board drawing ----------
+const NUMC = ['', '#1f3fff', '#118a11', '#e11b1b', '#0b1a8c', '#8b1010', '#0f8a8a', '#111', '#7a7a7a'];
+let cell = 20;
+function sizeCanvas() {
+  const S = MS.SIZES[opts.size], d = Math.min(2, window.devicePixelRatio || 1);
+  const w = cv.parentElement.clientWidth - 6; cell = Math.max(10, Math.min(44, Math.floor(w / S.W)));
+  cv.style.width = cell * S.W + 'px'; cv.style.height = cell * S.H + 'px';
+  cv.width = Math.round(cell * S.W * d); cv.height = Math.round(cell * S.H * d);
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+new ResizeObserver(sizeCanvas).observe(cv.parentElement);
+// colour relative to the board's average mine density: neutral means "no idea", green safer, red riskier
+function heat(p, d) { return p < d ? `hsla(130,80%,45%,${(0.15 + 0.7 * (d - p) / d).toFixed(2)})` : `hsla(2,85%,52%,${(0.15 + 0.7 * (p - d) / (1 - d)).toFixed(2)})`; }
+function drawBoard() {
+  const g = T.g, S = MS.SIZES[opts.size]; if (!g || g.W !== S.W) return;
+  const P = T.look && g.status === 'playing' ? T.look.P : null, over = g.status !== 'playing', dens = g.M / Math.max(1, g.N - g.nOpen);
+  ctx.font = `700 ${Math.round(cell * 0.62)}px Inter, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < g.N; i++) {
+    const x = (i % g.W) * cell, y = ((i / g.W) | 0) * cell;
+    if (g.open[i]) {
+      ctx.fillStyle = '#d6d6d6'; ctx.fillRect(x, y, cell, cell);
+      ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, cell - 1, cell - 1);
+      if (g.adj[i]) { ctx.fillStyle = NUMC[g.adj[i]]; ctx.fillText(g.adj[i], x + cell / 2, y + cell / 2 + 1); }
+      continue;
+    }
+    // raised tile
+    ctx.fillStyle = '#bdbdbd'; ctx.fillRect(x, y, cell, cell);
+    const b = Math.max(2, cell * 0.11);
+    ctx.fillStyle = '#f4f4f4'; ctx.fillRect(x, y, cell, b); ctx.fillRect(x, y, b, cell);
+    ctx.fillStyle = '#7b7b7b'; ctx.fillRect(x, y + cell - b, cell, b); ctx.fillRect(x + cell - b, y, b, cell);
+    if (over && g.mine[i]) {
+      ctx.fillStyle = i === g.boom ? '#ff2b20' : '#bdbdbd'; if (i === g.boom) ctx.fillRect(x, y, cell, cell);
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(x + cell / 2, y + cell / 2, cell * 0.26, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + cell * 0.43, y + cell * 0.43, cell * 0.07, 0, 7); ctx.fill();
+      continue;
+    }
+    if (P && P[i] >= 0) {
+      const p = P[i];
+      if ($('cHeat').checked) { ctx.fillStyle = heat(p, dens); ctx.fillRect(x + b, y + b, cell - 2 * b, cell - 2 * b); }
+      if ($('cFlag').checked && p > 0.9) {
+        ctx.fillStyle = '#111'; ctx.fillRect(x + cell * 0.48, y + cell * 0.22, cell * 0.06, cell * 0.56);
+        ctx.fillStyle = '#e11b1b'; ctx.beginPath(); ctx.moveTo(x + cell * 0.52, y + cell * 0.2); ctx.lineTo(x + cell * 0.26, y + cell * 0.34); ctx.lineTo(x + cell * 0.52, y + cell * 0.48); ctx.fill();
+      } else if ($('cPct').checked && cell >= 28 && $('cHeat').checked) {
+        ctx.save(); ctx.font = `600 ${Math.round(cell * 0.34)}px Inter, system-ui, sans-serif`; ctx.fillStyle = '#111';
+        ctx.fillText(p < 0.01 ? '0' : p > 0.99 ? '99' : Math.round(p * 100), x + cell / 2, y + cell / 2 + 1); ctx.restore();
+      }
+    }
+  }
+  // the square it is about to open, and the one the user tapped
+  const mark = (i, col, w) => { const x = (i % g.W) * cell, y = ((i / g.W) | 0) * cell; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.strokeRect(x + w / 2, y + w / 2, cell - w, cell - w); };
+  if (P && T.look.best >= 0) mark(T.look.best, '#ffc43d', 3);
+  if (sel >= 0 && sel < g.N && !g.open[sel]) mark(sel, '#1f6feb', 3);
+  $('face').textContent = g.status === 'won' ? 'WON' : g.status === 'lost' ? 'LOST' : g.started ? 'play' : 'new';
+  $('face').style.color = g.status === 'won' ? '#0a7a2f' : g.status === 'lost' ? '#c0140c' : '#222';
+}
+cv.addEventListener('click', e => {
+  const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / cell), y = Math.floor((e.clientY - r.top) / cell), g = T.g;
+  if (x < 0 || y < 0 || x >= g.W || y >= g.H) return;
+  const i = y * g.W + x; sel = i;
+  if (g.open[i]) { say('That square is open: it shows ' + (g.adj[i] ? 'a ' + g.adj[i] : 'nothing, no mines touch it') + '.'); return; }
+  if (!g.started) { say('No guesses yet: the first click is always the middle square.'); return; }
+  const p = T.inspect(i), truth = g.status !== 'playing' ? (g.mine[i] ? ' It was a mine.' : ' It was safe.') : '';
+  say(`The network gives that square a ${(p * 100).toFixed(p < 0.1 ? 1 : 0)} % chance of being a mine.${truth}`);
+  drawBoard();
+});
+
+// ---------- charts ----------
+const CHARTS = {
+  win: { title: 'Wins, % of games (each point is 20 games)', min: 0, max: 100, series: [['win', 'Win rate', '#ffc43d', 2, 100]], smooth: true },
+  clr: { title: 'Board cleared before the game ended, %', min: 0, max: 100, series: [['clr', 'Cleared', '#33d17a', 2, 100]], smooth: true },
+  risky: { title: 'Risky moves per game (forced guesses)', min: 0, series: [['risky', 'Risky moves', '#ff8a5b', 2, 1]], smooth: true },
+  loss: { title: 'Backprop error (lower means sharper guesses)', min: 0, series: [['loss', 'Error', '#8ab4ff', 2, 1]], smooth: true }
+};
+const CH_NAMES = { win: 'Win rate', clr: 'Cleared', risky: 'Risky moves', loss: 'Error' };
+let shown = ['win', 'clr', 'risky'];
+try { const cs = JSON.parse(localStorage.getItem('minelab.charts') || 'null'); if (cs) { if (Array.isArray(cs.c)) shown = cs.c.filter(k => CHARTS[k]); if (cs.w != null) $('selWin').value = cs.w; } } catch (e) {}
+const saveCharts = () => { try { localStorage.setItem('minelab.charts', JSON.stringify({ c: shown, w: $('selWin').value })); } catch (e) {} };
+const chartRO = new ResizeObserver(() => drawCharts());
+function buildCharts() {
+  $('chips').innerHTML = Object.keys(CHARTS).map(k => `<button data-c="${k}" aria-pressed="${shown.includes(k)}">${CH_NAMES[k]}</button>`).join('');
+  $('charts').innerHTML = shown.map(k => `<div class="cbox"><div class="lab">${CHARTS[k].title}</div><div class="fig"><svg id="cs_${k}"></svg></div><div class="legend" id="cg_${k}"></div></div>`).join('') || '<p class="note">Pick a chart above.</p>';
+  $('charts').classList.toggle('many', shown.length > 1);
+  for (const k of shown) chartRO.observe($('cs_' + k));
+  drawCharts();
+}
+$('chips').onclick = e => { const b = e.target.closest('button[data-c]'); if (!b) return; const k = b.dataset.c; shown = shown.includes(k) ? shown.filter(x => x !== k) : Object.keys(CHARTS).filter(x => x === k || shown.includes(x)); saveCharts(); buildCharts(); };
+$('selWin').onchange = () => { saveCharts(); drawCharts(); };
+function drawCharts() { if (T) for (const k of shown) if ($('cs_' + k)) drawOne(k); }
+function drawOne(key) {
+  const s = $('cs_' + key), W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const def = CHARTS[key], win = +$('selWin').value, all = T.hist;
+  let h = win ? all.filter(r => r.g > (all.length ? all[all.length - 1].g : 0) - win) : all;
+  // thin to at most ~300 points by averaging neighbours, so long runs stay readable and smooth
+  const step = Math.max(1, Math.ceil(h.length / 300)), pts = [];
+  for (let i = 0; i < h.length; i += step) { const sl = h.slice(i, i + step); const o = { g: sl[sl.length - 1].g }; for (const [k, , , , mul] of def.series) { const v = sl.filter(r => r[k] != null); o[k] = v.length ? v.reduce((a, r) => a + r[k], 0) / v.length * mul : null; } pts.push(o); }
+  const m = { l: 40, r: 12, t: 8, b: 22 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  let lo = def.min ?? Infinity, hi = def.max ?? -Infinity;
+  if (def.max == null) for (const p of pts) for (const [k] of def.series) if (p[k] != null) hi = Math.max(hi, p[k]);
+  if (!isFinite(hi) || hi <= lo) hi = lo + 1;
+  if (def.max == null) hi *= 1.08;
+  const g0 = pts.length ? pts[0].g : 0, g1 = pts.length ? pts[pts.length - 1].g : 1;
+  const X = gv => m.l + iw * (g1 === g0 ? 0.5 : (gv - g0) / (g1 - g0)), Y = v => m.t + ih * (1 - (v - lo) / (hi - lo));
+  let o = '';
+  const tick = [0, .25, .5, .75, 1].map(f => lo + (hi - lo) * f);
+  for (const v of tick) o += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2c3644"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${hi - lo >= 10 ? Math.round(v) : v.toFixed(hi - lo >= 1 ? 1 : 2)}</text>`;
+  if (!pts.length) o += `<text x="${m.l + iw / 2}" y="${m.t + ih / 2}" text-anchor="middle">Charts start after 20 games…</text>`;
+  for (const [k, , col, w] of def.series) {
+    let d = '', pen = false;
+    for (const p of pts) { if (p[k] == null) { pen = false; continue; } d += (pen ? 'L' : 'M') + X(p.g).toFixed(1) + ' ' + Y(p[k]).toFixed(1); pen = true; }
+    if (d) o += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`;
+  }
+  const fg = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : v;
+  o += `<text x="${m.l}" y="${H - 4}">${fg(Math.max(0, g0 - 20))} games</text><text x="${W - m.r}" y="${H - 4}" text-anchor="end">${fg(g1)}</text>`;
+  s.innerHTML = o;
+  $('cg_' + key).innerHTML = def.series.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('') + (key === 'loss' && opts.method === 'evolve' ? '<span>Evolution has no error to show.</span>' : '');
+}
+
+// ---------- stats ----------
+function stats() {
+  $('lGames').textContent = T.games.toLocaleString();
+  const h = T.hist, last = (n, k) => { const s = h.slice(-n); return s.length ? s.reduce((a, r) => a + r[k], 0) / s.length : null; };
+  const w5 = last(5, 'win'); $('lWin').textContent = w5 == null ? '–' : Math.round(w5 * 100) + '%';
+  const w = last(25, 'win'), c = last(25, 'clr'), r = last(25, 'risky');
+  $('sWin').textContent = w == null ? '–' : (w * 100).toFixed(1) + '%';
+  $('sClr').textContent = c == null ? '–' : Math.round(c * 100) + '%';
+  $('sRisky').textContent = r == null ? '–' : r.toFixed(2);
+}
+
+// ---------- benchmark ----------
+let best = {}; try { best = JSON.parse(localStorage.getItem('minelab.best') || '{}') || {}; } catch (e) {}
+function showBest() {
+  const rows = Object.keys(MS.SIZES).filter(k => best[k]).map(k => `${MS.SIZES[k].name}: <b>${(best[k].win * 100).toFixed(1)} %</b> wins (${best[k].n} games, ${best[k].date})`);
+  $('bestTab').innerHTML = rows.length ? rows.join('<br>') : 'No comparison run yet.';
+}
+$('bBench').onclick = () => {
+  const n = +$('selBenchN').value, size = opts.size, seed = (Math.random() * 1e9) | 0;
+  const netCfg = { radius: T.cfg.radius, layers: T.layers, w: Float32Array.from(T.bestWeights()), passes: T.cfg.passes };
+  const kinds = [['random', 'Random'], ['rules', 'Rule solver'], ['net', 'Your network']], res = {};
+  $('bBench').disabled = true; let ki = 0;
+  const wasRunning = running; running = false;
+  const stepB = () => {
+    const [k, name] = kinds[ki];
+    say(`Comparing on ${MS.SIZES[size].name}: ${name}…`);
+    setTimeout(() => {
+      res[k] = MS.bench(k, size, n, seed, netCfg);
+      ki++;
+      $('cmp').innerHTML = kinds.filter(([kk]) => res[kk]).map(([kk, nm]) => `<span>${nm}</span><div class="t"><div class="f" style="width:${res[kk].win * 100}%;${kk === 'net' ? '' : 'background:#7d8896'}"></div></div><span class="v">${(res[kk].win * 100).toFixed(1)} %</span><span class="sub">clears ${(res[kk].cleared * 100).toFixed(0)} % of the board on average</span>`).join('').replace(/^/, '<div class="cmp">') + '</div>';
+      if (ki < kinds.length) stepB();
+      else {
+        $('bBench').disabled = false; running = wasRunning;
+        const nw = res.net.win, rw = res.rules.win;
+        say(`${MS.SIZES[size].name}, ${n} games each: your network won ${(nw * 100).toFixed(1)} %, the rule solver ${(rw * 100).toFixed(1)} %.` + (nw > rw ? ' It beats the rules!' : ''));
+        if (!best[size] || nw > best[size].win) { best[size] = { win: nw, n, date: new Date().toISOString().slice(0, 10) }; try { localStorage.setItem('minelab.best', JSON.stringify(best)); } catch (e) {} }
+        showBest();
+      }
+    }, 30);
+  };
+  stepB();
+};
+
+// ---------- brains ----------
+function loadBrain(o, label) {
+  if (!o || o.app !== 'minelab' || !Array.isArray(o.w)) throw new Error('That doesn’t look like a Mine Lab brain.');
+  opts.radius = o.radius; opts.nLayers = o.hidden.length; opts.n1 = o.hidden[0]; if (o.hidden[1]) opts.n2 = o.hidden[1]; if (o.passes) opts.passes = o.passes;
+  sync(); opts.seed = (Math.random() * 1e9) | 0;
+  build({ games: T.games, wins: T.wins, hist: T.hist, gen: T.gen, w: o.w }); save();
+  say(label + ' loaded. Switch to Watch to see it play without learning, or keep training it.');
+}
+$('selPre').onchange = e => { const k = e.target.value; if (!k) return; try { loadBrain(PRE[k], 'Claude’s brain'); } catch (err) { say(err.message, true); } e.target.value = ''; };
+$('bCopy').onclick = async () => { const j = JSON.stringify(T.export()); $('taBrain').value = j; try { await navigator.clipboard.writeText(j); say('Brain copied.'); } catch (e) { say('Brain is in the box below; select and copy it.'); } };
+$('bLoad').onclick = () => { try { loadBrain(JSON.parse($('taBrain').value.trim()), 'Pasted brain'); } catch (e) { say(e.message || 'Could not read that brain.', true); } };
+
+// ---------- controls ----------
+$('bPlay').onclick = () => { running = !running; $('bPlay').textContent = running ? 'Pause' : 'Run'; $('bPlay').classList.toggle('on', running); };
+$('speed').onclick = e => { const b = e.target.closest('button'); if (!b) return; speed = b.dataset.s; for (const x of $('speed').children) x.classList.toggle('on', x === b); };
+$('modeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.m; for (const x of $('modeSeg').children) x.classList.toggle('on', x === b); say(mode === 'watch' ? 'Watching: it plays without learning. Tap squares to see its guesses.' : 'Training: it learns from every move.'); };
+$('bStep').onclick = () => { if (running) $('bPlay').click(); oneMove(); drawBoard(); stats(); };
+for (const id of ['cHeat', 'cPct', 'cFlag']) $(id).onchange = drawBoard;
+let tab = 'charts'; try { tab = localStorage.getItem('minelab.tab') || 'charts'; } catch (e) {}
+function showTab(k) {
+  if (!$('t_' + k)) k = 'charts'; tab = k;
+  for (const b of $('tabs').querySelectorAll('button')) b.setAttribute('aria-selected', b.dataset.tab === k);
+  for (const s of document.querySelectorAll('section.tab')) s.classList.toggle('show', s.id === 't_' + k);
+  try { localStorage.setItem('minelab.tab', k); } catch (e) {}
+  if (k === 'charts') drawCharts();
+}
+$('tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); };
+
+// keep the screen awake while it runs
+let wakeOn = false, lock = null;
+$('bWake').onclick = async () => {
+  if (wakeOn) { wakeOn = false; try { lock && lock.release(); } catch (e) {} $('bWake').classList.remove('on'); $('bWake').textContent = 'Keep screen on'; return; }
+  try { lock = await navigator.wakeLock.request('screen'); wakeOn = true; $('bWake').classList.add('on'); $('bWake').textContent = 'Screen stays on'; }
+  catch (e) { say('This browser blocked keeping the screen on. Set Auto-Lock to Never in your phone settings instead.', true); }
+};
+document.addEventListener('visibilitychange', async () => { if (wakeOn && document.visibilityState === 'visible') try { lock = await navigator.wakeLock.request('screen'); } catch (e) {} });
+
+// ---------- loop ----------
+function oneMove() {
+  const res = T.step(mode === 'train');
+  if (res) { sel = -1; if (mode === 'watch' && $('cPause').checked) holdUntil = performance.now() + 900; }
+  return res;
+}
+let acc = 0, lastT = performance.now(), frameN = 0;
+function frame(now) {
+  const dt = Math.min(0.25, (now - lastT) / 1000); lastT = now;
+  if (running && now >= holdUntil) {
+    if (speed === 'max') { const t0 = performance.now(); while (performance.now() - t0 < 14) { if (oneMove() && mode === 'watch' && $('cPause').checked) break; } }
+    else { acc += dt * (speed === 'slow' ? 2 : +speed); while (acc >= 1) { acc--; if (oneMove() && mode === 'watch' && $('cPause').checked) { acc = 0; break; } } }
+  }
+  drawBoard();
+  if (++frameN % 15 === 0) { stats(); if (tab === 'charts') drawCharts(); }
+  if (T.games - lastSave >= 200) save();
+  requestAnimationFrame(frame);
+}
+if (!restore()) build(null);
+sync(); sizeCanvas(); buildCharts(); showTab(tab); stats(); showBest();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

@@ -1,12 +1,12 @@
 {
-  "name": "Race Lab",
-  "short_name": "Race Lab",
-  "description": "Neural-network cars that learn to drive by evolution.",
+  "name": "NN Experiments",
+  "short_name": "NN Lab",
+  "description": "Small neural networks learning to drive and to play Minesweeper.",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0f1a12",
-  "theme_color": "#0f1a12",
+  "background_color": "#101418",
+  "theme_color": "#101418",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
