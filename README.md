@@ -7,10 +7,14 @@ Small neural networks learn to drive race cars by evolution. Each car sees the t
 On a phone or tablet, use the browser's Share → Add to Home Screen to get an app icon.
 
 ## What you can change
-- **Brain:** 1–3 hidden layers, neurons per layer, neuron type (tanh, ReLU, leaky ReLU, sigmoid, sine, step), memory neurons, one combined gas/brake output or separate pedals.
-- **Car and conditions:** engine, brakes, drag, steering speed and lock, tire grip, dry/wet/ice, track width, oil patches.
+- **Brain:** 1–3 hidden layers, neurons per layer, neuron type (tanh, ReLU, leaky ReLU, sigmoid, sine, step), memory neurons, one combined gas/brake output or separate pedals, optional handbrake output. Live view of the leader's neurons firing.
+- **Car and conditions:** simple or drift physics (separate front and rear tire grip, rear-wheel drive, weight transfer), engine, brakes, drag, steering speed and lock, tire grip, dry/wet/ice, track width, oil patches, random road conditions every generation or every 5.
 - **Training and scoring:** reward for speed, penalties for twitchy steering and wall brushes, tournament/roulette/top-25% selection, crossover type, mutation rate and size, shrinking mutations, elites, time limit, laps.
 - **Maps:** nine hand-built circuits plus a random track generator, with optional rotation on a timer.
+
+Charts: distance, best lap, cars finishing, score, how runs ended, brain diversity and leader speed, each over the last 50, 200, 1,000 generations or all.
+
+Best times are kept per named map (stock and any setup), with the record-holding brain so you can watch it.
 
 Progress, settings and best times save in the browser on each device. To move a trained car between devices, use **Copy best brain** and **Load pasted brain**.
 

@@ -66,6 +66,10 @@ table.rec button{min-height:36px;padding:0 10px;font-size:14px;margin-top:6px}
 @keyframes flash{from{background:rgba(255,210,31,.35)}to{background:transparent}}
 table.rec td.new{animation:flash 2.5s ease-out}
 @media(prefers-reduced-motion:reduce){table.rec td.new{animation:none}}
+.chartbar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 6px}
+.chartbar select{flex:1 1 9em}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:4px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 details.grp{border-top:1px solid var(--edge);padding:4px 0}
 details.grp summary{cursor:pointer;min-height:48px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;padding:6px 0;font-family:"Saira Condensed",Inter,sans-serif;font-size:20px;font-weight:600;list-style:none;user-select:none}
 details.grp summary::-webkit-details-marker{display:none}
@@ -125,9 +129,18 @@ details.grp summary:focus-visible{outline:2px solid var(--yel);outline-offset:2p
       <div class="meter"><span>Gas</span><div class="t"><div class="f" id="mThr"></div></div><span class="v" id="vThr">0</span></div>
       <div class="meter"><span>Brake</span><div class="t"><div class="f" id="mBrk" style="background:var(--red)"></div></div><span class="v" id="vBrk">0</span></div>
       <div class="meter"><span>Speed</span><div class="t"><div class="f" id="mSpd"></div></div><span class="v" id="vSpd">0</span></div>
-      <div class="meter"><span>Side slip</span><div class="t"><div class="f" id="mSlip" style="background:var(--red)"></div></div><span class="v" id="vSlip">0</span></div>
-      <div class="lab" style="margin-top:12px" id="chartL">Distance per generation (yellow best, cyan average, out of 3 laps)</div>
+      <div class="meter" id="rowHb"><span>Handbrake</span><div class="t"><div class="f" id="mHb" style="background:#b98cff"></div></div><span class="v" id="vHb">0</span></div>
+      <div class="meter"><span>Slide angle</span><div class="t"><div class="f" id="mSlip" style="background:var(--red)"></div></div><span class="v" id="vSlip">0°</span></div>
+      <div class="chartbar">
+        <select id="selChart" aria-label="Chart">
+          <option value="distance">Distance</option><option value="lap">Best lap time</option><option value="finish">Cars finishing</option>
+          <option value="score">Score</option><option value="ends">How runs ended</option><option value="diversity">Brain diversity</option><option value="speed">Leader speed</option>
+        </select>
+        <select id="selWin" aria-label="Time window"><option value="50">Last 50 gens</option><option value="200" selected>Last 200 gens</option><option value="1000">Last 1,000 gens</option><option value="0">All</option></select>
+      </div>
+      <div class="lab" id="chartL"></div>
       <div class="fig"><svg id="chart"></svg></div>
+      <div class="legend" id="chartLeg"></div>
     </div>
 
     <div class="panel">
@@ -150,7 +163,7 @@ details.grp summary:focus-visible{outline:2px solid var(--yel);outline-offset:2p
   <div class="panel" style="margin-top:16px">
     <h2>Best times</h2>
     <div class="scroll"><table class="rec"><thead><tr><th>Map</th><th>Stock lap</th><th>Any setup</th></tr></thead><tbody id="recBody"></tbody></table></div>
-    <p class="note">Stock counts only laps driven with the default car, a dry track, normal width and no oil, so those times compare fairly. Any setup takes every lap. Laps count from evolving and from watching.</p>
+    <p class="note">Stock counts only laps driven with the default car and simple physics, a dry track, normal width and no oil, so those times compare fairly. Any setup takes every lap. Laps count from evolving and from watching.</p>
     <div class="bar"><button id="bRecClear">Clear records</button></div>
   </div>
 
@@ -165,7 +178,7 @@ details.grp summary:focus-visible{outline:2px solid var(--yel);outline-offset:2p
     <div><h2>Brain</h2><p>A small network from eyes to steering and throttle/brake. You choose its layers, neuron type, one combined pedal or separate gas and brake, and memory: memory neurons feed their output back in as input on the next tick, so the car can remember what it saw a moment ago.</p></div>
     <div><h2>Learning</h2><p>Each generation the elites carry over unchanged and the rest are bred from parents picked by the selection method, then mutated. The score is distance, plus the speed reward, minus the smoothness and safety penalties you set.</p></div>
     <div><h2>Maps</h2><p>Nine hand-built circuits plus a generator that makes a new valid random track on demand. Rotating maps forces drivers to learn driving, not memorise one circuit.</p></div>
-    <div><h2>Physics</h2><p>Tires have a grip limit. Take a corner too fast and the car slides wide, so good drivers learn to brake before the turn.</p></div>
+    <div><h2>Physics</h2><p>Simple physics gives the whole car one grip limit: too fast and it slides wide. Drift physics splits the grip between front and rear tires: throttle uses up rear grip, braking shifts weight forward, the handbrake locks the rear, and a sliding tire grips less than a rolling one, so a car can rotate and hold a slide on purpose.</p></div>
   </div>
 </div>
 
@@ -177,6 +190,7 @@ const PRE = /*BRAINS*/;
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
 const opts = Object.assign({}, S.DEFAULTS, { nLayers: 1, n1: 10, n2: 8, n3: 6, seed: (Math.random() * 1e9) | 0 });
+opts.randCond = 'off';
 const BRAIN0 = { rays: 7, fov: 150, nLayers: 1, n1: 10, act: 'tanh', memory: 0 };
 let ev, running = true, speed = '1', mode = 'evolve', watch = null, trail = [], bg = null, view = null, respawn = 0;
 
@@ -192,7 +206,9 @@ const SETS = [
   ['n3', 'Layer 3 neurons', 'r', 2, 24, 1, F0, 'brain', 'restart', () => opts.nLayers >= 3],
   ['act', 'Neuron type', 's', [['tanh', 'Tanh: smooth, −1 to 1'], ['relu', 'ReLU: off, or straight line'], ['leaky', 'Leaky ReLU'], ['sigmoid', 'Sigmoid: 0 to 1'], ['sine', 'Sine: wavy'], ['step', 'Step: on/off only']], 0, 0, null, 'brain', 'restart'],
   ['memory', 'Memory neurons', 'r', 0, 4, 1, F0, 'brain', 'restart'],
+  ['handbrake', 'Handbrake output', 'c', 0, 0, 0, null, 'brain', 'restart'],
   ['pedals', 'Pedals', 's', [['combined', 'One output: gas or brake'], ['separate', 'Separate gas and brake']], 0, 0, null, 'brain', 'restart'],
+  ['physics', 'Physics', 's', [['simple', 'Simple: one grip limit'], ['drift', 'Drift: front and rear tires']], 0, 0, null, 'car', 'live'],
   ['accel', 'Engine power', 'r', 100, 500, 10, F0, 'car', 'live'],
   ['brake', 'Brakes', 'r', 150, 900, 10, F0, 'car', 'live'],
   ['drag', 'Air drag', 'r', 0.15, 0.8, 0.01, F2, 'car', 'live'],
@@ -200,6 +216,7 @@ const SETS = [
   ['maxSteer', 'Steering lock', 'r', 0.2, 0.9, 0.05, v => Math.round(v * 57.3) + '°', 'car', 'live'],
   ['grip', 'Tire grip', 'r', 250, 900, 10, F0, 'car', 'live'],
   ['surface', 'Surface', 's', [['dry', 'Dry'], ['wet', 'Wet: 60 % grip'], ['ice', 'Ice: 25 % grip']], 0, 0, null, 'car', 'live'],
+  ['randCond', 'Random road', 's', [['off', 'Off'], ['g1', 'New every generation'], ['g5', 'New every 5 generations']], 0, 0, null, 'car', 'live'],
   ['width', 'Track width', 'r', 0.7, 1.4, 0.05, v => Math.round(v * 100) + ' %', 'car', 'track'],
   ['oil', 'Oil patches', 'r', 0, 12, 1, F0, 'car', 'track'],
   ['wSpeed', 'Reward speed', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live'],
@@ -233,8 +250,8 @@ function syncSets() {
   }
   const sumTxt = {
     eyes: `${opts.pop} cars · ${opts.rays} rays · ${opts.fov}°`,
-    brain: `${[opts.n1, opts.n2, opts.n3].slice(0, opts.nLayers).join('–')} ${opts.act}${opts.memory ? ' · mem ' + opts.memory : ''}${opts.pedals === 'separate' ? ' · 2 pedals' : ''}`,
-    car: `${S.SURFACES[opts.surface].name}${opts.oil ? ' · ' + opts.oil + ' oil' : ''}${opts.width !== 1 ? ' · ' + Math.round(opts.width * 100) + ' % wide' : ''}`,
+    brain: `${[opts.n1, opts.n2, opts.n3].slice(0, opts.nLayers).join('–')} ${opts.act}${opts.memory ? ' · mem ' + opts.memory : ''}${opts.pedals === 'separate' ? ' · 2 pedals' : ''}${opts.handbrake ? ' · handbrake' : ''}`,
+    car: `${opts.physics === 'drift' ? 'Drift · ' : ''}${opts.randCond && opts.randCond !== 'off' ? 'Random · ' : ''}${S.SURFACES[opts.surface].name}${opts.oil ? ' · ' + opts.oil + ' oil' : ''}${opts.width !== 1 ? ' · ' + Math.round(opts.width * 100) + ' % wide' : ''}`,
     train: `${opts.select}${opts.anneal ? ' · shrinking' : ''} · ${opts.laps} lap${opts.laps > 1 ? 's' : ''}`
   };
   for (const g in sumTxt) $('sum_' + g).textContent = sumTxt[g];
@@ -273,6 +290,7 @@ function setMode(m) {
   $('bWatch').classList.toggle('on', m === 'watch'); watch = null; trail = [];
 }
 function setMap(def, why) {
+  clearSkids();
   setTimeout(renderRecords, 0);
   opts.trackDef = def; ev.setTrack(def); bg = null; watch = null; trail = [];
   $('hMap').textContent = def.name; rotGens = 0; rotClock = 0; rotDue = false;
@@ -286,7 +304,8 @@ function pickMap() {
   return useRnd ? S.randomTrackDef((Math.random() * 1e9) | 0) : S.TRACKS[names[Math.floor(Math.random() * names.length)]];
 }
 function rotLabel() {
-  if (rot === '0') return 'map';
+  const cnd = S.SURFACES[ev.cfg.surface].name.toLowerCase() + (ev.cfg.oil ? ', ' + ev.cfg.oil + ' oil' : '') + (opts.randCond && opts.randCond !== 'off' ? ' (random)' : '');
+  if (rot === '0') return cnd;
   if (rot[0] === 'g') { const n = +rot.slice(1) - rotGens; return 'next map in ' + n + ' gen' + (n === 1 ? '' : 's'); }
   return rotDue ? 'next map at gen end' : 'next map in ' + Math.max(0, Math.ceil(+rot.slice(1) - rotClock)) + 's';
 }
@@ -298,7 +317,7 @@ function fit() {
   cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
   const s = Math.min(cv.width / 1000, cv.height / 740);
   view = { s, ox: (cv.width - 1000 * s) / 2, oy: (cv.height - 740 * s) / 2 + 20 * s };
-  bg = null;
+  bg = null; clearSkids();
 }
 function poly(c, pts) { c.moveTo(pts[0][0], pts[0][1]); for (const p of pts) c.lineTo(p[0], p[1]); c.closePath(); }
 function drawBg() {
@@ -397,7 +416,7 @@ function drawNN(L) {
     }
   }
   const maxN = Math.max(...lay), r = Math.max(3 * d, Math.min(9 * d, (H - top - bot) / maxN / 2.6));
-  const labIn = nnLabels(), labOut = (ev.cfg.pedals === 'separate' ? ['steer', 'gas', 'brake'] : ['steer', 'gas']).concat(Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)));
+  const labIn = nnLabels(), labOut = (ev.cfg.pedals === 'separate' ? ['steer', 'gas', 'brake'] : ['steer', 'gas']).concat(ev.cfg.handbrake ? ['handbrake'] : [], Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)));
   nctx.font = `${13 * d}px Inter, system-ui, sans-serif`; nctx.textBaseline = 'middle';
   for (let l = 0; l < nL; l++) for (let i = 0; i < lay[l]; i++) {
     const v = Math.max(-1, Math.min(1, rec[l][i] || 0)), x = X(l), y = Y(l, i);
@@ -409,12 +428,24 @@ function drawNN(L) {
     if (l === nL - 1) { nctx.fillStyle = '#eef3ee'; nctx.textAlign = 'left'; nctx.fillText(labOut[i] + ' ' + (v >= 0 ? '+' : '') + v.toFixed(2), x + r + 6 * d, y); }
   }
 }
+let skid = null;
+function skidLayer() { if (!skid || skid.width !== cv.width || skid.height !== cv.height) { skid = document.createElement('canvas'); skid.width = cv.width; skid.height = cv.height; } return skid; }
+function clearSkids() { if (skid) skid.getContext('2d').clearRect(0, 0, skid.width, skid.height); }
+function markSkid(car) {
+  if (!car || !car.alive || !((car.slideAng || 0) > 0.14 || (car.hb || 0) > 0.3)) return;
+  const k = skidLayer().getContext('2d'), c = Math.cos(car.h), s = Math.sin(car.h);
+  k.save(); k.translate(view.ox, view.oy); k.scale(view.s, view.s); k.fillStyle = 'rgba(8,8,10,.55)';
+  for (const side of [-4, 4]) { const x = car.x - c * 7 - s * side, y = car.y - s * 7 + c * side; k.fillRect(x - 1.6, y - 1.6, 3.2, 3.2); }
+  k.restore();
+}
 function draw() {
   if (!view) fit();
   if (!bg) drawBg();
   ctx.drawImage(bg, 0, 0);
+  if (skid) ctx.drawImage(skid, 0, 0);
   ctx.save(); ctx.translate(view.ox, view.oy); ctx.scale(view.s, view.s);
   const L = leader();
+  markSkid(L);
   if (mode === 'evolve') {
     for (const c of ev.cars) if (c.alive && c !== L) carShape(ctx, c, '#4fd8ff', .75);
   } else if (trail.length > 1) {
@@ -436,35 +467,106 @@ function draw() {
     one('mThr', gas); $('vThr').textContent = gas.toFixed(2);
     one('mBrk', brk); $('vBrk').textContent = brk.toFixed(2);
     one('mSpd', sp / 400); $('vSpd').textContent = sp.toFixed(0);
-    one('mSlip', Math.abs(L.slip) / 120); $('vSlip').textContent = Math.abs(L.slip).toFixed(0);
+    const sa = (L.slideAng || 0) * 57.3; one('mSlip', sa / 45); $('vSlip').textContent = sa.toFixed(0) + '°';
+    $('rowHb').style.display = ev.cfg.handbrake ? '' : 'none'; one('mHb', L.hb || 0); $('vHb').textContent = (L.hb || 0).toFixed(2);
   }
 }
 function bi(id, v) { const e = $(id), w = Math.min(1, Math.abs(v)) * 50; e.style.left = (v < 0 ? 50 - w : 50) + '%'; e.style.width = w + '%'; e.style.background = v < 0 && id === 'mThr' ? 'var(--red)' : ''; }
 function one(id, v) { const e = $(id); e.style.left = 0; e.style.width = Math.min(100, v * 100) + '%'; }
 
-function drawChart() {
-  const s = $('chart'), W = s.clientWidth, H = s.clientHeight, h = ev ? ev.history : [];
-  if (!W) return;
-  const m = { l: 30, r: 10, t: 8, b: 22 }, iw = W - m.l - m.r, ih = H - m.t - m.b, n = Math.max(h.length, 10);
-  const LP = ev ? ev.cfg.laps : 3, X = i => m.l + iw * i / Math.max(1, n - 1), Y = v => m.t + ih * (1 - Math.min(v, LP) / LP);
-  let o = '';
-  $('chartL').textContent = 'Distance per generation (yellow best, cyan average, out of ' + LP + ' lap' + (LP > 1 ? 's' : '') + ')';
-  for (let v = 0; v <= LP; v++) o += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2a3a2e"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
-  let prev = null;
-  const changes = h.filter((r, i) => i && r.track !== h[i - 1].track).length;
-  if (changes <= 25) h.forEach((r, i) => { if (prev && r.track !== prev) o += `<line x1="${X(i)}" x2="${X(i)}" y1="${m.t}" y2="${H - m.b}" stroke="#a9b8ab" stroke-dasharray="3 4"/>`; prev = r.track; });
-  const line = (k, col, w) => h.length ? `<polyline fill="none" stroke="${col}" stroke-width="${w}" points="${h.map((r, i) => X(i).toFixed(1) + ',' + Y(r[k]).toFixed(1)).join(' ')}"/>` : '';
-  o += line('avgLaps', '#4fd8ff', 1.5) + line('bestLaps', '#ffd21f', 2.5);
-  o += `<text x="${m.l}" y="${H - 4}">gen 0</text><text x="${W - m.r}" y="${H - 4}" text-anchor="end">gen ${Math.max(0, n - 1)}</text>`;
-  if (!h.length) o += `<text x="${m.l + iw / 2}" y="${m.t + ih / 2}" text-anchor="middle">First generation running…</text>`;
-  s.innerHTML = o;
+// ---------- charts ----------
+const SURF_COL = { dry: '#5b616b', wet: '#3f7fd6', ice: '#dff1ff' };
+const CHARTS = {
+  distance: { title: () => 'Distance per generation, laps (out of ' + ev.cfg.laps + ')', min: () => 0, max: () => ev.cfg.laps,
+    series: [['bestLaps', 'Best car', '#ffd21f', 2.5], ['avgLaps', 'Average car', '#4fd8ff', 1.5]] },
+  lap: { title: () => 'Fastest lap in each generation, seconds (lower is better)', series: [['bestLap', 'Fastest lap', '#ffd21f', 2], ['recLap', 'Best so far', '#eef3ee', 1.5, '5 4']] },
+  finish: { title: () => 'Cars finishing all laps, % of population', min: () => 0, max: () => 100, unit: '%', series: [['finPct', 'Finished', '#ffd21f', 2.5]] },
+  score: { title: () => 'Score per generation', series: [['best', 'Best', '#ffd21f', 2.5], ['avg', 'Average', '#4fd8ff', 1.5]] },
+  ends: { title: () => 'How every run ended, % of population', min: () => 0, max: () => 100, unit: '%', stack: true,
+    series: [['finish', 'Finished', '#ffd21f'], ['time', 'Out of time', '#4fd8ff'], ['stall', 'Stalled', '#8a968c'], ['crash', 'Crashed', '#ff5a4f']] },
+  diversity: { title: () => 'How different the brains are (spread of weights)', min: () => 0, series: [['diversity', 'Diversity', '#c38bff', 2.5], ['mut', 'Mutation size', '#4fd8ff', 1.5, '5 4']] },
+  speed: { title: () => 'Leader’s average speed over its run', min: () => 0, series: [['topSpeed', 'Average speed', '#ffd21f', 2.5]] }
+};
+function chartVal(r, k, i, h) {
+  if (k === 'finPct') return r.pop ? 100 * r.finishers / r.pop : (r.finishers != null && ev ? 100 * r.finishers / ev.cfg.pop : null);
+  if (k === 'recLap') { let b = Infinity; for (let j = 0; j <= i; j++) if (h[j].bestLap > 0 && h[j].bestLap < b) b = h[j].bestLap; return isFinite(b) ? b : null; }
+  const v = r[k];
+  return typeof v === 'number' && isFinite(v) ? v : null;
 }
+function drawChart() {
+  const s = $('chart'), W = s.clientWidth, H = s.clientHeight;
+  if (!W || !ev) return;
+  const def = CHARTS[$('selChart').value] || CHARTS.distance, win = +$('selWin').value;
+  const all = ev.history, start = win ? Math.max(0, all.length - win) : 0, h = all.slice(start);
+  const hasCond = h.some(r => r.cond && (r.cond.surface !== 'dry' || r.cond.oil)) || h.some((r, i) => i && r.cond && h[i - 1].cond && r.cond.surface !== h[i - 1].cond.surface);
+  const m = { l: 42, r: 12, t: 8, b: hasCond ? 34 : 22 }, iw = W - m.l - m.r, ih = H - m.t - m.b, n = Math.max(h.length, 2);
+  $('chartL').textContent = def.title();
+  // values
+  let rows;
+  if (def.stack) rows = h.map(r => { const e = r.ends, tot = e ? e.crash + e.stall + e.time + e.finish : 0; return def.series.map(([k]) => e && tot ? 100 * e[k] / tot : null); });
+  else rows = h.map((r, i) => def.series.map(([k]) => chartVal(r, k, start + i, all)));
+  let lo = def.min ? def.min() : Infinity, hi = def.max ? def.max() : -Infinity;
+  if (!def.max || !def.min) for (const row of rows) for (const v of row) if (v != null) { if (!def.min) lo = Math.min(lo, v); if (!def.max) hi = Math.max(hi, v); }
+  if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
+  if (hi - lo < 1e-9) { hi = lo + 1; }
+  if (!def.max) hi += (hi - lo) * 0.06; if (!def.min) lo -= (hi - lo) * 0.06;
+  const X = i => m.l + iw * (n === 1 ? 0.5 : i / (n - 1)), Y = v => m.t + ih * (1 - (v - lo) / (hi - lo));
+  const nice = (a, b) => { const span = b - a, p = Math.pow(10, Math.floor(Math.log10(span / 4))), st = [1, 2, 2.5, 5, 10].map(x => x * p).find(x => span / x <= 5); const out = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) out.push(+v.toFixed(6)); return out; };
+  const fmt = v => Math.abs(v) >= 1000 ? (v / 1000).toFixed(Math.abs(hi - lo) >= 5000 ? 0 : 1) + 'k' : Math.abs(hi - lo) >= 5 ? v.toFixed(0) : v.toFixed(Math.abs(hi - lo) >= 0.5 ? 1 : 2);
+  let o = '';
+  for (const v of nice(lo, hi)) o += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2a3a2e"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${fmt(v)}${def.unit && v === hi ? '' : ''}</text>`;
+  // map changes
+  const changes = h.filter((r, i) => i && r.track !== h[i - 1].track).length;
+  if (changes && changes <= 25) h.forEach((r, i) => { if (i && r.track !== h[i - 1].track) o += `<line x1="${X(i)}" x2="${X(i)}" y1="${m.t}" y2="${m.t + ih}" stroke="#a9b8ab" stroke-dasharray="3 4"/>`; });
+  if (!h.length) o += `<text x="${m.l + iw / 2}" y="${m.t + ih / 2}" text-anchor="middle">First generation running…</text>`;
+  else if (def.stack) {
+    const acc = rows.map(() => 0);
+    def.series.forEach(([k, , col], si) => {
+      const top = rows.map((row, i) => acc[i] + (row[si] || 0)), pts = [];
+      rows.forEach((row, i) => pts.push(X(i).toFixed(1) + ',' + Y(top[i]).toFixed(1)));
+      for (let i = rows.length - 1; i >= 0; i--) pts.push(X(i).toFixed(1) + ',' + Y(acc[i]).toFixed(1));
+      o += `<polygon points="${pts.join(' ')}" fill="${col}" fill-opacity=".85"/>`;
+      top.forEach((v, i) => acc[i] = v);
+    });
+  } else {
+    def.series.forEach(([k, , col, w, dash], si) => {
+      let path = '', pen = false;
+      rows.forEach((row, i) => { const v = row[si]; if (v == null) { pen = false; return; } path += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; });
+      if (path) o += `<path d="${path}" fill="none" stroke="${col}" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash}"` : ''} stroke-linejoin="round"/>`;
+      if (h.length === 1 && rows[0][si] != null) o += `<circle cx="${X(0)}" cy="${Y(rows[0][si])}" r="3" fill="${col}"/>`;
+    });
+  }
+  // road-condition strip
+  if (hasCond) h.forEach((r, i) => {
+    const c = r.cond || {}, x0 = X(i) - iw / Math.max(1, n - 1) / 2, wpx = Math.max(1, iw / Math.max(1, n - 1));
+    o += `<rect x="${Math.max(m.l, x0).toFixed(1)}" y="${m.t + ih + 4}" width="${wpx.toFixed(1)}" height="6" fill="${SURF_COL[c.surface] || '#5b616b'}"/>`;
+    if (c.oil) o += `<rect x="${Math.max(m.l, x0).toFixed(1)}" y="${m.t + ih + 11}" width="${wpx.toFixed(1)}" height="3" fill="#111"/>`;
+  });
+  const g0 = h.length ? h[0].gen : 0, g1 = h.length ? h[h.length - 1].gen : 0;
+  o += `<text x="${m.l}" y="${H - 4}">gen ${g0}</text><text x="${W - m.r}" y="${H - 4}" text-anchor="end">gen ${g1}</text>`;
+  s.innerHTML = o;
+  let leg = def.series.map(([, name, col, , dash]) => `<span><i style="background:${col}${dash ? ';opacity:.7' : ''}"></i>${name}</span>`).join('');
+  if (hasCond) leg += '<span><i style="background:#5b616b"></i>dry</span><span><i style="background:#3f7fd6"></i>wet</span><span><i style="background:#dff1ff"></i>ice</span><span><i style="background:#111;height:4px"></i>oil</span>';
+  $('chartLeg').innerHTML = leg;
+}
+$('selChart').onchange = drawChart; $('selWin').onchange = drawChart;
+try { const cs = JSON.parse(localStorage.getItem('racelab.chart') || '{}'); if (cs.c) $('selChart').value = cs.c; if (cs.w != null) $('selWin').value = cs.w; } catch (e) {}
+for (const id of ['selChart', 'selWin']) $(id).addEventListener('change', () => { try { localStorage.setItem('racelab.chart', JSON.stringify({ c: $('selChart').value, w: $('selWin').value })); } catch (e) {} });
 const ro = new ResizeObserver(() => { fit(); drawChart(); });
 ro.observe($('stage')); const ro2 = new ResizeObserver(drawChart); ro2.observe($('chart'));
 
+function rollConditions() {
+  const r = Math.random(), sf = r < 0.5 ? 'dry' : r < 0.85 ? 'wet' : 'ice';
+  const oil = Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * 8);
+  opts.surface = ev.cfg.surface = sf; opts.oil = ev.cfg.oil = oil;
+  ev.rebuildTrack(); bg = null; clearSkids(); syncSets(); showCond();
+}
+function showCond() { $('hNext').textContent = rotLabel(); }
 function onGen(rec) {
-  saveState();
   if (rec.lapBrain) checkRecord(rec.bestLap, rec.lapBrain);
+  delete rec.lapBrain;
+  if (opts.randCond === 'g1' || (opts.randCond === 'g5' && ev.gen % 5 === 0)) rollConditions();
+  saveState();
   { const p = rec.parts, f = v => Math.round(v).toLocaleString();
     $('sParts').textContent = `Last best score ${f(rec.best)} = distance ${f(p.distance)}` + (p.speed ? ` + speed ${f(p.speed)}` : '') + (p.smooth ? ` − twitch ${f(-p.smooth)}` : '') + (p.safe ? ` − walls ${f(-p.safe)}` : '') + (ev.cfg.anneal ? ` · mutation size ${rec.mut.toFixed(2)}` : ''); }
   rotGens++;
@@ -479,12 +581,12 @@ function onGen(rec) {
 // ---------- loop ----------
 function stepOnce() {
   if (mode === 'evolve') {
-    if (ev.alive() === 0) { const r = ev.nextGen(); ev.reset(); onGen(r); }
+    if (ev.alive() === 0) { const r = ev.nextGen(); ev.reset(); clearSkids(); onGen(r); }
     else ev.tick();
   } else {
     if (!watch) { watch = S.newCar(ev.track, ev.bestEver || ev.brains[0], ev.cfg); trail = []; respawn = 0; }
     if (watch.alive) { const nl = watch.lapTimes.length; S.step(ev.track, ev.cfg, watch, ev.layers); if (watch.lapTimes.length > nl) { const lt = watch.lapTimes, k = lt.length - 1; checkRecord(lt[k] - (k ? lt[k - 1] : 0), watch.brain); } trail.push([watch.x, watch.y, Math.hypot(watch.vx, watch.vy)]); if (trail.length > 900) trail.shift(); }
-    else if (++respawn > 90) watch = null;
+    else if (++respawn > 90) { watch = null; if (opts.randCond && opts.randCond !== 'off') rollConditions(); }
   }
 }
 function frame() {
@@ -511,17 +613,19 @@ $('selPool').onchange = e => { pool = e.target.value; };
 $('bNext').onclick = () => setMap(pickMap(), 'New map: ' + ev.track.name + '.');
 $('bWatch').onclick = () => setMode(mode === 'watch' ? 'evolve' : 'watch');
 $('bReset').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build(false); setMode('evolve'); onGenReset(); say('Fresh random brains.'); saveState(); };
-$('bApply').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; const prev = ev.bestEver, prevL = ev.layers.join(), prevA = ev.cfg.act, prevP = ev.cfg.pedals, prevLayers = ev.layers; build(false);
-  if (prev && prevP === 'combined' && ev.cfg.pedals === 'separate' && prevA === ev.cfg.act) {
-    const cv = S.toSeparatePedals(prevLayers, prev);
-    if (cv.layers.join() === ev.layers.join()) { ev.importBrain({ layers: cv.layers, act: ev.cfg.act, pedals: 'separate', weights: cv.weights }); ev.reset(); setMode('evolve'); say('Converted your best brain to separate gas and brake. It drives exactly as before; evolution can now split the pedals.'); saveState(); return; }
+$('bApply').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; const prev = ev.bestEver, prevL = ev.layers.join(), prevA = ev.cfg.act, prevP = ev.cfg.pedals, prevH = !!ev.cfg.handbrake, prevLayers = ev.layers; build(false);
+  if (prev && prevA === ev.cfg.act && (prevP !== ev.cfg.pedals || prevH !== ev.cfg.handbrake) && !(prevP === 'separate' && ev.cfg.pedals === 'combined') && !(prevH && !ev.cfg.handbrake)) {
+    let cv = { layers: prevLayers, weights: Array.from(prev) }; const did = [];
+    if (prevP === 'combined' && ev.cfg.pedals === 'separate') { cv = S.toSeparatePedals(cv.layers, cv.weights); did.push('separate gas and brake'); }
+    if (!prevH && ev.cfg.handbrake) { cv = S.addHandbrake(cv.layers, cv.weights, S.nCtl(Object.assign({}, ev.cfg, { handbrake: false }))); did.push('a handbrake that starts released'); }
+    if (cv.layers.join() === ev.layers.join()) { ev.importBrain({ layers: cv.layers, act: ev.cfg.act, pedals: ev.cfg.pedals, handbrake: ev.cfg.handbrake, weights: cv.weights }); ev.reset(); setMode('evolve'); say('Converted your best brain: added ' + did.join(' and ') + '. It drives exactly as before until evolution finds a use for the new controls.'); saveState(); return; }
   }
-  if (prev && prevL === ev.layers.join() && prevA === ev.cfg.act) { ev.importBrain({ layers: ev.layers, act: ev.cfg.act, pedals: ev.cfg.pedals, weights: Array.from(prev) }); ev.reset(); setMode('evolve'); say('Same brain shape, so the new population starts from your best brain.'); saveState(); return; } setMode('evolve'); onGenReset(); say('Restarted with a ' + ev.layers.join('–') + ' ' + ev.cfg.act + ' network' + (ev.cfg.memory ? ' with ' + ev.cfg.memory + ' memory neurons' : '') + '.'); };
+  if (prev && prevL === ev.layers.join() && prevA === ev.cfg.act) { ev.importBrain({ layers: ev.layers, act: ev.cfg.act, pedals: ev.cfg.pedals, handbrake: ev.cfg.handbrake, weights: Array.from(prev) }); ev.reset(); setMode('evolve'); say('Same brain shape, so the new population starts from your best brain.'); saveState(); return; } setMode('evolve'); onGenReset(); say('Restarted with a ' + ev.layers.join('–') + ' ' + ev.cfg.act + ' network' + (ev.cfg.memory ? ' with ' + ev.cfg.memory + ' memory neurons' : '') + '.'); };
 function onGenReset() { $('sLaps').textContent = '0.00'; $('sLap').textContent = '–'; $('sFin').textContent = '0'; }
 // A brain carries its own shape; set the eyes and brain options to match it before loading
 function brainOpts(o) {
   const mem = o.memory || 0, hid = o.layers.slice(1, -1);
-  return { rays: o.rays ?? (o.layers[0] - 3 - mem), fov: o.fov ?? opts.fov, act: o.act || 'tanh', memory: mem, pedals: o.pedals || 'combined',
+  return { rays: o.rays ?? (o.layers[0] - 3 - mem), fov: o.fov ?? opts.fov, act: o.act || 'tanh', memory: mem, pedals: o.pedals || 'combined', handbrake: !!o.handbrake,
     nLayers: hid.length, n1: hid[0], n2: hid[1] ?? opts.n2, n3: hid[2] ?? opts.n3 };
 }
 function loadBrain(json, label, watchIt = true) {
@@ -530,7 +634,7 @@ function loadBrain(json, label, watchIt = true) {
     if (!o || !Array.isArray(o.layers) || !Array.isArray(o.weights)) throw new Error('That doesn\u2019t look like a brain from Race Lab.');
     if (o.layers.length < 3 || o.layers.length > 5) throw new Error('Race Lab brains have 1 to 3 hidden layers.');
     Object.assign(opts, brainOpts(o)); hiddenFromOpts(); syncSets();
-    if (ev.layers.join() !== S.layersFor(S.makeConfig(opts)).join() || ev.cfg.act !== opts.act || ev.cfg.fov !== opts.fov || ev.cfg.pedals !== opts.pedals) build(false);
+    if (ev.layers.join() !== S.layersFor(S.makeConfig(opts)).join() || ev.cfg.act !== opts.act || ev.cfg.fov !== opts.fov || ev.cfg.pedals !== opts.pedals || !!ev.cfg.handbrake !== !!opts.handbrake) build(false);
     ev.importBrain(o); ev.reset(); setPending(false);
     if (watchIt) setMode('watch'); else setMode('evolve');
     say(label + (watchIt ? ' loaded. Watching it drive; press Back to evolving to keep training from it.' : ''));
@@ -539,12 +643,12 @@ function loadBrain(json, label, watchIt = true) {
 }
 $('bSeed').onclick = () => {
   const best = ev.bestEver || ev.brains[0];
-  ev.importBrain({ layers: ev.layers, act: ev.cfg.act, pedals: ev.cfg.pedals, weights: Array.from(best) }); ev.reset(); setMode('evolve');
+  ev.importBrain({ layers: ev.layers, act: ev.cfg.act, pedals: ev.cfg.pedals, handbrake: ev.cfg.handbrake, weights: Array.from(best) }); ev.reset(); setMode('evolve');
   say('New population bred from your best brain. Generation count and chart carry on.'); saveState();
 };
 
 // ---------- best times per named map (this browser only) ----------
-const RKEY = 'racelab.records', STOCK_KEYS = ['accel', 'brake', 'drag', 'roll', 'steerRate', 'maxSteer', 'wheelbase', 'grip', 'radius', 'surface', 'width', 'oil'];
+const RKEY = 'racelab.records', STOCK_KEYS = ['accel', 'brake', 'drag', 'roll', 'steerRate', 'maxSteer', 'wheelbase', 'grip', 'radius', 'surface', 'width', 'oil', 'physics'];
 let records = {}; try { records = JSON.parse(localStorage.getItem(RKEY) || '{}') || {}; } catch (e) { records = {}; }
 let fresh = {};
 const mapKey = () => Object.keys(S.TRACKS).find(k => S.TRACKS[k].name === ev.track.name && !ev.track.def.random);
@@ -552,6 +656,7 @@ const isStock = () => STOCK_KEYS.every(k => ev.cfg[k] === S.DEFAULTS[k]);
 function condTag() {
   const c = ev.cfg, d = S.DEFAULTS, out = [];
   if (c.surface !== 'dry') out.push(S.SURFACES[c.surface].name.toLowerCase());
+  if (c.physics === 'drift') out.push('drift physics');
   if (c.oil) out.push(c.oil + ' oil');
   if (c.width !== 1) out.push(Math.round(c.width * 100) + ' % wide');
   if (['accel', 'brake', 'drag', 'steerRate', 'maxSteer', 'grip'].some(k => c[k] !== d[k])) out.push('tuned car');
@@ -561,7 +666,7 @@ function checkRecord(lap, brain) {
   const key = mapKey(); if (!key || !isFinite(lap) || lap <= 0 || !brain) return;
   const r = records[key] = records[key] || {}, now = new Date().toISOString().slice(0, 10), got = [];
   const entry = () => ({ lap: +lap.toFixed(3), gen: ev.gen, date: now, cond: condTag(),
-    brain: { layers: ev.layers, act: ev.cfg.act, pedals: ev.cfg.pedals, memory: ev.cfg.memory, rays: ev.cfg.rays, fov: ev.cfg.fov, weights: Array.from(brain).map(v => +v.toFixed(4)) } });
+    brain: { layers: ev.layers, act: ev.cfg.act, pedals: ev.cfg.pedals, handbrake: ev.cfg.handbrake, memory: ev.cfg.memory, rays: ev.cfg.rays, fov: ev.cfg.fov, weights: Array.from(brain).map(v => +v.toFixed(4)) } });
   if (isStock() && (!r.stock || lap < r.stock.lap)) { r.stock = entry(); got.push('stock'); fresh[key + 'stock'] = 1; }
   if (!r.any || lap < r.any.lap) { r.any = entry(); got.push('any'); fresh[key + 'any'] = 1; }
   if (!got.length) return;
@@ -603,14 +708,14 @@ const KEY = 'racelab.v1';
 function snapshot() {
   if (!ev) return null;
   const keep = {}; for (const k in S.DEFAULTS) if (k !== 'seed' && k !== 'trackDef') keep[k] = opts[k];
-  for (const k of ['nLayers', 'n1', 'n2', 'n3', 'hidden']) keep[k] = opts[k];
-  return { v: 1, opts: keep, track: ev.track.def, brain: JSON.parse(ev.exportBrain()), gen: ev.gen, history: ev.history.slice(-400), saved: Date.now() };
+  for (const k of ['nLayers', 'n1', 'n2', 'n3', 'hidden', 'randCond']) keep[k] = opts[k];
+  return { v: 1, opts: keep, track: ev.track.def, brain: JSON.parse(ev.exportBrain()), gen: ev.gen, history: ev.history.slice(-2000), saved: Date.now() };
 }
 function saveState() { try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (e) {} }
 function restore(st) {
   Object.assign(opts, st.opts); opts.trackDef = st.track; opts.seed = (Math.random() * 1e9) | 0;
   build(false);
-  ev.importBrain(st.brain); ev.gen = st.gen || 0; ev.history = (st.history || []).map(r => Object.assign(r, { bestLap: typeof r.bestLap === 'number' && r.bestLap > 0 ? r.bestLap : Infinity })); ev.reset();
+  ev.importBrain(st.brain); ev.gen = st.gen || 0; ev.history = (st.history || []).map(r => { delete r.lapBrain; return r; }).map(r => Object.assign(r, { bestLap: typeof r.bestLap === 'number' && r.bestLap > 0 ? r.bestLap : Infinity })); ev.reset();
   const named = Object.keys(S.TRACKS).find(k => S.TRACKS[k].name === st.track.name);
   $('selTrack').value = named || 'rnd';
   if (ev.history.length) onGen(ev.history[ev.history.length - 1]);

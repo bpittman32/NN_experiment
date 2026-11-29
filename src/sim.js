@@ -202,7 +202,7 @@
   const DEFAULTS = {
     track: 'kidney',
     rays: 7, fov: 150, rayRange: 220,     // "eyes": distance rays across a field of view (degrees)
-    hidden: [10], act: 'tanh', memory: 0, pedals: 'combined', // pedals: one gas/brake output, or separate gas and brake  // brain: hidden layer sizes, neuron type, memory neurons fed back next tick
+    hidden: [10], act: 'tanh', memory: 0, pedals: 'combined', handbrake: false, // pedals: one gas/brake output or separate; optional handbrake output  // brain: hidden layer sizes, neuron type, memory neurons fed back next tick
     pop: 60, elite: 4, mutRate: 0.12, mutSize: 0.35,
     select: 'tournament', tourK: 3, cross: 'uniform', anneal: false, annealMin: 0.05,
     wSpeed: 1, wSmooth: 0, wSafe: 0,      // scoring weights
@@ -210,12 +210,12 @@
     // physics
     accel: 260, brake: 520, drag: 0.35, roll: 12, maxSteer: 0.55, wheelbase: 18,
     grip: 520, steerRate: 6, radius: 7,
-    surface: 'dry', width: 1, oil: 0,
+    surface: 'dry', width: 1, oil: 0, physics: 'simple',   // physics: simple (one grip limit) or drift (front and rear tires)
     seed: 1
   };
 
   function makeConfig(over) { return Object.assign({}, DEFAULTS, over || {}); }
-  function nCtl(cfg) { return cfg.pedals === 'separate' ? 3 : 2; }
+  function nCtl(cfg) { return (cfg.pedals === 'separate' ? 3 : 2) + (cfg.handbrake ? 1 : 0); }
   function layersFor(cfg) { return [cfg.rays + 3 + cfg.memory].concat(cfg.hidden, [nCtl(cfg) + cfg.memory]); }
   // Turn a one-pedal brain into a two-pedal brain that drives identically:
   // gas = old throttle, brake = minus old throttle (each pedal reads only its positive half).
@@ -227,6 +227,17 @@
       out.push(...r);
       if (j === 1) out.push(...r.map(v => -v));
     }
+    return { layers: layers.slice(0, -1).concat([nout + 1]), weights: out };
+  }
+  // Add a handbrake output that starts firmly released (zero weights, bias -2), so driving is unchanged.
+  function addHandbrake(layers, w, nCtlBefore) {
+    const nin = layers[layers.length - 2], nout = layers[layers.length - 1], row = nin + 1;
+    const start = w.length - nout * row, out = Array.from(w.slice(0, start));
+    for (let j = 0; j < nout; j++) {
+      if (j === nCtlBefore) { for (let i = 0; i < nin; i++) out.push(0); out.push(-2); }
+      out.push(...Array.from(w.slice(start + j * row, start + (j + 1) * row)));
+    }
+    if (nout === nCtlBefore) { for (let i = 0; i < nin; i++) out.push(0); out.push(-2); }
     return { layers: layers.slice(0, -1).concat([nout + 1]), weights: out };
   }
 
@@ -290,6 +301,42 @@
     return out;
   }
 
+  // Two-axle ("bicycle") model. Front and rear tires each have a grip limit set by the weight on them,
+  // grip falls off once a tire slides past its peak, the rear is driven (throttle eats rear grip),
+  // braking shifts weight forward, and the handbrake locks the rear. This is what lets a car drift.
+  function tireForce(alpha, cap, B) { return -cap * Math.sin(1.5 * Math.atan(B * alpha)); }
+  function driftPhysics(cfg, car, surf, grip, gas, brk, hb, u, v) {
+    const n = 4, h = cfg.dt / n, L = cfg.wheelbase, a = L * 0.5, b = L * 0.5, Iz = a * b;
+    const delta = car.steer * cfg.maxSteer, cd = Math.cos(delta), sd = Math.sin(delta);
+    let r = car.yawRate;
+    for (let k = 0; k < n; k++) {
+      const drive = gas * cfg.accel, braking = brk * cfg.brake;
+      const ax = drive - braking - hb * 150;
+      const Nf = Math.max(0.2, Math.min(0.8, b / L - 0.22 * ax / grip)), Nr = 1 - Nf;
+      const Rf = grip * Nf, Rr = grip * Nr, LONG = 1.4;            // tires take more force lengthwise than sideways
+      let FxF = -0.6 * braking, FxR = drive - 0.4 * braking - hb * 150;
+      FxF = Math.max(-LONG * Rf * .98, FxF);
+      FxR = Math.max(-LONG * Rr * .98, Math.min(LONG * Rr * .98, FxR)); // wheelspin / lockup cap
+      const latF = Rf * Math.sqrt(Math.max(0, 1 - (FxF / (LONG * Rf)) ** 2));
+      const latR = Rr * Math.sqrt(Math.max(0, 1 - (FxR / (LONG * Rr)) ** 2)) * (1 - 0.75 * hb);
+      const us = Math.max(u, 5);
+      const af = Math.atan2(v + a * r, us) - delta, ar = Math.atan2(v - b * r, us);
+      const Fyf = tireForce(af, latF, 12), Fyr = tireForce(ar, latR, 12.5);
+      const du = FxR + FxF * cd - Fyf * sd - cfg.drag * surf.drag * u - (u > 0 ? cfg.roll : 0) + v * r;
+      const dv = Fyf * cd + FxF * sd + Fyr - u * r;
+      const dr = (a * (Fyf * cd + FxF * sd) - b * Fyr) / Iz;
+      u = Math.max(0, u + du * h); v += dv * h; r += dr * h;
+      // at walking pace tire models misbehave: blend toward simple rolling geometry
+      const w = Math.max(0, Math.min(1, (u - 20) / 40));
+      if (w < 1) { r = w * r + (1 - w) * u * Math.tan(delta) / L; v *= w; }
+      car.h += r * h;
+      const c = Math.cos(car.h), s = Math.sin(car.h);
+      car.vx = u * c - v * s; car.vy = u * s + v * c;
+      car.x += car.vx * h; car.y += car.vy * h;
+    }
+    car.yawRate = r; car.slip = v;
+  }
+
   // controller(car, sensors) -> [steer, throttle]; default is the neural net
   function step(track, cfg, car, layers, controller, record) {
     if (!car.alive) return;
@@ -310,37 +357,42 @@
     car.out = out;
     const steerCmd = Math.max(-1, Math.min(1, out[0]));
     let gas, brk;
-    if (nc === 3) { gas = Math.max(0, Math.min(1, out[1])); brk = Math.max(0, Math.min(1, out[2])); }
+    if (cfg.pedals === 'separate') { gas = Math.max(0, Math.min(1, out[1])); brk = Math.max(0, Math.min(1, out[2])); }
     else { const thr = Math.max(-1, Math.min(1, out[1])); gas = Math.max(0, thr); brk = Math.max(0, -thr); }
-    car.gas = gas; car.brk = brk;
+    const hb = cfg.handbrake ? Math.max(0, Math.min(1, out[nc - 1])) : 0;
+    car.gas = gas; car.brk = brk; car.hb = hb;
     car.jerk += Math.abs(steerCmd - car.lastCmd); car.lastCmd = steerCmd;
     if (Math.min(...car.rays) < 18) car.close += dt;
     // steering servo has finite speed
     const ds = steerCmd - car.steer, maxd = cfg.steerRate * dt;
     car.steer += Math.max(-maxd, Math.min(maxd, ds));
-    // longitudinal
-    let a = gas * cfg.accel - brk * cfg.brake;   // both pedals at once is allowed
-    a -= cfg.drag * surf.drag * vf + (vf > 0 ? cfg.roll : 0);
-    vf = Math.max(0, vf + a * dt);
-    const wx = vf * ch - vl * sh, wy = vf * sh + vl * ch; // world velocity before turning
-    // yaw from steering geometry
-    car.yawRate = vf * Math.tan(car.steer * cfg.maxSteer) / cfg.wheelbase;
-    car.h += car.yawRate * dt;
-    // re-express velocity in the new heading; tires can only cancel so much
-    // sideways velocity per step (grip limit) -> car slides wide when too fast
-    const ch2 = Math.cos(car.h), sh2 = Math.sin(car.h);
-    vf = wx * ch2 + wy * sh2;
-    vl = -wx * sh2 + wy * ch2;
     let grip = cfg.grip * surf.grip;
     car.onOil = false;
     if (track.oil) for (const o of track.oil) if ((o.x - car.x) ** 2 + (o.y - car.y) ** 2 < o.r * o.r) { grip *= 0.15; car.onOil = true; break; }
-    const maxFix = grip * dt;
-    vl -= Math.max(-maxFix, Math.min(maxFix, vl));
-    vf = Math.max(0, vf);
-    car.slip = vl;
-    car.vx = vf * ch2 - vl * sh2;
-    car.vy = vf * sh2 + vl * ch2;
-    car.x += car.vx * dt; car.y += car.vy * dt;
+    if (cfg.physics === 'drift') driftPhysics(cfg, car, surf, grip, gas, brk, hb, vf, vl);
+    else {
+      // longitudinal
+      let a = gas * cfg.accel - brk * cfg.brake - hb * 150;   // both pedals at once is allowed
+      a -= cfg.drag * surf.drag * vf + (vf > 0 ? cfg.roll : 0);
+      vf = Math.max(0, vf + a * dt);
+      const wx = vf * ch - vl * sh, wy = vf * sh + vl * ch; // world velocity before turning
+      // yaw from steering geometry
+      car.yawRate = vf * Math.tan(car.steer * cfg.maxSteer) / cfg.wheelbase;
+      car.h += car.yawRate * dt;
+      // re-express velocity in the new heading; tires can only cancel so much
+      // sideways velocity per step (grip limit) -> car slides wide when too fast
+      const ch2 = Math.cos(car.h), sh2 = Math.sin(car.h);
+      vf = wx * ch2 + wy * sh2;
+      vl = -wx * sh2 + wy * ch2;
+      const maxFix = grip * (1 - 0.6 * hb) * dt;
+      vl -= Math.max(-maxFix, Math.min(maxFix, vl));
+      vf = Math.max(0, vf);
+      car.slip = vl;
+      car.vx = vf * ch2 - vl * sh2;
+      car.vy = vf * sh2 + vl * ch2;
+      car.x += car.vx * dt; car.y += car.vy * dt;
+    }
+    car.slideAng = Math.atan2(Math.abs(car.slip), Math.max(1, Math.hypot(car.vx, car.vy)));
     car.t += dt;
     // progress
     const prev = car.idx;
@@ -397,6 +449,7 @@
     ev.nextGen = function () {
       const scored = ev.cars.map(c => ({ c, f: fitness(track, cfg, c) })).sort((a, b) => b.f - a.f);
       const top = scored[0], avg = scored.reduce((s, x) => s + x.f, 0) / scored.length;
+      const n0 = scored.length;
       const rec = {
         gen: ev.gen, best: top.f, avg, track: track.name, mut: ev.mutNow,
         bestLaps: Math.min(cfg.laps, Math.max(...scored.map(x => x.c.best)) / track.L),
@@ -405,6 +458,15 @@
         bestLap: Math.min(...scored.flatMap(x => x.c.lapTimes.map((t, i) => t - (i ? x.c.lapTimes[i - 1] : 0))).concat([Infinity])),
         parts: scoreParts(track, cfg, top.c)
       };
+      // how each car's run ended, how different the brains are, how fast the leader went, what the road was like
+      { const e = { crash: 0, stall: 0, time: 0, finish: 0 };
+        for (const x of scored) { const c = x.c; if (c.finished) e.finish++; else if (c.crashed) e.crash++; else if (c.t >= cfg.maxTime - 1e-6) e.time++; else e.stall++; }
+        rec.ends = e; rec.pop = n0;
+        let sd = 0; const step = Math.max(1, Math.floor(nW / 400));
+        for (let i = 0; i < nW; i += step) { let m = 0, q = 0; for (const x of scored) m += x.c.brain[i]; m /= n0; for (const x of scored) q += (x.c.brain[i] - m) ** 2; sd += Math.sqrt(q / n0); }
+        rec.diversity = sd / Math.ceil(nW / step);
+        rec.topSpeed = top.c.best / Math.max(0.1, top.c.t);
+        rec.cond = { surface: cfg.surface, oil: cfg.oil, physics: cfg.physics }; }
       // the car with the fastest single lap this generation (may not be the top scorer)
       { let bl = Infinity, who = null;
         for (const x of scored) x.c.lapTimes.forEach((t, i) => { const l = t - (i ? x.c.lapTimes[i - 1] : 0); if (l < bl) { bl = l; who = x.c; } });
@@ -442,10 +504,11 @@
       ev.brains = next; ev.gen++;
       return rec;
     };
-    ev.exportBrain = () => JSON.stringify({ layers, act: cfg.act, memory: cfg.memory, pedals: cfg.pedals, rays: cfg.rays, fov: cfg.fov, weights: Array.from(ev.bestEver || ev.brains[0]).map(v => +v.toFixed(4)) });
+    ev.exportBrain = () => JSON.stringify({ layers, act: cfg.act, memory: cfg.memory, pedals: cfg.pedals, handbrake: !!cfg.handbrake, rays: cfg.rays, fov: cfg.fov, weights: Array.from(ev.bestEver || ev.brains[0]).map(v => +v.toFixed(4)) });
     ev.importBrain = function (json) {
       const o = typeof json === 'string' ? JSON.parse(json) : json;
       if (o.layers.join() !== layers.join()) throw new Error('Brain shape ' + o.layers.join('-') + ' does not match current ' + layers.join('-'));
+      if (!!o.handbrake !== !!cfg.handbrake) throw new Error('Brain ' + (o.handbrake ? 'has' : 'has no') + ' handbrake output; current setting ' + (cfg.handbrake ? 'has one' : 'has none'));
       if ((o.pedals || 'combined') !== cfg.pedals) throw new Error('Brain uses ' + (o.pedals || 'combined') + ' pedals; current setting is ' + cfg.pedals);
       if ((o.act || 'tanh') !== cfg.act) throw new Error('Brain uses ' + (o.act || 'tanh') + ' neurons; current setting is ' + cfg.act);
       const w = Float64Array.from(o.weights);
@@ -456,6 +519,6 @@
     return ev;
   }
 
-  const api = { rng, TRACKS, SURFACES, ACT, toSeparatePedals, nCtl, buildTrack, trackOK, randomTrackDef, makeOil, netSize, netForward, makeConfig, layersFor, newCar, step, fitness, scoreParts, Evolver, DEFAULTS };
+  const api = { rng, TRACKS, SURFACES, ACT, toSeparatePedals, addHandbrake, nCtl, buildTrack, trackOK, randomTrackDef, makeOil, netSize, netForward, makeConfig, layersFor, newCar, step, fitness, scoreParts, Evolver, DEFAULTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RaceSim = api;
 })(typeof window !== 'undefined' ? window : globalThis);
