@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lander Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday lab bench: a toy you poke at, with honest flight data
+   IDEA a mission-control screen watching a swarm of trainee landers come down at once
+   PICTURE the live scene: night sky, terrain, a lit pad, dozens of ghost landers with engine flames, the leader's radar fan
+   COLOUR deep space navy, regolith grey (rust on Mars), pad lights green, leader white-gold, ghosts cyan, crash orange
+   TYPE Saira Condensed (figures, headings) + Inter
+   LAYOUT scene left with controls under it, tabs right; on a phone scene, controls, tabs stacked */
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141b2e;--edge:#283453;--ink:#eef2fa;--mute:#a5b0c8;--acc:#ffcf4a;--cy:#5fd4ff;--ok:#3ddc84;--bad:#ff6b4a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Saira Condensed",Inter,sans-serif}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0;font-weight:800}
+.wrap{max-width:1240px;margin:0 auto;padding:16px max(16px,3vw) 40px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.top p{margin:0;color:var(--mute);font-size:15px}
+.back{display:none;color:var(--mute);font-size:14px;text-decoration:none;margin-bottom:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(min-width:1000px){.main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.left{position:sticky;top:12px}}
+.stage{position:relative;width:100%;aspect-ratio:16/10;border-radius:10px;overflow:hidden;border:1px solid var(--edge);background:#050814}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;left:10px;top:8px;display:flex;flex-wrap:wrap;gap:4px 14px;pointer-events:none;text-shadow:0 1px 3px #000;max-width:calc(100% - 110px)}
+.hud div{font-family:"Saira Condensed",sans-serif;font-size:clamp(15px,2.6vw,21px);font-weight:600;line-height:1.1}
+.hud small{display:block;font:12px Inter,sans-serif;color:#cdd6ea}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+button,select,textarea{font:16px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--edge);border-radius:8px}
+button,select{min-height:44px;padding:0 14px;cursor:pointer}
+button:hover,select:hover{border-color:#4a5b85}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);color:#141414;border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+.play{min-width:96px;font-weight:600}
+.seg{display:flex;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-width:48px}
+.msgbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 0;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--edge);font-size:15px;min-height:44px}
+.msgbar span{flex:1 1 14em}
+.err{color:#ff9a8a}
+button.pending{background:var(--acc);color:#141414;border-color:var(--acc);font-weight:600}
+button.danger{border-color:#7a3a36;color:#ffb3ad}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.tabs button{border-radius:999px;padding:0 6px;font-size:15px}
+.tabs button[aria-selected=true]{background:var(--acc);color:#141414;border-color:var(--acc);font-weight:600}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:14px 16px}
+.tab{display:none}.tab.show{display:block}
+.panel h3{font-size:20px;font-weight:600;margin:16px 0 4px}
+.panel h3:first-child{margin-top:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:10px;margin-bottom:12px}
+.num{font-size:30px;font-weight:600;line-height:1;white-space:nowrap}
+.lab{font-size:13px;color:var(--mute)}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+.set{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4.8em;align-items:center;gap:8px;margin:8px 0;font-size:15px}
+.set output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.set select{grid-column:span 2;width:100%}
+.hint{grid-column:1/-1;margin:-6px 0 4px;font-size:13px;color:var(--mute)}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pick{display:grid;grid-template-columns:8.5em minmax(0,1fr);align-items:center;gap:8px;margin:8px 0;font-size:15px}
+.pick select{width:100%}
+.meter{display:grid;grid-template-columns:7em minmax(0,1fr) 4.6em;align-items:center;gap:8px;font-size:14px;margin:6px 0}
+.meter .t{height:12px;background:#080c18;border-radius:6px;position:relative;overflow:hidden}
+.meter .f{position:absolute;top:0;bottom:0;background:var(--acc)}
+.meter .mk{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;opacity:.7}
+.meter .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.chips button{min-height:40px;padding:0 12px;border-radius:999px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:#141414;border-color:var(--ink);font-weight:600}
+.charts{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:6px}
+@media(min-width:640px) and (max-width:999px){.charts.many{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cbox{border-top:1px solid var(--edge);padding-top:8px}
+.fig{position:relative;height:170px;margin-top:4px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:13px Inter,sans-serif;fill:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:4px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.nnfig{position:relative;height:clamp(240px,34vw,320px)}
+.nnfig canvas{position:absolute;inset:0;width:100%;height:100%}
+textarea{width:100%;height:90px;padding:8px;font:13px ui-monospace,monospace;margin-top:6px}
+table.cmp{width:100%;border-collapse:collapse;font-size:15px;margin-top:10px}
+table.cmp th{text-align:right;font-weight:600;color:var(--mute);font-size:13px;padding:6px 0 6px 8px;border-bottom:1px solid var(--edge)}
+table.cmp th:first-child,table.cmp td:first-child{text-align:left;padding-left:0}
+table.cmp td{text-align:right;padding:8px 0 8px 8px;border-bottom:1px solid var(--edge);font-variant-numeric:tabular-nums;white-space:nowrap}
+table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-weight:600}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:16px;margin-top:22px}
+.how h2{font-size:24px;margin:0}
+.how p{margin:4px 0 0;font-size:15px;color:#d3dbea}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div><a class="back" id="back" href="../">← All experiments</a><h1>Lander Lab</h1><p>A swarm of tiny brains learns to land on the Moon by evolution.</p></div>
+    <button id="bWake">Keep screen on</button>
+  </header>
+
+  <div class="main">
+    <div class="left">
+      <div class="stage" id="stage">
+        <canvas id="cv"></canvas>
+        <div class="hud"><div><span id="hGen">0</span><small>generation</small></div><div><span id="hMis">1/3</span><small>mission</small></div><div><span id="hFly">0</span><small>flying</small></div><div><span id="hLand">0</span><small>landed</small></div><div><span id="hMode">Evolving</span><small id="hCond">Moon</small></div></div>
+      </div>
+      <div class="ctl">
+        <button id="bPlay" class="on play">Pause</button>
+        <div class="seg" id="speed" role="group" aria-label="Speed"><button data-s="1" class="on">1×</button><button data-s="4">4×</button><button data-s="16">16×</button><button data-s="max">Max</button></div>
+        <div class="seg" id="modeSeg" role="group" aria-label="Mode"><button data-m="evolve" class="on">Evolve</button><button data-m="watch">Watch best</button></div>
+      </div>
+      <div class="msgbar"><span id="msg">Every lander starts with a random brain. Most will crash at first.</span><button id="bApplyTop" class="pending" hidden>Apply brain changes</button></div>
+    </div>
+
+    <div class="right">
+      <nav class="tabs" id="tabs" role="tablist" aria-label="Panels">
+        <button role="tab" data-tab="charts">Charts</button><button role="tab" data-tab="live">Live</button><button role="tab" data-tab="mission">Mission</button><button role="tab" data-tab="brain">Brain</button>
+        <button role="tab" data-tab="train">Training</button><button role="tab" data-tab="compare">Compare</button><button role="tab" data-tab="pilots">Pilots</button>
+      </nav>
+
+      <section class="tab panel" id="t_charts" role="tabpanel">
+        <div class="stats">
+          <div><div class="num" id="sLand">–</div><div class="lab">landed, last generation</div></div>
+          <div><div class="num" id="sBest">–</div><div class="lab">best landing rate yet</div></div>
+          <div><div class="num" id="sSoft">–</div><div class="lab">avg touchdown speed</div></div>
+        </div>
+        <div class="lab">Show charts (pick any)</div>
+        <div class="chips" id="chips"></div>
+        <label class="pick" for="selWin"><span>Time window</span><select id="selWin"><option value="50">Last 50 generations</option><option value="200" selected>Last 200 generations</option><option value="1000">Last 1,000 generations</option><option value="0">All</option></select></label>
+        <div class="charts" id="charts"></div>
+      </section>
+
+      <section class="tab panel" id="t_live" role="tabpanel">
+        <div class="lab">Leader (last generation's champion), live</div>
+        <div class="meter"><span>Main engine</span><div class="t"><div class="f" id="mThr"></div></div><span class="v" id="vThr">0</span></div>
+        <div class="meter"><span>Rotate</span><div class="t"><div class="f" id="mRot"></div></div><span class="v" id="vRot">0</span></div>
+        <div class="meter"><span>Height</span><div class="t"><div class="f" id="mAlt" style="background:var(--cy)"></div></div><span class="v" id="vAlt">0</span></div>
+        <div class="meter"><span>Falling</span><div class="t"><div class="f" id="mVy" style="background:var(--bad)"></div><div class="mk" id="kVy"></div></div><span class="v" id="vVy">0</span></div>
+        <div class="meter"><span>Sideways</span><div class="t"><div class="f" id="mVx" style="background:var(--bad)"></div><div class="mk" id="kVx"></div></div><span class="v" id="vVx">0</span></div>
+        <div class="meter"><span>Tilt</span><div class="t"><div class="f" id="mTilt" style="background:var(--bad)"></div><div class="mk" id="kTilt"></div></div><span class="v" id="vTilt">0°</span></div>
+        <div class="meter"><span>Fuel</span><div class="t"><div class="f" id="mFuel" style="background:var(--ok)"></div></div><span class="v" id="vFuel">0</span></div>
+        <p class="note" style="margin-top:2px">White marks are the landing limits: under 2.5 m/s falling, 1.5 m/s sideways and 14° tilt, with both legs on the pad.</p>
+        <div class="lab" style="margin-top:14px">Leader's brain</div>
+        <div class="nnfig"><canvas id="nn"></canvas></div>
+        <p class="note">Each dot is a neuron: gold is firing positive, blue negative. Lines show signal flowing right now.</p>
+      </section>
+
+      <section class="tab panel" id="t_mission" role="tabpanel"><div id="s_mission"></div><p class="note">Mission changes start with the next generation (or the next flight when watching).</p></section>
+      <section class="tab panel" id="t_brain" role="tabpanel"><div id="s_brain"></div><p class="note" id="pend">Brain and sensor changes need a restart. Same-shape changes keep your trained brain.</p><button id="bApply">Apply and restart</button></section>
+      <section class="tab panel" id="t_train" role="tabpanel">
+        <div id="s_train"></div>
+        <h3>Start over</h3>
+        <div class="bar"><button id="bSeed">Restart from best brain</button><button id="bReset" class="danger">New random population</button></div>
+        <p class="note">Restart from best keeps your progress and breeds a fresh population from the champion. New random population throws everything away.</p>
+      </section>
+      <section class="tab panel" id="t_compare" role="tabpanel">
+        <h3>Your best pilot against the autopilot</h3>
+        <p class="note" style="margin-top:0">Both fly the same fresh missions with your current mission settings. The autopilot is hand-written control logic, like a tuned PID loop: hold height, drift to the pad, then come straight down.</p>
+        <label class="pick" for="selCmpN"><span>Missions each</span><select id="selCmpN"><option value="50">50</option><option value="200" selected>200</option><option value="500">500</option></select></label>
+        <div class="bar"><button id="bCmp">Run comparison</button></div>
+        <div class="cmpwrap" id="cmp"></div>
+      </section>
+      <section class="tab panel" id="t_pilots" role="tabpanel">
+        <label class="pick" for="selPre"><span>Claude's pilots</span><select id="selPre"><option value="">Pick one to load…</option><option value="std">Standard: Moon, hills, light wind (about 80 % landings)</option><option value="hard">Hard: Moon, mountains, gusty wind (about 72 %)</option></select></label>
+        <h3>Move a brain between devices</h3>
+        <div class="bar"><button id="bCopy">Copy best brain</button></div>
+        <textarea id="taBrain" aria-label="Brain JSON" placeholder="Paste a brain here, then tap Load pasted brain"></textarea>
+        <div class="bar"><button id="bLoad">Load pasted brain</button></div>
+        <p class="note">Progress saves in this browser after every generation.</p>
+      </section>
+    </div>
+  </div>
+
+  <div class="how">
+    <div><h2>What it senses</h2><p>Where the pad is and how high above it, its own speed, tilt and spin, fuel left, and a downward radar fan that measures distance to the ground. No map of the terrain.</p></div>
+    <div><h2>What it controls</h2><p>Main engine throttle and a rotate thruster. Turning the ship and firing the engine is the only way to move sideways, just like a real lander.</p></div>
+    <div><h2>How it learns</h2><p>Every lander flies the same missions. The best few carry over unchanged, the rest are bred from good parents and mutated. Landing scores most; crashing close, slow and upright scores more than crashing far, fast or tumbling.</p></div>
+    <div><h2>The autopilot</h2><p>Hand-written control logic, the kind an engineer tunes: hold 25 m above the pad, drift over, come down slowing near the ground. A good test of whether learning can match design.</p></div>
+  </div>
+</div>
+
+<script>/*LL*/</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const PRE = /*PILOTS*/;
+if (/github\.io$/.test(location.hostname)) $('back').style.display = 'inline-block';
+const cv = $('cv'), ctx = cv.getContext('2d');
+const opts = Object.assign({}, LL.DEFAULTS, { nLayers: 1, n1: 12, n2: 8, n3: 6, seed: (Math.random() * 1e9) | 0 });
+let ev = null, running = true, speed = '1', mode = 'evolve', pending = false, watch = null, wm = null, wStats = { n: 0, land: 0 }, trail = [], booms = [], view = null, rest = 0;
+
+// ---------- settings ----------
+const F0 = v => v, F2 = v => (+v).toFixed(2);
+// [key, label, type r/s/c, a, b, step | options, fmt, host, kind live|restart, showIf]
+const SETS = [
+  ['gravity', 'Gravity', 's', [['moon', 'Moon · 1.6 m/s²'], ['mars', 'Mars · 3.7 m/s²'], ['earth', 'Earth · 9.8 m/s²']], 0, 0, null, 'mission', 'live'],
+  ['terrain', 'Terrain', 's', [['flat', 'Flat'], ['hills', 'Hills'], ['mountains', 'Mountains']], 0, 0, null, 'mission', 'live'],
+  ['wind', 'Wind', 's', [['off', 'Off'], ['light', 'Light'], ['gusty', 'Gusty']], 0, 0, null, 'mission', 'live'],
+  ['padW', 'Pad width', 'r', 8, 30, 1, v => v + ' m', 'mission', 'live'],
+  ['fuel', 'Fuel', 'r', 0.4, 2, 0.1, v => Math.round(v * 20) + ' s', 'mission', 'live'],
+  ['start', 'Start', 's', [['random', 'Random place, drifting'], ['center', 'Middle, still']], 0, 0, null, 'mission', 'live'],
+  ['scen', 'Missions per brain', 'r', 1, 6, 1, F0, 'mission', 'live'],
+  ['maxTime', 'Time limit', 'r', 20, 120, 5, v => v + ' s', 'mission', 'live'],
+  ['rays', 'Radar beams', 'r', 1, 9, 1, F0, 'brain', 'restart'],
+  ['windSensor', 'Wind sensor', 'c', 0, 0, 0, null, 'brain', 'restart'],
+  ['nLayers', 'Hidden layers', 'r', 1, 3, 1, F0, 'brain', 'restart'],
+  ['n1', 'Layer 1 neurons', 'r', 2, 32, 1, F0, 'brain', 'restart'],
+  ['n2', 'Layer 2 neurons', 'r', 2, 32, 1, F0, 'brain', 'restart', () => opts.nLayers >= 2],
+  ['n3', 'Layer 3 neurons', 'r', 2, 32, 1, F0, 'brain', 'restart', () => opts.nLayers >= 3],
+  ['act', 'Neuron type', 's', [['tanh', 'Tanh'], ['relu', 'ReLU'], ['leaky', 'Leaky ReLU'], ['sigmoid', 'Sigmoid']], 0, 0, null, 'brain', 'restart'],
+  ['memory', 'Memory neurons', 'r', 0, 4, 1, F0, 'brain', 'restart'],
+  ['pop', 'Population', 'r', 10, 120, 5, F0, 'train', 'live'],
+  ['elite', 'Elites kept', 'r', 0, 10, 1, F0, 'train', 'live'],
+  ['mutRate', 'Mutation rate', 'r', 0.01, 0.4, 0.01, F2, 'train', 'live'],
+  ['mutSize', 'Mutation size', 'r', 0.05, 1, 0.05, F2, 'train', 'live'],
+  ['anneal', 'Shrink mutations over time', 'c', 0, 0, 0, null, 'train', 'live'],
+  ['wFuel', 'Reward fuel left', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live'],
+  ['wSoft', 'Reward soft landings', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live']
+];
+const HINT = {
+  gravity: 'Engines are always 2.4 times stronger than gravity, so every world is landable; things just happen faster on Earth.',
+  wind: 'Gusts push the lander sideways. Light air on the Moon is a big deal.', padW: 'The ship is 4 m wide.', fuel: 'Seconds of full throttle in the tank.',
+  scen: 'Each brain flies this many different missions per generation, so it can’t just memorise one.', maxTime: 'Hovering past this counts as a failure.',
+  rays: 'Downward distance beams, fanned 40° either side.', windSensor: 'Lets it feel the wind directly instead of only by drifting.',
+  nLayers: 'Layers of neurons between senses and controls.', act: 'How each neuron responds to its inputs.', memory: 'Outputs fed back as inputs next moment: short-term memory.',
+  pop: 'Landers per generation.', elite: 'Best brains copied unchanged into the next generation.', mutRate: 'Share of weights changed in each child.', mutSize: 'How big each change is.',
+  anneal: 'Mutation size shrinks 3 % each generation.', wFuel: 'Extra score for fuel left after landing.', wSoft: 'Extra score for gentler touchdowns.'
+};
+for (const host of ['mission', 'brain', 'train']) $('s_' + host).innerHTML = SETS.filter(s => s[7] === host).map(([k, l, t, a, b, st]) => {
+  const hint = HINT[k] ? `<span class="hint">${HINT[k]}</span>` : '';
+  return t === 'r' ? `<label class="set" id="w_${k}" for="r_${k}"><span>${l}</span><input type="range" id="r_${k}" min="${a}" max="${b}" step="${st}"><output id="o_${k}"></output>${hint}</label>`
+    : t === 's' ? `<label class="set" id="w_${k}" for="r_${k}"><span>${l}</span><select id="r_${k}">${a.map(o => `<option value="${o[0]}">${o[1]}</option>`).join('')}</select>${hint}</label>`
+    : `<label class="chk" id="w_${k}" for="r_${k}"><input type="checkbox" id="r_${k}"><span>${l}${HINT[k] ? `<br><span class="lab">${HINT[k]}</span>` : ''}</span></label>`;
+}).join('');
+function sync() {
+  for (const [k, , t, , , , f, , , showIf] of SETS) {
+    const el = $('r_' + k); if (t === 'c') el.checked = !!opts[k]; else el.value = opts[k];
+    if (t === 'r') $('o_' + k).textContent = f(+opts[k]);
+    $('w_' + k).style.display = showIf && !showIf() ? 'none' : '';
+  }
+  $('hCond').textContent = LL.GRAVITY[opts.gravity].name + ' · ' + LL.TERRAIN[opts.terrain].name.toLowerCase() + ' · wind ' + LL.WIND[opts.wind].name.toLowerCase();
+}
+function setPending(on) { pending = on; $('bApply').classList.toggle('pending', on); $('bApplyTop').hidden = !on; }
+function say(t, bad) { $('msg').textContent = t; $('msg').className = bad ? 'err' : ''; }
+for (const [k, , t, , , , , , kind] of SETS) $('r_' + k).addEventListener(t === 'r' ? 'input' : 'change', e => {
+  const v = t === 'c' ? e.target.checked : t === 's' ? e.target.value : +e.target.value;
+  opts[k] = v;
+  if (kind === 'restart') setPending(true);
+  else if (ev) { ev.cfg[k] = v; if (k === 'mutSize' || (k === 'anneal' && v)) ev.mutNow = ev.cfg.mutSize; if (k === 'pop' || k === 'elite') say('Population changes apply when this generation ends.'); }
+  sync();
+});
+
+// ---------- evolver life cycle ----------
+function hiddenFromOpts() { opts.hidden = [opts.n1, opts.n2, opts.n3].slice(0, opts.nLayers); }
+function build(saved) {
+  hiddenFromOpts(); setPending(false);
+  ev = LL.Evolver(Object.assign({}, opts), saved); booms = []; trail = []; watch = null; bg = null;
+}
+// population size can change between generations: rebuild the population around the champion
+function fitPop() {
+  if (ev.brains.length === opts.pop) return;
+  build({ w: ev.best || ev.brains[0], gen: ev.gen, hist: ev.hist });
+}
+$('bApply').onclick = () => {
+  const prev = ev.best, prevL = ev.L.join(), prevA = ev.cfg.act; opts.seed = (Math.random() * 1e9) | 0;
+  hiddenFromOpts();
+  const same = prev && prevL === LL.layersFor(Object.assign({}, opts)).join() && prevA === opts.act;
+  build({ w: same ? prev : null, gen: ev.gen, hist: ev.hist }); save();
+  say(same ? 'Same brain shape, so the new population starts from your best brain.' : 'New brain shape: starting from random brains. The charts carry on.');
+};
+$('bApplyTop').onclick = () => $('bApply').click();
+$('bSeed').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build({ w: ev.best || ev.brains[0], gen: ev.gen, hist: ev.hist }); setMode('evolve'); save(); say('New population bred from your best brain.'); };
+$('bReset').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build(null); setMode('evolve'); save(); drawCharts(); stats(); say('Fresh random brains. Expect a lot of crashes.'); };
+
+// ---------- save / resume ----------
+const KEY = 'landerlab.v1';
+function save() {
+  if (!ev) return;
+  const keep = {}; for (const [k] of SETS) keep[k] = opts[k];
+  try { localStorage.setItem(KEY, JSON.stringify({ v: 1, opts: keep, gen: ev.gen, hist: ev.hist.slice(-3000), w: Array.from(ev.best || ev.brains[0], v => +v.toFixed(4)) })); } catch (e) {}
+}
+function restore() {
+  let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  if (!st || st.v !== 1) return false;
+  Object.assign(opts, st.opts);
+  try { build({ w: st.w, gen: st.gen, hist: st.hist }); } catch (e) { return false; }
+  say(`Picked up where you left off: generation ${st.gen}.`);
+  return true;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+
+// ---------- drawing ----------
+const SKY = { moon: ['#02040c', '#0b1230'], mars: ['#1a0d0a', '#4a2a1e'], earth: ['#0f2a55', '#5c8fc8'] };
+const GROUND = { moon: ['#8d93a0', '#3d424e'], mars: ['#b0603a', '#5a2a18'], earth: ['#5c7a3a', '#2e3d1c'] };
+let bg = null, bgKey = '';
+function fit() {
+  const r = cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  const s = Math.min(cv.width / LL.WORLD.W, cv.height / LL.WORLD.H);
+  view = { s, ox: (cv.width - LL.WORLD.W * s) / 2, oy: cv.height - (cv.height - LL.WORLD.H * s) / 2, d };
+  bg = null;
+}
+new ResizeObserver(fit).observe($('stage'));
+const SX = x => view.ox + x * view.s, SY = y => view.oy - y * view.s;
+function drawBg(m, g) {
+  bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height; bgKey = m.seed + g;
+  const c = bg.getContext('2d'), sk = SKY[g] || SKY.moon, gr = GROUND[g] || GROUND.moon;
+  const sg = c.createLinearGradient(0, 0, 0, bg.height); sg.addColorStop(0, sk[0]); sg.addColorStop(1, sk[1]);
+  c.fillStyle = sg; c.fillRect(0, 0, bg.width, bg.height);
+  if (g !== 'earth') { let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647; c.fillStyle = '#fff'; for (let i = 0; i < 140; i++) { c.globalAlpha = 0.2 + 0.6 * r(); c.fillRect(r() * bg.width, r() * bg.height * 0.8, view.d * (r() < .1 ? 2 : 1), view.d * (r() < .1 ? 2 : 1)); } c.globalAlpha = 1; }
+  if (g === 'moon') { c.fillStyle = '#3d6fd9'; c.beginPath(); c.arc(bg.width * 0.86, bg.height * 0.17, 16 * view.d, 0, 7); c.fill(); c.fillStyle = '#4caf50'; c.beginPath(); c.arc(bg.width * 0.855, bg.height * 0.165, 7 * view.d, 0, 7); c.fill(); }
+  // far ridge for depth
+  c.fillStyle = 'rgba(255,255,255,.04)'; c.beginPath(); c.moveTo(SX(0), SY(0));
+  for (let x = 0; x <= m.W; x += 4) c.lineTo(SX(x), SY(LL.groundAt(m, (x * 1.7 + 60) % m.W) + 18)); c.lineTo(SX(m.W), SY(0)); c.fill();
+  // terrain
+  const tg = c.createLinearGradient(0, SY(60), 0, SY(0)); tg.addColorStop(0, gr[0]); tg.addColorStop(1, gr[1]);
+  c.fillStyle = tg; c.beginPath(); c.moveTo(SX(0), SY(-5)); for (let i = 0; i < m.ground.length; i++) c.lineTo(SX(i * m.step), SY(m.ground[i])); c.lineTo(SX(m.W), SY(-5)); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = view.d; c.beginPath(); for (let i = 0; i < m.ground.length; i++) (i ? c.lineTo : c.moveTo).call(c, SX(i * m.step), SY(m.ground[i])); c.stroke();
+  // pad
+  const p0 = m.padX - m.padW / 2;
+  c.fillStyle = '#c9ced8'; c.fillRect(SX(p0), SY(m.padY + 0.6), m.padW * view.s, 0.9 * view.s);
+  c.fillStyle = '#2a2f3a'; for (let x = p0 + 1; x < m.padX + m.padW / 2; x += 4) c.fillRect(SX(x), SY(m.padY), 1.2 * view.s, 2.5 * view.s);
+  c.fillStyle = '#3ddc84'; for (const x of [p0, m.padX + m.padW / 2]) { c.beginPath(); c.arc(SX(x), SY(m.padY + 1.2), 2.4 * view.d, 0, 7); c.fill(); }
+}
+function drawShip(s, col, alpha, big) {
+  const c = ctx, k = Math.max(view.s, 2.4 * view.d);   // drawn a little larger than life on small screens so the ships stay visible
+  c.save(); c.translate(SX(s.x), SY(s.y)); c.rotate(-s.a); c.globalAlpha = alpha;
+  if (s.thr > 0.02 && s.state === 'flying') { // flame
+    const L = (2 + 6 * s.thr) * (0.85 + 0.3 * Math.random());
+    const fg = c.createLinearGradient(0, 1.5 * k, 0, (1.5 + L) * k); fg.addColorStop(0, 'rgba(255,240,180,.95)'); fg.addColorStop(1, 'rgba(255,90,20,0)');
+    c.fillStyle = fg; c.beginPath(); c.moveTo(-1 * k, 1.4 * k); c.lineTo(0, (1.5 + L) * k); c.lineTo(1 * k, 1.4 * k); c.fill();
+  }
+  if (Math.abs(s.rot) > 0.2 && s.state === 'flying') { c.fillStyle = 'rgba(220,235,255,.8)'; const sx = s.rot > 0 ? 2.4 : -2.4; c.beginPath(); c.arc(sx * k, -1.6 * k, 0.6 * k * Math.abs(s.rot), 0, 7); c.fill(); }
+  c.strokeStyle = col; c.lineWidth = Math.max(1, 0.35 * k); c.beginPath(); c.moveTo(-1.2 * k, 0.6 * k); c.lineTo(-2 * k, 2 * k); c.moveTo(1.2 * k, 0.6 * k); c.lineTo(2 * k, 2 * k); c.stroke();
+  c.fillStyle = col; c.beginPath(); c.moveTo(-1.6 * k, 1 * k); c.lineTo(1.6 * k, 1 * k); c.lineTo(1.2 * k, -1.2 * k); c.lineTo(0, -2.2 * k); c.lineTo(-1.2 * k, -1.2 * k); c.closePath(); c.fill();
+  if (big) { c.fillStyle = '#0b1020'; c.beginPath(); c.arc(0, -0.6 * k, 0.55 * k, 0, 7); c.fill(); }
+  c.restore();
+}
+function drawWind(m, t) {
+  const w = LL.windAt(m, t); if (Math.abs(w) < 0.05 && opts.wind === 'off') return;
+  const x = cv.width - 14 * view.d, y = 22 * view.d;
+  ctx.save(); ctx.fillStyle = '#cdd6ea'; ctx.font = `${12 * view.d}px Inter, sans-serif`; ctx.textAlign = 'right';
+  ctx.fillText('wind ' + Math.abs(w).toFixed(1) + ' m/s ' + (w > 0 ? '→' : '←'), x, y); ctx.restore();
+}
+function draw() {
+  if (!view || !cv.width || !cv.height) fit();
+  if (!cv.width || !cv.height) return;
+  const m = mode === 'watch' ? wm : ev.m; if (!m) return;
+  if (!bg || bgKey !== m.seed + ev.cfg.gravity) drawBg(m, ev.cfg.gravity);
+  ctx.drawImage(bg, 0, 0);
+  const now = performance.now();
+  booms = booms.filter(b => now - b.t < 1600);
+  for (const b of booms) { const a = 1 - (now - b.t) / 1600; ctx.fillStyle = `rgba(255,120,60,${a})`; ctx.beginPath(); ctx.arc(SX(b.x), SY(b.y), (1.5 + 4 * (1 - a)) * view.s, 0, 7); ctx.fill(); }
+  if (trail.length > 1) { ctx.strokeStyle = 'rgba(255,207,74,.45)'; ctx.lineWidth = 1.5 * view.d; ctx.beginPath(); trail.forEach(([x, y], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, SX(x), SY(y))); ctx.stroke(); }
+  let lead = null;
+  if (mode === 'evolve') {
+    ev.ships.forEach((s, i) => {
+      if (i === 0) { lead = s; return; }
+      if (s.state === 'flying') drawShip(s, '#5fd4ff', 0.55);
+      else if (s.state === 'landed') drawShip(s, '#3ddc84', 0.8);
+    });
+  } else lead = watch;
+  if (lead) {
+    if (lead.radar && lead.state === 'flying') {
+      const n = lead.radar.length; ctx.strokeStyle = 'rgba(255,207,74,.35)'; ctx.setLineDash([3 * view.d, 4 * view.d]); ctx.lineWidth = view.d;
+      lead.radar.forEach((d, r) => { const a = n === 1 ? 0 : -0.7 + 1.4 * r / (n - 1); ctx.beginPath(); ctx.moveTo(SX(lead.x), SY(lead.y)); ctx.lineTo(SX(lead.x + Math.sin(a) * d), SY(lead.y - Math.cos(a) * d)); ctx.stroke(); });
+      ctx.setLineDash([]);
+    }
+    drawShip(lead, lead.state === 'landed' ? '#3ddc84' : lead.state === 'crashed' ? '#ff6b4a' : '#ffcf4a', 1, true);
+  }
+  const ref = mode === 'watch' ? watch : ev.ships[0]; if (ref) drawWind(m, ref.t);
+  if (tab === 'live' && lead) live(lead, m);
+}
+
+// ---------- live telemetry + neuron view ----------
+function bar(id, frac) { const e = $(id); e.style.left = 0; e.style.width = Math.max(0, Math.min(100, frac * 100)) + '%'; }
+function mark(id, frac) { $(id).style.left = Math.min(100, frac * 100) + '%'; }
+let nnTick = 0;
+function live(s, m) {
+  bar('mThr', s.thr); $('vThr').textContent = s.thr.toFixed(2);
+  const e = $('mRot'), r = Math.max(-1, Math.min(1, s.rot)); e.style.left = (r < 0 ? 50 + r * 50 : 50) + '%'; e.style.width = Math.abs(r) * 50 + '%'; $('vRot').textContent = s.rot.toFixed(2);
+  const alt = s.y - m.padY; bar('mAlt', alt / 110); $('vAlt').textContent = alt.toFixed(0) + ' m';
+  bar('mVy', -s.vy / 15); mark('kVy', LL.LANDING.vy / 15); $('vVy').textContent = (-s.vy).toFixed(1) + ' m/s';
+  bar('mVx', Math.abs(s.vx) / 10); mark('kVx', LL.LANDING.vx / 10); $('vVx').textContent = Math.abs(s.vx).toFixed(1) + ' m/s';
+  const tl = Math.abs(Math.atan2(Math.sin(s.a), Math.cos(s.a))) * 57.3; bar('mTilt', tl / 90); mark('kTilt', LL.LANDING.ang * 57.3 / 90); $('vTilt').textContent = tl.toFixed(0) + '°';
+  bar('mFuel', s.fuel / Math.max(0.01, ev.cfg.fuel)); $('vFuel').textContent = Math.round(100 * s.fuel / Math.max(0.01, ev.cfg.fuel)) + ' %';
+  if ((nnTick = (nnTick + 1) % 3) === 0) drawNN(s);
+}
+const nn = $('nn'), nctx = nn.getContext('2d'), rec = [];
+function drawNN(s) {
+  const d = Math.min(2, window.devicePixelRatio || 1), W = Math.round(nn.clientWidth * d), H = Math.round(nn.clientHeight * d);
+  if (!W || !s.lastIn || !s.brain) return;
+  if (nn.width !== W || nn.height !== H) { nn.width = W; nn.height = H; }
+  nctx.clearRect(0, 0, W, H);
+  LL.forward(ev.L, s.brain, s.lastIn, ev.cfg.act, rec);
+  const lay = ev.L, nL = lay.length, padL = 70 * d, padR = 110 * d, top = 12 * d, bot = 12 * d;
+  const X = l => padL + (W - padL - padR) * l / (nL - 1), Y = (l, i) => top + (H - top - bot) * (lay[l] === 1 ? .5 : i / (lay[l] - 1));
+  let o = 0; nctx.lineWidth = 1.2 * d;
+  for (let l = 0; l < nL - 1; l++) { const ni = lay[l], no = lay[l + 1]; for (let j = 0; j < no; j++) { for (let i = 0; i < ni; i++) { const sig = s.brain[o + i] * rec[l][i], a = Math.min(.85, Math.abs(sig) / 1.6); if (a > .04) { nctx.strokeStyle = sig > 0 ? `rgba(255,207,74,${a})` : `rgba(95,212,255,${a})`; nctx.beginPath(); nctx.moveTo(X(l), Y(l, i)); nctx.lineTo(X(l + 1), Y(l + 1, j)); nctx.stroke(); } } o += ni + 1; } }
+  const labIn = ['pad ←→', 'height', 'side spd', 'fall spd', 'tilt sin', 'tilt cos', 'spin', 'fuel'].concat(Array.from({ length: ev.cfg.rays }, (_, i) => 'radar ' + (i + 1)), ev.cfg.windSensor ? ['wind'] : [], Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)));
+  const labOut = ['thrust', 'rotate'].concat(Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)));
+  const maxN = Math.max(...lay), r = Math.max(3 * d, Math.min(9 * d, (H - top - bot) / maxN / 2.6));
+  nctx.font = `${13 * d}px Inter, system-ui, sans-serif`; nctx.textBaseline = 'middle';
+  for (let l = 0; l < nL; l++) for (let i = 0; i < lay[l]; i++) {
+    const v = Math.max(-1, Math.min(1, rec[l][i] || 0)), x = X(l), y = Y(l, i);
+    nctx.fillStyle = '#080c18'; nctx.beginPath(); nctx.arc(x, y, r + 1.5 * d, 0, 7); nctx.fill();
+    nctx.fillStyle = v >= 0 ? `rgba(255,207,74,${.15 + .85 * v})` : `rgba(95,212,255,${.15 - .85 * v})`; nctx.beginPath(); nctx.arc(x, y, r, 0, 7); nctx.fill();
+    if (l === 0 && (lay[0] * 15 * d < H - top - bot || i % 2 === 0)) { nctx.fillStyle = '#a5b0c8'; nctx.textAlign = 'right'; nctx.fillText(labIn[i] || '', x - r - 6 * d, y); }
+    if (l === nL - 1) { nctx.fillStyle = '#eef2fa'; nctx.textAlign = 'left'; nctx.fillText(labOut[i] + ' ' + (v >= 0 ? '+' : '') + v.toFixed(2), x + r + 6 * d, y); }
+  }
+}
+
+// ---------- charts ----------
+const CHARTS = {
+  land: { title: 'Landed, % of all flights', min: 0, max: 100, series: [['landPct', 'Landed', '#3ddc84', 2.5]] },
+  ends: { title: 'How every flight ended, %', min: 0, max: 100, stack: true, series: [['landPct', 'Landed', '#3ddc84'], ['offPct', 'Soft, off the pad', '#5fd4ff'], ['timePct', 'Ran out of time or flew off', '#8a93a8'], ['crashPct', 'Crashed', '#ff6b4a']] },
+  score: { title: 'Score per flight (landing is worth 1,000+)', series: [['best', 'Best brain', '#ffcf4a', 2.5], ['avg', 'Average', '#5fd4ff', 1.5]] },
+  soft: { title: 'Touchdown speed of landings, m/s', min: 0, series: [['impact', 'Touchdown speed', '#ff9f5a', 2]] },
+  fuel: { title: 'Fuel left after landing, %', min: 0, max: 100, series: [['fuel', 'Fuel left', '#3ddc84', 2]] }
+};
+const CH_NAMES = { land: 'Landing rate', ends: 'How flights ended', score: 'Score', soft: 'Touchdown speed', fuel: 'Fuel left' };
+let shown = ['land', 'ends', 'score'];
+try { const cs = JSON.parse(localStorage.getItem('landerlab.charts') || 'null'); if (cs) { if (Array.isArray(cs.c)) shown = cs.c.filter(k => CHARTS[k]); if (cs.w != null) $('selWin').value = cs.w; } } catch (e) {}
+const saveCharts = () => { try { localStorage.setItem('landerlab.charts', JSON.stringify({ c: shown, w: $('selWin').value })); } catch (e) {} };
+const chartRO = new ResizeObserver(() => drawCharts());
+function buildCharts() {
+  $('chips').innerHTML = Object.keys(CHARTS).map(k => `<button data-c="${k}" aria-pressed="${shown.includes(k)}">${CH_NAMES[k]}</button>`).join('');
+  $('charts').innerHTML = shown.map(k => `<div class="cbox"><div class="lab">${CHARTS[k].title}</div><div class="fig"><svg id="cs_${k}"></svg></div><div class="legend" id="cg_${k}"></div></div>`).join('') || '<p class="note">Pick a chart above.</p>';
+  $('charts').classList.toggle('many', shown.length > 1);
+  for (const k of shown) chartRO.observe($('cs_' + k));
+  drawCharts();
+}
+$('chips').onclick = e => { const b = e.target.closest('button[data-c]'); if (!b) return; const k = b.dataset.c; shown = shown.includes(k) ? shown.filter(x => x !== k) : Object.keys(CHARTS).filter(x => x === k || shown.includes(x)); saveCharts(); buildCharts(); };
+$('selWin').onchange = () => { saveCharts(); drawCharts(); };
+function drawCharts() { if (ev) for (const k of shown) if ($('cs_' + k)) drawOne(k); }
+function drawOne(key) {
+  const s = $('cs_' + key), W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const def = CHARTS[key], win = +$('selWin').value, all = ev.hist, h = win ? all.slice(-win) : all;
+  const step = Math.max(1, Math.ceil(h.length / 300)), pts = [];
+  for (let i = 0; i < h.length; i += step) { const sl = h.slice(i, i + step), o = { g: sl[sl.length - 1].gen }; for (const [k] of def.series) { const v = sl.filter(r => r[k] != null); o[k] = v.length ? v.reduce((a, r) => a + r[k], 0) / v.length : null; } pts.push(o); }
+  const m = { l: 44, r: 12, t: 8, b: 22 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  let lo = def.min ?? Infinity, hi = def.max ?? -Infinity;
+  if (def.min == null || def.max == null) for (const p of pts) for (const [k] of def.series) if (p[k] != null) { if (def.min == null) lo = Math.min(lo, p[k]); if (def.max == null) hi = Math.max(hi, p[k]); }
+  if (!isFinite(lo)) lo = 0; if (!isFinite(hi) || hi <= lo) hi = lo + 1;
+  if (def.max == null) hi += (hi - lo) * 0.06; if (def.min == null) lo -= (hi - lo) * 0.06;
+  const g0 = pts.length ? pts[0].g : 0, g1 = pts.length ? pts[pts.length - 1].g : 1;
+  const X = gv => m.l + iw * (g1 === g0 ? 0.5 : (gv - g0) / (g1 - g0)), Y = v => m.t + ih * (1 - (v - lo) / (hi - lo));
+  const fmt = v => Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + 'k' : hi - lo >= 10 ? Math.round(v) : v.toFixed(1);
+  let o = '';
+  for (const f of [0, .25, .5, .75, 1]) { const v = lo + (hi - lo) * f; o += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#283453"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; }
+  if (!pts.length) o += `<text x="${m.l + iw / 2}" y="${m.t + ih / 2}" text-anchor="middle">Charts start after the first generation…</text>`;
+  else if (def.stack) {
+    const acc = pts.map(() => 0);
+    for (const [k, , col] of def.series) {
+      const top = pts.map((p, i) => acc[i] + (p[k] || 0)), poly = pts.map((p, i) => X(p.g).toFixed(1) + ',' + Y(top[i]).toFixed(1));
+      for (let i = pts.length - 1; i >= 0; i--) poly.push(X(pts[i].g).toFixed(1) + ',' + Y(acc[i]).toFixed(1));
+      o += `<polygon points="${poly.join(' ')}" fill="${col}" fill-opacity=".85"/>`; top.forEach((v, i) => acc[i] = v);
+    }
+  } else for (const [k, , col, w] of def.series) { let d = '', pen = false; for (const p of pts) { if (p[k] == null) { pen = false; continue; } d += (pen ? 'L' : 'M') + X(p.g).toFixed(1) + ' ' + Y(p[k]).toFixed(1); pen = true; } if (d) o += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`; }
+  o += `<text x="${m.l}" y="${H - 4}">gen ${g0}</text><text x="${W - m.r}" y="${H - 4}" text-anchor="end">gen ${g1}</text>`;
+  s.innerHTML = o;
+  $('cg_' + key).innerHTML = def.series.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
+}
+function stats() {
+  const h = ev.hist, last = h[h.length - 1];
+  $('sLand').textContent = last ? Math.round(last.landPct) + '%' : '–';
+  let best = 0; for (let i = 0; i < h.length; i++) best = Math.max(best, h[i].landPct); $('sBest').textContent = h.length ? Math.round(best) + '%' : '–';
+  const soft = h.slice(-10).filter(r => r.impact != null); $('sSoft').textContent = soft.length ? (soft.reduce((a, r) => a + r.impact, 0) / soft.length).toFixed(1) + ' m/s' : '–';
+}
+
+// ---------- compare ----------
+$('bCmp').onclick = () => {
+  const n = +$('selCmpN').value, seed = (Math.random() * 1e9) | 0, cfg = Object.assign({}, ev.cfg), w = Float64Array.from(ev.best || ev.brains[0]);
+  $('bCmp').disabled = true; say('Flying ' + n + ' missions with your pilot…');
+  setTimeout(() => {
+    const a = LL.bench(cfg, w, n, seed); say('Flying the same ' + n + ' missions with the autopilot…');
+    setTimeout(() => {
+      const b = LL.bench(cfg, 'auto', n, seed);
+      const row = (name, r) => `<tr><td>${name}</td><td class="big">${r.landPct.toFixed(1)} %</td><td>${r.crashed}</td><td>${r.offpad}</td><td>${r.timeout + r.lost}</td><td>${r.avgImpact != null ? r.avgImpact.toFixed(1) : '–'}</td><td>${r.avgFuel != null ? Math.round(r.avgFuel) + ' %' : '–'}</td></tr>`;
+      $('cmp').innerHTML = `<div style="overflow-x:auto"><table class="cmp"><thead><tr><th>Pilot</th><th>Landed</th><th>Crashed</th><th>Off pad</th><th>Timed out</th><th>Speed m/s</th><th>Fuel left</th></tr></thead><tbody>${row('Your brain', a)}${row('Autopilot', b)}</tbody></table></div>
+        <p class="note">${LL.GRAVITY[cfg.gravity].name}, ${LL.TERRAIN[cfg.terrain].name.toLowerCase()}, wind ${LL.WIND[cfg.wind].name.toLowerCase()}, ${cfg.padW} m pad, ${n} missions each. Speed and fuel are averages over landings.</p>`;
+      $('bCmp').disabled = false;
+      say(a.landPct > b.landPct ? `Your brain beat the autopilot: ${a.landPct.toFixed(1)} % against ${b.landPct.toFixed(1)} %.` : `Autopilot ${b.landPct.toFixed(1)} %, your brain ${a.landPct.toFixed(1)} %.`);
+    }, 30);
+  }, 30);
+};
+
+// ---------- pilots ----------
+function loadBrain(o, label) {
+  if (!o || o.app !== 'landerlab' || !Array.isArray(o.w)) throw new Error('That doesn’t look like a Lander Lab brain.');
+  Object.assign(opts, { rays: o.rays, windSensor: !!o.windSensor, act: o.act || 'tanh', memory: o.memory || 0, nLayers: o.hidden.length, n1: o.hidden[0], n2: o.hidden[1] || opts.n2, n3: o.hidden[2] || opts.n3 });
+  sync(); opts.seed = (Math.random() * 1e9) | 0;
+  build({ w: o.w, gen: ev.gen, hist: ev.hist }); save();
+  setMode('watch'); say(label + ' loaded. Watching it fly fresh missions; tap Evolve to keep training from it.');
+}
+$('selPre').onchange = e => { const k = e.target.value; if (!k) return; try { loadBrain(PRE[k], k === 'std' ? 'Claude’s standard pilot' : 'Claude’s hard-conditions pilot'); } catch (err) { say(err.message, true); } e.target.value = ''; };
+$('bCopy').onclick = async () => { const j = JSON.stringify(ev.export()); $('taBrain').value = j; try { await navigator.clipboard.writeText(j); say('Best brain copied.'); } catch (e) { say('Brain is in the box below; select and copy it.'); } };
+$('bLoad').onclick = () => { try { loadBrain(JSON.parse($('taBrain').value.trim()), 'Pasted brain'); } catch (e) { say(e.message || 'Could not read that brain.', true); } };
+
+// ---------- controls ----------
+function setMode(m) {
+  mode = m; for (const x of $('modeSeg').children) x.classList.toggle('on', x.dataset.m === m);
+  $('hMode').textContent = m === 'watch' ? 'Watching' : 'Evolving'; watch = null; trail = []; booms = []; wStats = { n: 0, land: 0 }; bg = null;
+}
+$('modeSeg').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
+$('bPlay').onclick = () => { running = !running; $('bPlay').textContent = running ? 'Pause' : 'Run'; $('bPlay').classList.toggle('on', running); };
+$('speed').onclick = e => { const b = e.target.closest('button'); if (!b) return; speed = b.dataset.s; for (const x of $('speed').children) x.classList.toggle('on', x === b); };
+let tab = 'charts'; try { tab = localStorage.getItem('landerlab.tab') || 'charts'; } catch (e) {}
+function showTab(k) {
+  if (!$('t_' + k)) k = 'charts'; tab = k;
+  for (const b of $('tabs').querySelectorAll('button')) b.setAttribute('aria-selected', b.dataset.tab === k);
+  for (const s of document.querySelectorAll('section.tab')) s.classList.toggle('show', s.id === 't_' + k);
+  try { localStorage.setItem('landerlab.tab', k); } catch (e) {}
+  if (k === 'charts') drawCharts();
+}
+$('tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); };
+let wakeOn = false, lock = null;
+$('bWake').onclick = async () => {
+  if (wakeOn) { wakeOn = false; try { lock && lock.release(); } catch (e) {} $('bWake').classList.remove('on'); $('bWake').textContent = 'Keep screen on'; return; }
+  try { lock = await navigator.wakeLock.request('screen'); wakeOn = true; $('bWake').classList.add('on'); $('bWake').textContent = 'Screen stays on'; }
+  catch (e) { say('This browser blocked keeping the screen on. Set Auto-Lock to Never in your phone settings instead.', true); }
+};
+document.addEventListener('visibilitychange', async () => { if (wakeOn && document.visibilityState === 'visible') try { lock = await navigator.wakeLock.request('screen'); } catch (e) {} });
+
+// ---------- loop ----------
+function stepOnce() {
+  if (mode === 'evolve') {
+    if (rest > 0) { rest--; return; }
+    if (ev.flying() === 0) {
+      const r = ev.endMission(); booms = []; trail = [];
+      if (r) { fitPop(); stats(); save(); if (tab === 'charts') drawCharts(); }
+      bg = null; rest = speed === 'max' ? 0 : 20; return;
+    }
+    const before = ev.ships.map(s => s.state);
+    ev.tick();
+    ev.ships.forEach((s, i) => { if (before[i] === 'flying' && s.state === 'crashed') booms.push({ x: s.x, y: s.y, t: performance.now() }); });
+    const L = ev.ships[0]; if (L.state === 'flying') { trail.push([L.x, L.y]); if (trail.length > 900) trail.shift(); }
+  } else {
+    if (!watch) { wm = LL.makeMission(ev.cfg, (Math.random() * 1e9) | 0); watch = LL.newShip(wm, ev.best || ev.brains[0], ev.cfg); trail = []; bg = null; rest = 0; }
+    if (watch.state === 'flying') {
+      LL.step(wm, ev.cfg, watch, ev.L); trail.push([watch.x, watch.y]); if (trail.length > 900) trail.shift();
+      if (watch.state !== 'flying') {
+        wStats.n++; if (watch.state === 'landed') wStats.land++;
+        if (watch.state === 'crashed') booms.push({ x: watch.x, y: watch.y, t: performance.now() });
+        const what = { landed: 'Landed', crashed: 'Crashed', offpad: 'Touched down off the pad', timeout: 'Ran out of time', lost: 'Flew off the map' }[watch.state];
+        say(`${what}${watch.state === 'landed' || watch.state === 'crashed' ? ' at ' + watch.impact.toFixed(1) + ' m/s' : ''}. Watching: ${wStats.land} of ${wStats.n} landed.`);
+      }
+    } else if (++rest > 60) watch = null;
+  }
+}
+let lastT = performance.now(), acc = 0, frameN = 0;
+function frame(now) {
+  const dt = Math.min(0.25, (now - lastT) / 1000); lastT = now;
+  if (running) {
+    if (speed === 'max') { const t0 = performance.now(); while (performance.now() - t0 < 14) stepOnce(); }
+    else { acc += dt * 30 * +speed; let n = 0; while (acc >= 1 && n++ < 2000) { acc--; stepOnce(); } }
+  }
+  draw();
+  if (++frameN % 10 === 0) {
+    $('hGen').textContent = ev.gen; $('hMis').textContent = mode === 'watch' ? 'new' : (ev.k + 1) + '/' + ev.cfg.scen;
+    $('hFly').textContent = mode === 'watch' ? (watch && watch.state === 'flying' ? 1 : 0) : ev.flying();
+    $('hLand').textContent = mode === 'watch' ? wStats.land + '/' + wStats.n : ev.ships.filter(s => s.state === 'landed').length;
+  }
+  requestAnimationFrame(frame);
+}
+if (!restore()) build(null);
+sync(); fit(); buildCharts(); showTab(tab); stats();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
