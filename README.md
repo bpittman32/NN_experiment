@@ -12,7 +12,7 @@ On a phone or tablet, use the browser's Share → Add to Home Screen to get an a
 - **Training and scoring:** reward for speed, penalties for twitchy steering and wall brushes, tournament/roulette/top-25% selection, crossover type, mutation rate and size, shrinking mutations, elites, time limit, laps.
 - **Maps:** nine hand-built circuits plus a random track generator, with optional rotation on a timer.
 
-Charts: distance, best lap, cars finishing, score, how runs ended, brain diversity and leader speed, each over the last 50, 200, 1,000 generations or all.
+Controls are grouped into tabs: Charts, Live, Track, Car, Brain, Training, Drivers and Records. Turn on any number of charts at once (distance, best lap, cars finishing, score, how runs ended, brain diversity, leader speed) over the last 50, 200, 1,000 generations or all.
 
 Best times are kept per named map (stock and any setup), with the record-holding brain so you can watch it.
 

@@ -59,7 +59,7 @@ button.on{background:var(--yel);color:#141414;border-color:var(--yel);font-weigh
 .set{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.5em;align-items:center;gap:8px;margin:8px 0;font-size:15px}
 .set output{text-align:right;font-variant-numeric:tabular-nums}
 input[type=range]{width:100%;accent-color:var(--yel);height:32px}
-textarea{width:100%;height:90px;padding:8px;font:13px ui-monospace,monospace}
+textarea{width:100%;height:90px;margin-top:6px;padding:8px;font:13px ui-monospace,monospace}
 .note{font-size:14px;color:var(--mute);margin:6px 0 0}
 .err{color:#ff8a80}
 table.rec{width:100%;border-collapse:collapse;font-size:15px}
@@ -93,92 +93,129 @@ details.grp summary:focus-visible{outline:2px solid var(--yel);outline-offset:2p
 .nnfig{position:relative;height:clamp(240px,34vw,340px)}
 .nnfig canvas{position:absolute;inset:0;width:100%;height:100%}
 #bApply.pending{background:var(--yel);color:#141414;border-color:var(--yel);font-weight:600}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.ghost{background:transparent}
+.main{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(min-width:1000px){.main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.left{position:sticky;top:12px}}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.ctl .play{min-width:96px;font-weight:600}
+.msgbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 0;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--edge);font-size:15px;min-height:44px}
+.msgbar span{flex:1 1 14em}
+.msgbar .err{color:#ff8a80}
+button.pending{background:var(--yel);color:#141414;border-color:var(--yel);font-weight:600}
+button.danger{border-color:#7a3a36;color:#ffb3ad}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.tabs button{border-radius:999px;padding:0 6px;font-size:15px}
+.tabs button[aria-selected=true]{background:var(--yel);color:#141414;border-color:var(--yel);font-weight:600}
+.tab{display:none}.tab.show{display:block}
+.panel h3{font-family:"Saira Condensed",Inter,sans-serif;font-size:19px;font-weight:600;margin:16px 0 4px}
+.pick{display:grid;grid-template-columns:8.5em minmax(0,1fr);align-items:center;gap:8px;margin:8px 0;font-size:15px}
+.pick select{width:100%}
+.hint{grid-column:1/-1;margin:-6px 0 4px;font-size:13px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.chips button{min-height:40px;padding:0 12px;border-radius:999px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:#141414;border-color:var(--ink);font-weight:600}
+.charts{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:6px}
+@media(min-width:640px) and (max-width:999px){.charts.many{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cbox{border-top:1px solid var(--edge);padding-top:8px}
+.cbox .lab{margin-bottom:2px}
+.cbox .fig{height:170px;margin-top:4px}
 .how{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:16px;margin-top:16px}
 .how p{margin:4px 0 0;font-size:15px;color:#d3ddd4}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="top">
-    <h1>Race Lab</h1>
-    <p>Small neural nets learn to drive by evolution. Same code runs here and on Claude's side.</p>
-  </div>
+  <header class="top">
+    <div><h1>Race Lab</h1><p>Small neural nets learn to drive by evolution.</p></div>
+    <button id="bWake" class="ghost">Keep screen on</button>
+  </header>
 
-  <div class="stage" id="stage">
-    <canvas id="cv"></canvas>
-    <div class="hud"><div><span id="hGen">0</span><small>generation</small></div><div><span id="hAlive">0</span><small>alive</small></div><div><span id="hMode">Evolving</span><small>mode</small></div><div><span id="hMap">Kidney</span><small id="hNext">map</small></div></div>
-  </div>
-
-  <div class="bar">
-    <button id="bPlay" class="on">Pause</button>
-    <div class="seg" id="speed"><button data-s="1" class="on">1×</button><button data-s="4">4×</button><button data-s="16">16×</button><button data-s="max">Max</button></div>
-    <select id="selTrack" aria-label="Track"></select>
-    <button id="bWatch">Watch best</button>
-    <button id="bReset">New population</button>
-  </div>
-  <div class="bar">
-    <select id="selRot" aria-label="Rotate maps"><option value="0">Rotate maps: off</option><option value="g1">Every generation</option><option value="g3">Every 3 generations</option><option value="g10">Every 10 generations</option><option value="s30">Every 30 seconds</option><option value="s120">Every 2 minutes</option></select>
-    <select id="selPool" aria-label="Map pool"><option value="all">Pool: all maps + random</option><option value="named">Pool: named maps</option><option value="random">Pool: random only</option></select>
-    <button id="bNext">Next map now</button>
-    <button id="bWake">Keep screen on</button>
-  </div>
-
-  <div class="grid">
-    <div class="panel">
-      <h2>Telemetry</h2>
-      <div class="stats">
-        <div><div class="num" id="sLaps">0.00</div><div class="lab">best distance, laps</div></div>
-        <div><div class="num" id="sLap">–</div><div class="lab">best lap ever</div></div>
-        <div><div class="num" id="sFin">0</div><div class="lab" id="sFinL">finished 3 laps</div></div>
+  <div class="main">
+    <div class="left">
+      <div class="stage" id="stage">
+        <canvas id="cv"></canvas>
+        <div class="hud"><div><span id="hGen">0</span><small>generation</small></div><div><span id="hAlive">0</span><small>alive</small></div><div><span id="hMode">Evolving</span><small>mode</small></div><div><span id="hMap">Kidney</span><small id="hNext">map</small></div></div>
       </div>
-      <p class="note" id="sParts" style="margin:-4px 0 10px">Score breakdown appears after the first generation.</p>
-      <div class="lab">Leader's controls, live</div>
-      <div class="meter"><span>Steering</span><div class="t"><div class="f" id="mSteer"></div></div><span class="v" id="vSteer">0</span></div>
-      <div class="meter"><span>Gas</span><div class="t"><div class="f" id="mThr"></div></div><span class="v" id="vThr">0</span></div>
-      <div class="meter"><span>Brake</span><div class="t"><div class="f" id="mBrk" style="background:var(--red)"></div></div><span class="v" id="vBrk">0</span></div>
-      <div class="meter"><span>Speed</span><div class="t"><div class="f" id="mSpd"></div></div><span class="v" id="vSpd">0</span></div>
-      <div class="meter" id="rowHb"><span>Handbrake</span><div class="t"><div class="f" id="mHb" style="background:#b98cff"></div></div><span class="v" id="vHb">0</span></div>
-      <div class="meter"><span>Slide angle</span><div class="t"><div class="f" id="mSlip" style="background:var(--red)"></div></div><span class="v" id="vSlip">0°</span></div>
-      <div class="chartbar">
-        <select id="selChart" aria-label="Chart">
-          <option value="distance">Distance</option><option value="lap">Best lap time</option><option value="finish">Cars finishing</option>
-          <option value="score">Score</option><option value="ends">How runs ended</option><option value="diversity">Brain diversity</option><option value="speed">Leader speed</option>
-        </select>
-        <select id="selWin" aria-label="Time window"><option value="50">Last 50 gens</option><option value="200" selected>Last 200 gens</option><option value="1000">Last 1,000 gens</option><option value="0">All</option></select>
+      <div class="ctl">
+        <button id="bPlay" class="on play">Pause</button>
+        <div class="seg" id="speed" role="group" aria-label="Speed"><button data-s="1" class="on">1×</button><button data-s="4">4×</button><button data-s="16">16×</button><button data-s="max">Max</button></div>
+        <div class="seg" id="modeSeg" role="group" aria-label="Mode"><button data-m="evolve" class="on">Evolve</button><button data-m="watch">Watch best</button></div>
       </div>
-      <div class="lab" id="chartL"></div>
-      <div class="fig"><svg id="chart"></svg></div>
-      <div class="legend" id="chartLeg"></div>
+      <div class="msgbar"><span id="msg">Cars start with random brains. Watch them learn, or load a trained driver under Drivers.</span><button id="bApplyTop" class="pending" hidden>Apply brain changes</button></div>
     </div>
 
-    <div class="panel">
-      <h2>Settings</h2>
-      <div id="sets"></div>
-      <p class="note" id="pend">Car, track and training changes apply right away. Eyes and brain changes need a restart.</p>
-      <button id="bApply" style="margin-top:8px;align-self:flex-start">Apply and restart</button>
-      <h2 style="margin-top:20px">Drivers</h2>
-      <div class="bar" style="margin-top:0">
-        <select id="selPre" aria-label="Pretrained driver"><option value="">Load Claude's driver…</option><option value="kidney">Trained on Kidney</option><option value="technical">Trained on Technical</option><option value="hairpin">Trained on Hairpins</option><option value="random">Trained on 200 random maps</option></select>
-        <button id="bSeed">Restart from best brain</button>
-        <button id="bCopy">Copy best brain</button>
-      </div>
-      <textarea id="taBrain" aria-label="Brain JSON" placeholder="Paste a brain JSON here, then Load"></textarea>
-      <div class="bar"><button id="bLoad">Load pasted brain</button></div>
-      <p class="note" id="msg">Drivers trained on one track can be tested on the others.</p>
+    <div class="right">
+      <nav class="tabs" id="tabs" role="tablist" aria-label="Panels">
+        <button role="tab" data-tab="charts">Charts</button><button role="tab" data-tab="live">Live</button><button role="tab" data-tab="track">Track</button><button role="tab" data-tab="car">Car</button>
+        <button role="tab" data-tab="brain">Brain</button><button role="tab" data-tab="train">Training</button><button role="tab" data-tab="drivers">Drivers</button><button role="tab" data-tab="records">Records</button>
+      </nav>
+
+      <section class="tab panel" id="t_charts" role="tabpanel">
+        <div class="stats">
+          <div><div class="num" id="sLaps">0.00</div><div class="lab">best distance, laps</div></div>
+          <div><div class="num" id="sLap">–</div><div class="lab">best lap ever</div></div>
+          <div><div class="num" id="sFin">0</div><div class="lab" id="sFinL">finished 3 laps</div></div>
+        </div>
+        <div class="lab">Show charts (pick any)</div>
+        <div class="chips" id="chips"></div>
+        <label class="pick" for="selWin"><span>Time window</span><select id="selWin"><option value="50">Last 50 generations</option><option value="200" selected>Last 200 generations</option><option value="1000">Last 1,000 generations</option><option value="0">All</option></select></label>
+        <div class="charts" id="charts"></div>
+      </section>
+
+      <section class="tab panel" id="t_live" role="tabpanel">
+        <p class="note" id="sParts" style="margin-top:0">Score breakdown appears after the first generation.</p>
+        <div class="lab">Leader's controls</div>
+        <div class="meter"><span>Steering</span><div class="t"><div class="f" id="mSteer"></div></div><span class="v" id="vSteer">0</span></div>
+        <div class="meter"><span>Gas</span><div class="t"><div class="f" id="mThr"></div></div><span class="v" id="vThr">0</span></div>
+        <div class="meter"><span>Brake</span><div class="t"><div class="f" id="mBrk" style="background:var(--red)"></div></div><span class="v" id="vBrk">0</span></div>
+        <div class="meter" id="rowHb"><span>Handbrake</span><div class="t"><div class="f" id="mHb" style="background:#b98cff"></div></div><span class="v" id="vHb">0</span></div>
+        <div class="meter"><span>Speed</span><div class="t"><div class="f" id="mSpd"></div></div><span class="v" id="vSpd">0</span></div>
+        <div class="meter"><span>Slide angle</span><div class="t"><div class="f" id="mSlip" style="background:var(--red)"></div></div><span class="v" id="vSlip">0°</span></div>
+        <div class="lab" style="margin-top:14px">Leader's brain</div>
+        <div class="nnfig"><canvas id="nn"></canvas></div>
+        <p class="note" id="nnNote">Each dot is a neuron: orange is firing positive, blue negative. Lines show signal flowing right now, brighter for stronger.</p>
+      </section>
+
+      <section class="tab panel" id="t_track" role="tabpanel">
+        <label class="pick" for="selTrack"><span>Map</span><select id="selTrack"></select></label>
+        <label class="pick" for="selRot"><span>Change map</span><select id="selRot"><option value="0">Never</option><option value="g1">Every generation</option><option value="g3">Every 3 generations</option><option value="g10">Every 10 generations</option><option value="s30">Every 30 seconds</option><option value="s120">Every 2 minutes</option></select></label>
+        <label class="pick" for="selPool"><span>Pick from</span><select id="selPool"><option value="all">All maps + random</option><option value="named">Named maps</option><option value="random">Random maps only</option></select></label>
+        <div class="bar"><button id="bNext">Next map now</button></div>
+        <h3>Road</h3>
+        <div id="s_track"></div>
+      </section>
+
+      <section class="tab panel" id="t_car" role="tabpanel"><div id="s_car"></div><p class="note">Car changes apply right away to the cars on track.</p></section>
+
+      <section class="tab panel" id="t_brain" role="tabpanel">
+        <div id="s_brain"></div>
+        <p class="note" id="pend">Brain and eye changes need a restart. Same-shape changes keep your trained brain.</p>
+        <button id="bApply">Apply and restart</button>
+      </section>
+
+      <section class="tab panel" id="t_train" role="tabpanel">
+        <div id="s_train"></div>
+        <h3>Start over</h3>
+        <div class="bar"><button id="bSeed">Restart from best brain</button><button id="bReset" class="danger">New random population</button></div>
+        <p class="note">Restart from best keeps your progress and breeds a fresh population from the best brain. New random population throws everything away.</p>
+      </section>
+
+      <section class="tab panel" id="t_drivers" role="tabpanel">
+        <label class="pick" for="selPre"><span>Claude's drivers</span><select id="selPre"><option value="">Pick one to load…</option><option value="kidney">Trained on Kidney</option><option value="technical">Trained on Technical</option><option value="hairpin">Trained on Hairpins</option><option value="random">Trained on 200 random maps</option></select></label>
+        <h3>Move a brain between devices</h3>
+        <div class="bar"><button id="bCopy">Copy best brain</button></div>
+        <textarea id="taBrain" aria-label="Brain JSON" placeholder="Paste a brain here, then tap Load pasted brain"></textarea>
+        <div class="bar"><button id="bLoad">Load pasted brain</button></div>
+        <p class="note">A loaded brain sets the eye and brain options to match itself.</p>
+      </section>
+
+      <section class="tab panel" id="t_records" role="tabpanel">
+        <div class="scroll"><table class="rec"><thead><tr><th>Map</th><th>Stock lap</th><th>Any setup</th></tr></thead><tbody id="recBody"></tbody></table></div>
+        <p class="note">Stock counts only laps driven with the default car and simple physics, a dry track, normal width and no oil, so those times compare fairly. Any setup takes every lap.</p>
+        <div class="bar"><button id="bRecClear" class="danger">Clear records</button></div>
+      </section>
     </div>
-  </div>
-
-  <div class="panel" style="margin-top:16px">
-    <h2>Best times</h2>
-    <div class="scroll"><table class="rec"><thead><tr><th>Map</th><th>Stock lap</th><th>Any setup</th></tr></thead><tbody id="recBody"></tbody></table></div>
-    <p class="note">Stock counts only laps driven with the default car and simple physics, a dry track, normal width and no oil, so those times compare fairly. Any setup takes every lap. Laps count from evolving and from watching.</p>
-    <div class="bar"><button id="bRecClear">Clear records</button></div>
-  </div>
-
-  <div class="panel" style="margin-top:16px">
-    <h2>Leader's brain, live</h2>
-    <div class="nnfig"><canvas id="nn"></canvas></div>
-    <p class="note" id="nnNote">Each dot is a neuron: orange is firing positive, blue negative. Lines show signal flowing right now, brighter for stronger.</p>
   </div>
 
   <div class="how">
@@ -729,34 +766,34 @@ let ev, running = true, speed = '1', mode = 'evolve', watch = null, trail = [], 
 const F0 = v => v, F2 = v => (+v).toFixed(2);
 // [key, label, type r=range s=select c=check, a, b, step | options, format, group, kind live|track|restart, showIf]
 const SETS = [
-  ['pop', 'Population', 'r', 20, 150, 5, F0, 'eyes', 'live'],
-  ['rays', 'Eye rays', 'r', 3, 15, 1, F0, 'eyes', 'restart'],
-  ['fov', 'Field of view', 'r', 30, 300, 10, v => v + '°', 'eyes', 'restart'],
+  ['pop', 'Population', 'r', 20, 150, 5, F0, 'train', 'live'],
+  ['rays', 'Eye rays', 'r', 3, 15, 1, F0, 'brain', 'restart'],
+  ['fov', 'Field of view', 'r', 30, 300, 10, v => v + '°', 'brain', 'restart'],
   ['nLayers', 'Hidden layers', 'r', 1, 3, 1, F0, 'brain', 'restart'],
   ['n1', 'Layer 1 neurons', 'r', 2, 24, 1, F0, 'brain', 'restart'],
   ['n2', 'Layer 2 neurons', 'r', 2, 24, 1, F0, 'brain', 'restart', () => opts.nLayers >= 2],
   ['n3', 'Layer 3 neurons', 'r', 2, 24, 1, F0, 'brain', 'restart', () => opts.nLayers >= 3],
-  ['act', 'Neuron type', 's', [['tanh', 'Tanh: smooth, −1 to 1'], ['relu', 'ReLU: off, or straight line'], ['leaky', 'Leaky ReLU'], ['sigmoid', 'Sigmoid: 0 to 1'], ['sine', 'Sine: wavy'], ['step', 'Step: on/off only']], 0, 0, null, 'brain', 'restart'],
+  ['act', 'Neuron type', 's', [['tanh', 'Tanh'], ['relu', 'ReLU'], ['leaky', 'Leaky ReLU'], ['sigmoid', 'Sigmoid'], ['sine', 'Sine'], ['step', 'Step']], 0, 0, null, 'brain', 'restart'],
   ['memory', 'Memory neurons', 'r', 0, 4, 1, F0, 'brain', 'restart'],
   ['handbrake', 'Handbrake output', 'c', 0, 0, 0, null, 'brain', 'restart'],
-  ['pedals', 'Pedals', 's', [['combined', 'One output: gas or brake'], ['separate', 'Separate gas and brake']], 0, 0, null, 'brain', 'restart'],
-  ['physics', 'Physics', 's', [['simple', 'Simple: one grip limit'], ['drift', 'Drift: front and rear tires']], 0, 0, null, 'car', 'live'],
+  ['pedals', 'Pedals', 's', [['combined', 'Combined'], ['separate', 'Separate']], 0, 0, null, 'brain', 'restart'],
+  ['physics', 'Physics', 's', [['simple', 'Simple'], ['drift', 'Drift']], 0, 0, null, 'car', 'live'],
   ['accel', 'Engine power', 'r', 100, 500, 10, F0, 'car', 'live'],
   ['brake', 'Brakes', 'r', 150, 900, 10, F0, 'car', 'live'],
   ['drag', 'Air drag', 'r', 0.15, 0.8, 0.01, F2, 'car', 'live'],
   ['steerRate', 'Steering speed', 'r', 1, 15, 0.5, F0, 'car', 'live'],
   ['maxSteer', 'Steering lock', 'r', 0.2, 0.9, 0.05, v => Math.round(v * 57.3) + '°', 'car', 'live'],
   ['grip', 'Tire grip', 'r', 250, 900, 10, F0, 'car', 'live'],
-  ['surface', 'Surface', 's', [['dry', 'Dry'], ['wet', 'Wet: 60 % grip'], ['ice', 'Ice: 25 % grip']], 0, 0, null, 'car', 'live'],
-  ['randCond', 'Random road', 's', [['off', 'Off'], ['g1', 'New every generation'], ['g5', 'New every 5 generations']], 0, 0, null, 'car', 'live'],
-  ['width', 'Track width', 'r', 0.7, 1.4, 0.05, v => Math.round(v * 100) + ' %', 'car', 'track'],
-  ['oil', 'Oil patches', 'r', 0, 12, 1, F0, 'car', 'track'],
+  ['surface', 'Surface', 's', [['dry', 'Dry'], ['wet', 'Wet'], ['ice', 'Ice']], 0, 0, null, 'track', 'live'],
+  ['randCond', 'Random road', 's', [['off', 'Off'], ['g1', 'Every generation'], ['g5', 'Every 5 gens']], 0, 0, null, 'track', 'live'],
+  ['width', 'Track width', 'r', 0.7, 1.4, 0.05, v => Math.round(v * 100) + ' %', 'track', 'track'],
+  ['oil', 'Oil patches', 'r', 0, 12, 1, F0, 'track', 'track'],
   ['wSpeed', 'Reward speed', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live'],
   ['wSmooth', 'Punish twitchy steering', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live'],
   ['wSafe', 'Punish wall brushes', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live'],
-  ['select', 'Selection', 's', [['tournament', 'Tournament'], ['roulette', 'Roulette, by score'], ['truncation', 'Top 25 % only']], 0, 0, null, 'train', 'live'],
+  ['select', 'Selection', 's', [['tournament', 'Tournament'], ['roulette', 'Roulette'], ['truncation', 'Top 25 %']], 0, 0, null, 'train', 'live'],
   ['tourK', 'Tournament size', 'r', 2, 10, 1, F0, 'train', 'live', () => opts.select === 'tournament'],
-  ['cross', 'Crossover', 's', [['uniform', 'Uniform, gene by gene'], ['onepoint', 'One-point splice'], ['none', 'None, mutation only']], 0, 0, null, 'train', 'live'],
+  ['cross', 'Crossover', 's', [['uniform', 'Uniform'], ['onepoint', 'One-point'], ['none', 'None']], 0, 0, null, 'train', 'live'],
   ['mutRate', 'Mutation rate', 'r', 0.01, 0.4, 0.01, F2, 'train', 'live'],
   ['mutSize', 'Mutation size', 'r', 0.05, 1, 0.05, F2, 'train', 'live'],
   ['anneal', 'Shrink mutations over time', 'c', 0, 0, 0, null, 'train', 'live'],
@@ -764,14 +801,27 @@ const SETS = [
   ['maxTime', 'Time limit', 'r', 20, 120, 5, v => v + ' s', 'train', 'live'],
   ['laps', 'Laps to finish', 'r', 1, 5, 1, F0, 'train', 'live']
 ];
-const GROUPS = [['eyes', 'Eyes and population'], ['brain', 'Brain'], ['car', 'Car and conditions'], ['train', 'Training and scoring']];
-let openGrp = {}; try { openGrp = JSON.parse(localStorage.getItem('racelab.open') || '{}'); } catch (e) {}
-$('sets').innerHTML = GROUPS.map(([g, name]) => `<details class="grp" data-g="${g}" ${openGrp[g] ? 'open' : ''}><summary>${name}<small id="sum_${g}"></small></summary>` +
-  SETS.filter(x => x[7] === g).map(([k, l, t, a, b, st]) => t === 'r'
-    ? `<label class="set" id="w_${k}" for="r_${k}"><span>${l}</span><input type="range" id="r_${k}" min="${a}" max="${b}" step="${st}"><output id="o_${k}"></output></label>`
-    : t === 's' ? `<label class="set" id="w_${k}" for="r_${k}"><span>${l}</span><select id="r_${k}" style="grid-column:span 2">${a.map(o => `<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>`
-    : `<label class="chk" id="w_${k}" for="r_${k}"><input type="checkbox" id="r_${k}"><span>${l}</span></label>`).join('') + '</details>').join('');
-for (const d of document.querySelectorAll('details.grp')) d.addEventListener('toggle', () => { openGrp[d.dataset.g] = d.open; try { localStorage.setItem('racelab.open', JSON.stringify(openGrp)); } catch (e) {} });
+const HINT = {
+  pop: 'Cars per generation. More finds better drivers, but each generation takes longer.',
+  rays: 'Distance beams each car sees with.', fov: 'How wide the beams fan out.',
+  nLayers: 'Layers of neurons between the eyes and the controls.', act: 'Tanh is smooth from −1 to 1, ReLU is off or a straight line, sigmoid runs 0 to 1, sine is wavy, step is just on or off.',
+  memory: 'Outputs fed back in as inputs next tick: short-term memory.', pedals: 'Combined: one output, gas or brake. Separate: gas and brake can be pressed at once.',
+  handbrake: 'An extra output that locks the rear wheels.',
+  physics: 'Simple: one grip limit for the whole car. Drift: front and rear tires grip separately, so cars can slide on purpose.', grip: 'How hard the car can corner before it slides.',
+  surface: 'Wet has 60 % of dry grip, ice 25 %.', randCond: 'Rolls a new surface and oil between generations.', oil: 'Patches with almost no grip.',
+  wSpeed: 'Extra score for finishing sooner.', wSmooth: 'Score lost for jerky steering.', wSafe: 'Score lost for brushing walls and crashing.',
+  select: 'Tournament: best of a few random picks. Roulette: chance in proportion to score. Top 25 %: only the best quarter breed.',
+  cross: 'Uniform mixes the parents weight by weight, one-point splices them at one spot, none copies one parent.',
+  mutRate: 'Share of weights changed in each child.', mutSize: 'How big each change is.', anneal: 'Mutation size shrinks 3 % each generation.',
+  elite: 'Best cars copied unchanged into the next generation.', maxTime: 'Longest a car can run each generation.', laps: 'Laps needed to finish.'
+};
+const HOSTS = { track: 's_track', car: 's_car', brain: 's_brain', train: 's_train' };
+for (const g in HOSTS) $(HOSTS[g]).innerHTML = SETS.filter(x => x[7] === g).map(([k, l, t, a, b, st]) => {
+  const hint = HINT[k] ? `<span class="hint">${HINT[k]}</span>` : '';
+  return t === 'r' ? `<label class="set" id="w_${k}" for="r_${k}"><span>${l}</span><input type="range" id="r_${k}" min="${a}" max="${b}" step="${st}"><output id="o_${k}"></output>${hint}</label>`
+    : t === 's' ? `<label class="set" id="w_${k}" for="r_${k}"><span>${l}</span><select id="r_${k}" style="grid-column:span 2">${a.map(o => `<option value="${o[0]}">${o[1]}</option>`).join('')}</select>${hint}</label>`
+    : `<label class="chk" id="w_${k}" for="r_${k}"><input type="checkbox" id="r_${k}"><span>${l}${HINT[k] ? `<br><span class="hint" style="margin:0">${HINT[k]}</span>` : ''}</span></label>`;
+}).join('');
 let pending = false;
 function syncSets() {
   for (const [k, , t, , , , f, , , showIf] of SETS) {
@@ -786,9 +836,9 @@ function syncSets() {
     car: `${opts.physics === 'drift' ? 'Drift · ' : ''}${opts.randCond && opts.randCond !== 'off' ? 'Random · ' : ''}${S.SURFACES[opts.surface].name}${opts.oil ? ' · ' + opts.oil + ' oil' : ''}${opts.width !== 1 ? ' · ' + Math.round(opts.width * 100) + ' % wide' : ''}`,
     train: `${opts.select}${opts.anneal ? ' · shrinking' : ''} · ${opts.laps} lap${opts.laps > 1 ? 's' : ''}`
   };
-  for (const g in sumTxt) $('sum_' + g).textContent = sumTxt[g];
+  for (const g in sumTxt) { const el = $('sum_' + g); if (el) el.textContent = sumTxt[g]; }
 }
-function setPending(on) { pending = on; $('bApply').classList.toggle('pending', on); $('pend').textContent = on ? 'Brain or eye changes are waiting. Apply and restart to use them.' : 'Car, track and training changes apply right away. Eyes and brain changes need a restart.'; }
+function setPending(on) { pending = on; $('bApply').classList.toggle('pending', on); $('bApplyTop').hidden = !on; $('pend').textContent = on ? 'Brain or eye changes are waiting. Apply and restart to use them.' : 'Brain and eye changes need a restart. Same-shape changes keep your trained brain.'; }
 for (const [k, , t, , , , , , kind] of SETS) $('r_' + k).addEventListener(t === 'r' ? 'input' : 'change', e => {
   const v = t === 'c' ? e.target.checked : t === 's' ? e.target.value : +e.target.value;
   opts[k] = v;
@@ -818,8 +868,8 @@ function build(keep) {
 }
 function setMode(m) {
   mode = m; $('hMode').textContent = m === 'watch' ? 'Watching best' : 'Evolving';
-  $('bWatch').textContent = m === 'watch' ? 'Back to evolving' : 'Watch best';
-  $('bWatch').classList.toggle('on', m === 'watch'); watch = null; trail = [];
+  for (const x of $('modeSeg').children) x.classList.toggle('on', x.dataset.m === m);
+  watch = null; trail = [];
 }
 function setMap(def, why) {
   clearSkids();
@@ -841,7 +891,7 @@ function rotLabel() {
   if (rot[0] === 'g') { const n = +rot.slice(1) - rotGens; return 'next map in ' + n + ' gen' + (n === 1 ? '' : 's'); }
   return rotDue ? 'next map at gen end' : 'next map in ' + Math.max(0, Math.ceil(+rot.slice(1) - rotClock)) + 's';
 }
-function say(t, bad) { $('msg').textContent = t; $('msg').className = 'note' + (bad ? ' err' : ''); }
+function say(t, bad) { $('msg').textContent = t; $('msg').className = bad ? 'err' : ''; }
 
 // ---------- drawing ----------
 function fit() {
@@ -1025,14 +1075,35 @@ function chartVal(r, k, i, h) {
   const v = r[k];
   return typeof v === 'number' && isFinite(v) ? v : null;
 }
-function drawChart() {
-  const s = $('chart'), W = s.clientWidth, H = s.clientHeight;
+let shown = ['distance', 'lap', 'ends'];
+try { const cs = JSON.parse(localStorage.getItem('racelab.charts') || 'null'); if (cs) { if (Array.isArray(cs.c)) shown = cs.c.filter(k => CHARTS[k]); if (cs.w != null) $('selWin').value = cs.w; } } catch (e) {}
+const CH_NAMES = { distance: 'Distance', lap: 'Lap time', finish: 'Finishing', score: 'Score', ends: 'How runs ended', diversity: 'Diversity', speed: 'Speed' };
+function saveCharts() { try { localStorage.setItem('racelab.charts', JSON.stringify({ c: shown, w: $('selWin').value })); } catch (e) {} }
+function buildCharts() {
+  $('chips').innerHTML = Object.keys(CHARTS).map(k => `<button data-c="${k}" aria-pressed="${shown.includes(k)}">${CH_NAMES[k]}</button>`).join('');
+  $('charts').innerHTML = shown.map(k => `<div class="cbox"><div class="lab" id="cl_${k}"></div><div class="fig"><svg id="cs_${k}"></svg></div><div class="legend" id="cg_${k}"></div></div>`).join('')
+    || '<p class="note">Pick a chart above.</p>';
+  $('charts').classList.toggle('many', shown.length > 1);
+  for (const k of shown) chartRO.observe($('cs_' + k));
+  drawChart();
+}
+$('chips').onclick = e => {
+  const b = e.target.closest('button[data-c]'); if (!b) return;
+  const k = b.dataset.c;
+  shown = shown.includes(k) ? shown.filter(x => x !== k) : Object.keys(CHARTS).filter(x => x === k || shown.includes(x));
+  saveCharts(); buildCharts();
+};
+$('selWin').onchange = () => { saveCharts(); drawChart(); };
+const chartRO = new ResizeObserver(() => drawChart());
+function drawChart() { if (ev) for (const k of shown) if ($('cs_' + k)) drawOne(k); }
+function drawOne(key) {
+  const s = $('cs_' + key), W = s.clientWidth, H = s.clientHeight;
   if (!W || !ev) return;
-  const def = CHARTS[$('selChart').value] || CHARTS.distance, win = +$('selWin').value;
+  const def = CHARTS[key], win = +$('selWin').value;
   const all = ev.history, start = win ? Math.max(0, all.length - win) : 0, h = all.slice(start);
   const hasCond = h.some(r => r.cond && (r.cond.surface !== 'dry' || r.cond.oil)) || h.some((r, i) => i && r.cond && h[i - 1].cond && r.cond.surface !== h[i - 1].cond.surface);
   const m = { l: 42, r: 12, t: 8, b: hasCond ? 34 : 22 }, iw = W - m.l - m.r, ih = H - m.t - m.b, n = Math.max(h.length, 2);
-  $('chartL').textContent = def.title();
+  $('cl_' + key).textContent = def.title();
   // values
   let rows;
   if (def.stack) rows = h.map(r => { const e = r.ends, tot = e ? e.crash + e.stall + e.time + e.finish : 0; return def.series.map(([k]) => e && tot ? 100 * e[k] / tot : null); });
@@ -1079,13 +1150,10 @@ function drawChart() {
   s.innerHTML = o;
   let leg = def.series.map(([, name, col, , dash]) => `<span><i style="background:${col}${dash ? ';opacity:.7' : ''}"></i>${name}</span>`).join('');
   if (hasCond) leg += '<span><i style="background:#5b616b"></i>dry</span><span><i style="background:#3f7fd6"></i>wet</span><span><i style="background:#dff1ff"></i>ice</span><span><i style="background:#111;height:4px"></i>oil</span>';
-  $('chartLeg').innerHTML = leg;
+  $('cg_' + key).innerHTML = leg;
 }
-$('selChart').onchange = drawChart; $('selWin').onchange = drawChart;
-try { const cs = JSON.parse(localStorage.getItem('racelab.chart') || '{}'); if (cs.c) $('selChart').value = cs.c; if (cs.w != null) $('selWin').value = cs.w; } catch (e) {}
-for (const id of ['selChart', 'selWin']) $(id).addEventListener('change', () => { try { localStorage.setItem('racelab.chart', JSON.stringify({ c: $('selChart').value, w: $('selWin').value })); } catch (e) {} });
 const ro = new ResizeObserver(() => { fit(); drawChart(); });
-ro.observe($('stage')); const ro2 = new ResizeObserver(drawChart); ro2.observe($('chart'));
+ro.observe($('stage'));
 
 function rollConditions() {
   const r = Math.random(), sf = r < 0.5 ? 'dry' : r < 0.85 ? 'wet' : 'ice';
@@ -1143,7 +1211,8 @@ $('selTrack').onchange = e => { const v = e.target.value; setMap(v === 'rnd' ? S
 $('selRot').onchange = e => { rot = e.target.value; rotGens = 0; rotClock = 0; rotDue = false; say(rot === '0' ? 'Rotation off.' : (rot[0] === 's' ? 'Timer runs while unpaused. When evolving, the map changes at the end of the generation in progress so scores stay fair.' : 'Map changes between generations.')); };
 $('selPool').onchange = e => { pool = e.target.value; };
 $('bNext').onclick = () => setMap(pickMap(), 'New map: ' + ev.track.name + '.');
-$('bWatch').onclick = () => setMode(mode === 'watch' ? 'evolve' : 'watch');
+$('modeSeg').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
+$('bApplyTop').onclick = () => $('bApply').click();
 $('bReset').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build(false); setMode('evolve'); onGenReset(); say('Fresh random brains.'); saveState(); };
 $('bApply').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; const prev = ev.bestEver, prevL = ev.layers.join(), prevA = ev.cfg.act, prevP = ev.cfg.pedals, prevH = !!ev.cfg.handbrake, prevLayers = ev.layers; build(false);
   if (prev && prevA === ev.cfg.act && (prevP !== ev.cfg.pedals || prevH !== ev.cfg.handbrake) && !(prevP === 'separate' && ev.cfg.pedals === 'combined') && !(prevH && !ev.cfg.handbrake)) {
@@ -1169,7 +1238,7 @@ function loadBrain(json, label, watchIt = true) {
     if (ev.layers.join() !== S.layersFor(S.makeConfig(opts)).join() || ev.cfg.act !== opts.act || ev.cfg.fov !== opts.fov || ev.cfg.pedals !== opts.pedals || !!ev.cfg.handbrake !== !!opts.handbrake) build(false);
     ev.importBrain(o); ev.reset(); setPending(false);
     if (watchIt) setMode('watch'); else setMode('evolve');
-    say(label + (watchIt ? ' loaded. Watching it drive; press Back to evolving to keep training from it.' : ''));
+    say(label + (watchIt ? ' loaded. Watching it drive; tap Evolve to keep training from it.' : ''));
     saveState();
   } catch (e) { say(e.message, true); }
 }
@@ -1290,11 +1359,23 @@ $('bWake').onclick = async () => {
 };
 document.addEventListener('visibilitychange', () => { if (wakeOn && document.visibilityState === 'visible') wakeAcquire().catch(() => {}); });
 
+let tab = 'charts';
+try { tab = localStorage.getItem('racelab.tab') || 'charts'; } catch (e) {}
+function showTab(k) {
+  if (!$('t_' + k)) k = 'charts';
+  tab = k;
+  for (const b of $('tabs').querySelectorAll('button')) b.setAttribute('aria-selected', b.dataset.tab === k);
+  for (const s of document.querySelectorAll('section.tab')) s.classList.toggle('show', s.id === 't_' + k);
+  try { localStorage.setItem('racelab.tab', k); } catch (e) {}
+  if (k === 'charts') drawChart();
+  if (k === 'records') renderRecords();
+}
+$('tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); };
 function start(data) {
   let st = data && data.race;
   if (!st) { try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { st = null; } }
   if (st && st.v === 1 && st.brain) { try { restore(st); } catch (e) { build(false); } } else build(false);
-  syncSets(); fit(); drawChart(); renderRecords(); requestAnimationFrame(frame);
+  syncSets(); fit(); buildCharts(); showTab(tab); renderRecords(); requestAnimationFrame(frame);
 }
 window.claude?.hot?.snapshot?.(() => ({ race: snapshot() }));
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
