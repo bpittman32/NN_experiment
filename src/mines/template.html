@@ -486,6 +486,31 @@ function frame(now) {
   if (T.games - lastSave >= 200) save();
   requestAnimationFrame(frame);
 }
+// ---------- reset all settings to defaults (two taps) ----------
+function addResetButtons(tabIds, doReset) {
+  let armed = 0;
+  const btns = tabIds.map(id => {
+    const wrap = document.createElement('div'); wrap.className = 'bar resetbar';
+    const b = document.createElement('button'); b.className = 'danger'; b.textContent = 'Reset all settings to defaults';
+    wrap.appendChild(b); document.getElementById(id).appendChild(wrap); return b;
+  });
+  const label = t => btns.forEach(b => b.textContent = t);
+  btns.forEach(b => b.onclick = () => {
+    if (Date.now() - armed > 3000) { armed = Date.now(); label('Tap again to reset every setting'); setTimeout(() => { if (Date.now() - armed >= 2900) label('Reset all settings to defaults'); }, 3000); return; }
+    armed = 0; label('Reset all settings to defaults'); doReset();
+  });
+}
+addResetButtons(['t_board', 't_network', 't_training'], () => {
+  const D = Object.assign({}, MS.DEFAULTS, { nLayers: 1, n1: 64, n2: 32 });
+  const oldLayers = T.layers.join(), oldSize = opts.size;
+  for (const k of ['radius', 'nLayers', 'n1', 'n2', 'passes', 'lr', 'batch', 'pop', 'gamesPer', 'mutRate', 'mutSize', 'method', 'size']) opts[k] = D[k];
+  for (const id of ['cHeat', 'cPct', 'cFlag']) $(id).checked = true; $('cPause').checked = false;
+  sync();
+  const fits = oldLayers === MS.Trainer(cfgFromOpts()).layers.join();
+  keepAndRebuild('');
+  if (oldSize !== opts.size) sizeCanvas();
+  say('All settings are back to defaults. ' + (fits ? 'Your trained brain already fits, so it carries on.' : 'The default network is a different shape, so it starts from a fresh brain. The charts carry on.'));
+});
 if (!restore()) build(null);
 sync(); sizeCanvas(); buildCharts(); showTab(tab); stats(); showBest();
 requestAnimationFrame(frame);

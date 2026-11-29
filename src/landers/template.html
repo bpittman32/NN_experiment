@@ -142,7 +142,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
         <div class="meter"><span>Sideways</span><div class="t"><div class="f" id="mVx" style="background:var(--bad)"></div><div class="mk" id="kVx"></div></div><span class="v" id="vVx">0</span></div>
         <div class="meter"><span>Tilt</span><div class="t"><div class="f" id="mTilt" style="background:var(--bad)"></div><div class="mk" id="kTilt"></div></div><span class="v" id="vTilt">0°</span></div>
         <div class="meter"><span>Fuel</span><div class="t"><div class="f" id="mFuel" style="background:var(--ok)"></div></div><span class="v" id="vFuel">0</span></div>
-        <p class="note" style="margin-top:2px">White marks are the landing limits: under 2.5 m/s falling, 1.5 m/s sideways and 14° tilt, with both legs on the pad.</p>
+        <p class="note" style="margin-top:2px" id="limNote">White marks are the landing limits: under 2.5 m/s falling, 1.5 m/s sideways and 14° tilt, with both legs on the pad.</p>
         <div class="lab" style="margin-top:14px">Leader's brain</div>
         <div class="nnfig"><canvas id="nn"></canvas></div>
         <p class="note">Each dot is a neuron: gold is firing positive, blue negative. Lines show signal flowing right now.</p>
@@ -177,7 +177,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
   <div class="how">
     <div><h2>What it senses</h2><p>Where the pad is and how high above it, its own speed, tilt and spin, fuel left, and a downward radar fan that measures distance to the ground. No map of the terrain.</p></div>
     <div><h2>What it controls</h2><p>Main engine throttle and a rotate thruster. Turning the ship and firing the engine is the only way to move sideways, just like a real lander.</p></div>
-    <div><h2>How it learns</h2><p>Every lander flies the same missions. The best few carry over unchanged, the rest are bred from good parents and mutated. Landing scores most; crashing close, slow and upright scores more than crashing far, fast or tumbling.</p></div>
+    <div><h2>How it learns</h2><p>Every lander flies the same missions. The best few carry over unchanged, the rest are bred from good parents and mutated. Landing scores most; touching down on the pad but outside the target zone comes next; crashing close, slow and upright scores more than crashing far, fast or tumbling. Leaving the screen counts as flying off.</p></div>
     <div><h2>The autopilot</h2><p>Hand-written control logic, the kind an engineer tunes: hold 25 m above the pad, drift over, come down slowing near the ground. A good test of whether learning can match design.</p></div>
   </div>
 </div>
@@ -200,6 +200,7 @@ const SETS = [
   ['terrain', 'Terrain', 's', [['flat', 'Flat'], ['hills', 'Hills'], ['mountains', 'Mountains']], 0, 0, null, 'mission', 'live'],
   ['wind', 'Wind', 's', [['off', 'Off'], ['light', 'Light'], ['gusty', 'Gusty']], 0, 0, null, 'mission', 'live'],
   ['padW', 'Pad width', 'r', 8, 30, 1, v => v + ' m', 'mission', 'live'],
+  ['acc', 'Target accuracy', 'r', 0, 100, 5, v => +v === 0 ? 'Whole pad' : '±' + LL.targetTol(Object.assign({}, opts, { acc: +v })).toFixed(1) + ' m', 'mission', 'live'],
   ['fuel', 'Fuel', 'r', 0.4, 2, 0.1, v => Math.round(v * 20) + ' s', 'mission', 'live'],
   ['start', 'Start', 's', [['random', 'Random place, drifting'], ['center', 'Middle, still']], 0, 0, null, 'mission', 'live'],
   ['scen', 'Missions per brain', 'r', 1, 6, 1, F0, 'mission', 'live'],
@@ -222,7 +223,8 @@ const SETS = [
 ];
 const HINT = {
   gravity: 'Engines are always 2.4 times stronger than gravity, so every world is landable; things just happen faster on Earth.',
-  wind: 'Gusts push the lander sideways. Light air on the Moon is a big deal.', padW: 'The ship is 4 m wide.', fuel: 'Seconds of full throttle in the tank.',
+  wind: 'Gusts push the lander sideways. Light air on the Moon is a big deal.', padW: 'The ship is 4 m wide.',
+  acc: 'How close to the centre of the pad counts as a landing. Whole pad: both legs anywhere on it. 100 %: within 1 m of the centre. The yellow strip on the pad is the target.', fuel: 'Seconds of full throttle in the tank.',
   scen: 'Each brain flies this many different missions per generation, so it can’t just memorise one.', maxTime: 'Hovering past this counts as a failure.',
   rays: 'Downward distance beams, fanned 40° either side.', windSensor: 'Lets it feel the wind directly instead of only by drifting.',
   nLayers: 'Layers of neurons between senses and controls.', act: 'How each neuron responds to its inputs.', memory: 'Outputs fed back as inputs next moment: short-term memory.',
@@ -239,6 +241,7 @@ function sync() {
   for (const [k, , t, , , , f, , , showIf] of SETS) {
     const el = $('r_' + k); if (t === 'c') el.checked = !!opts[k]; else el.value = opts[k];
     if (t === 'r') $('o_' + k).textContent = f(+opts[k]);
+    if (k === 'acc' && t === 'r') $('o_acc').textContent = f(+opts.acc);
     $('w_' + k).style.display = showIf && !showIf() ? 'none' : '';
   }
   $('hCond').textContent = LL.GRAVITY[opts.gravity].name + ' · ' + LL.TERRAIN[opts.terrain].name.toLowerCase() + ' · wind ' + LL.WIND[opts.wind].name.toLowerCase();
@@ -306,7 +309,7 @@ function fit() {
 new ResizeObserver(fit).observe($('stage'));
 const SX = x => view.ox + x * view.s, SY = y => view.oy - y * view.s;
 function drawBg(m, g) {
-  bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height; bgKey = m.seed + g;
+  bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height; bgKey = m.seed + g + ev.cfg.acc + '/' + ev.cfg.padW;
   const c = bg.getContext('2d'), sk = SKY[g] || SKY.moon, gr = GROUND[g] || GROUND.moon;
   const sg = c.createLinearGradient(0, 0, 0, bg.height); sg.addColorStop(0, sk[0]); sg.addColorStop(1, sk[1]);
   c.fillStyle = sg; c.fillRect(0, 0, bg.width, bg.height);
@@ -324,6 +327,12 @@ function drawBg(m, g) {
   c.fillStyle = '#c9ced8'; c.fillRect(SX(p0), SY(m.padY + 0.6), m.padW * view.s, 0.9 * view.s);
   c.fillStyle = '#2a2f3a'; for (let x = p0 + 1; x < m.padX + m.padW / 2; x += 4) c.fillRect(SX(x), SY(m.padY), 1.2 * view.s, 2.5 * view.s);
   c.fillStyle = '#3ddc84'; for (const x of [p0, m.padX + m.padW / 2]) { c.beginPath(); c.arc(SX(x), SY(m.padY + 1.2), 2.4 * view.d, 0, 7); c.fill(); }
+  if (ev.cfg.acc > 0) {   // target zone: where the ship's centre must come down
+    const tol = LL.targetTol(ev.cfg);
+    c.fillStyle = '#ffcf4a'; c.fillRect(SX(m.padX - tol), SY(m.padY + 0.75), 2 * tol * view.s, Math.max(2 * view.d, 0.5 * view.s));
+    c.fillStyle = 'rgba(255,207,74,.18)'; c.fillRect(SX(m.padX - tol), SY(m.padY + 14), 2 * tol * view.s, 13 * view.s);
+    c.fillStyle = '#ffcf4a'; c.beginPath(); c.moveTo(SX(m.padX), SY(m.padY + 3.5)); c.lineTo(SX(m.padX - 1.2), SY(m.padY + 5.5)); c.lineTo(SX(m.padX + 1.2), SY(m.padY + 5.5)); c.fill();
+  }
 }
 function drawShip(s, col, alpha, big) {
   const c = ctx, k = Math.max(view.s, 2.4 * view.d);   // drawn a little larger than life on small screens so the ships stay visible
@@ -349,7 +358,7 @@ function draw() {
   if (!view || !cv.width || !cv.height) fit();
   if (!cv.width || !cv.height) return;
   const m = mode === 'watch' ? wm : ev.m; if (!m) return;
-  if (!bg || bgKey !== m.seed + ev.cfg.gravity) drawBg(m, ev.cfg.gravity);
+  if (!bg || bgKey !== m.seed + ev.cfg.gravity + ev.cfg.acc + '/' + ev.cfg.padW) drawBg(m, ev.cfg.gravity);
   ctx.drawImage(bg, 0, 0);
   const now = performance.now();
   booms = booms.filter(b => now - b.t < 1600);
@@ -361,6 +370,7 @@ function draw() {
       if (i === 0) { lead = s; return; }
       if (s.state === 'flying') drawShip(s, '#5fd4ff', 0.55);
       else if (s.state === 'landed') drawShip(s, '#3ddc84', 0.8);
+      else if (s.state === 'missed') drawShip(s, '#ffcf4a', 0.7);
     });
   } else lead = watch;
   if (lead) {
@@ -386,6 +396,7 @@ function live(s, m) {
   bar('mVy', -s.vy / 15); mark('kVy', LL.LANDING.vy / 15); $('vVy').textContent = (-s.vy).toFixed(1) + ' m/s';
   bar('mVx', Math.abs(s.vx) / 10); mark('kVx', LL.LANDING.vx / 10); $('vVx').textContent = Math.abs(s.vx).toFixed(1) + ' m/s';
   const tl = Math.abs(Math.atan2(Math.sin(s.a), Math.cos(s.a))) * 57.3; bar('mTilt', tl / 90); mark('kTilt', LL.LANDING.ang * 57.3 / 90); $('vTilt').textContent = tl.toFixed(0) + '°';
+  $('limNote').textContent = 'White marks are the landing limits: under 2.5 m/s falling, 1.5 m/s sideways and 14° tilt, with both legs on the pad' + (ev.cfg.acc > 0 ? ' and the centre within ±' + LL.targetTol(ev.cfg).toFixed(1) + ' m of the pad centre (now ' + Math.abs(s.x - m.padX).toFixed(1) + ' m off).' : '.');
   bar('mFuel', s.fuel / Math.max(0.01, ev.cfg.fuel)); $('vFuel').textContent = Math.round(100 * s.fuel / Math.max(0.01, ev.cfg.fuel)) + ' %';
   if ((nnTick = (nnTick + 1) % 3) === 0) drawNN(s);
 }
@@ -416,7 +427,7 @@ function drawNN(s) {
 // ---------- charts ----------
 const CHARTS = {
   land: { title: 'Landed, % of all flights', min: 0, max: 100, series: [['landPct', 'Landed', '#3ddc84', 2.5]] },
-  ends: { title: 'How every flight ended, %', min: 0, max: 100, stack: true, series: [['landPct', 'Landed', '#3ddc84'], ['offPct', 'Soft, off the pad', '#5fd4ff'], ['timePct', 'Ran out of time or flew off', '#8a93a8'], ['crashPct', 'Crashed', '#ff6b4a']] },
+  ends: { title: 'How every flight ended, %', min: 0, max: 100, stack: true, series: [['landPct', 'Landed', '#3ddc84'], ['missPct', 'On pad, off target', '#ffcf4a'], ['offPct', 'Soft, off the pad', '#5fd4ff'], ['timePct', 'Ran out of time or flew off screen', '#8a93a8'], ['crashPct', 'Crashed', '#ff6b4a']] },
   score: { title: 'Score per flight (landing is worth 1,000+)', series: [['best', 'Best brain', '#ffcf4a', 2.5], ['avg', 'Average', '#5fd4ff', 1.5]] },
   soft: { title: 'Touchdown speed of landings, m/s', min: 0, series: [['impact', 'Touchdown speed', '#ff9f5a', 2]] },
   fuel: { title: 'Fuel left after landing, %', min: 0, max: 100, series: [['fuel', 'Fuel left', '#3ddc84', 2]] }
@@ -479,9 +490,9 @@ $('bCmp').onclick = () => {
     const a = LL.bench(cfg, w, n, seed); say('Flying the same ' + n + ' missions with the autopilot…');
     setTimeout(() => {
       const b = LL.bench(cfg, 'auto', n, seed);
-      const row = (name, r) => `<tr><td>${name}</td><td class="big">${r.landPct.toFixed(1)} %</td><td>${r.crashed}</td><td>${r.offpad}</td><td>${r.timeout + r.lost}</td><td>${r.avgImpact != null ? r.avgImpact.toFixed(1) : '–'}</td><td>${r.avgFuel != null ? Math.round(r.avgFuel) + ' %' : '–'}</td></tr>`;
-      $('cmp').innerHTML = `<div style="overflow-x:auto"><table class="cmp"><thead><tr><th>Pilot</th><th>Landed</th><th>Crashed</th><th>Off pad</th><th>Timed out</th><th>Speed m/s</th><th>Fuel left</th></tr></thead><tbody>${row('Your brain', a)}${row('Autopilot', b)}</tbody></table></div>
-        <p class="note">${LL.GRAVITY[cfg.gravity].name}, ${LL.TERRAIN[cfg.terrain].name.toLowerCase()}, wind ${LL.WIND[cfg.wind].name.toLowerCase()}, ${cfg.padW} m pad, ${n} missions each. Speed and fuel are averages over landings.</p>`;
+      const row = (name, r) => `<tr><td>${name}</td><td class="big">${r.landPct.toFixed(1)} %</td><td>${r.missed}</td><td>${r.crashed}</td><td>${r.offpad}</td><td>${r.timeout + r.lost}</td><td>${r.avgImpact != null ? r.avgImpact.toFixed(1) : '–'}</td><td>${r.avgFuel != null ? Math.round(r.avgFuel) + ' %' : '–'}</td></tr>`;
+      $('cmp').innerHTML = `<div style="overflow-x:auto"><table class="cmp"><thead><tr><th>Pilot</th><th>Landed</th><th>Off target</th><th>Crashed</th><th>Off pad</th><th>Timed out</th><th>Speed m/s</th><th>Fuel left</th></tr></thead><tbody>${row('Your brain', a)}${row('Autopilot', b)}</tbody></table></div>
+        <p class="note">${LL.GRAVITY[cfg.gravity].name}, ${LL.TERRAIN[cfg.terrain].name.toLowerCase()}, wind ${LL.WIND[cfg.wind].name.toLowerCase()}, ${cfg.padW} m pad, ${cfg.acc ? 'target ±' + LL.targetTol(cfg).toFixed(1) + ' m' : 'whole pad counts'}, ${n} missions each. Speed and fuel are averages over landings.</p>`;
       $('bCmp').disabled = false;
       say(a.landPct > b.landPct ? `Your brain beat the autopilot: ${a.landPct.toFixed(1)} % against ${b.landPct.toFixed(1)} %.` : `Autopilot ${b.landPct.toFixed(1)} %, your brain ${a.landPct.toFixed(1)} %.`);
     }, 30);
@@ -545,7 +556,7 @@ function stepOnce() {
       if (watch.state !== 'flying') {
         wStats.n++; if (watch.state === 'landed') wStats.land++;
         if (watch.state === 'crashed') booms.push({ x: watch.x, y: watch.y, t: performance.now() });
-        const what = { landed: 'Landed', crashed: 'Crashed', offpad: 'Touched down off the pad', timeout: 'Ran out of time', lost: 'Flew off the map' }[watch.state];
+        const what = { landed: 'Landed', missed: 'Landed on the pad but outside the target, ' + Math.abs(watch.x - wm.padX).toFixed(1) + ' m from centre', crashed: 'Crashed', offpad: 'Touched down off the pad', timeout: 'Ran out of time', lost: 'Flew off the screen' }[watch.state];
         say(`${what}${watch.state === 'landed' || watch.state === 'crashed' ? ' at ' + watch.impact.toFixed(1) + ' m/s' : ''}. Watching: ${wStats.land} of ${wStats.n} landed.`);
       }
     } else if (++rest > 60) watch = null;
@@ -566,6 +577,30 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+// ---------- reset all settings to defaults (two taps) ----------
+function addResetButtons(tabIds, doReset) {
+  let armed = 0;
+  const btns = tabIds.map(id => {
+    const wrap = document.createElement('div'); wrap.className = 'bar resetbar';
+    const b = document.createElement('button'); b.className = 'danger'; b.textContent = 'Reset all settings to defaults';
+    wrap.appendChild(b); document.getElementById(id).appendChild(wrap); return b;
+  });
+  const label = t => btns.forEach(b => b.textContent = t);
+  btns.forEach(b => b.onclick = () => {
+    if (Date.now() - armed > 3000) { armed = Date.now(); label('Tap again to reset every setting'); setTimeout(() => { if (Date.now() - armed >= 2900) label('Reset all settings to defaults'); }, 3000); return; }
+    armed = 0; label('Reset all settings to defaults'); doReset();
+  });
+}
+addResetButtons(['t_mission', 't_brain', 't_train'], () => {
+  const D = Object.assign({}, LL.DEFAULTS, { nLayers: 1, n1: 12, n2: 8, n3: 6 });
+  const prev = ev.best || ev.brains[0], prevL = ev.L.join(), prevA = ev.cfg.act;
+  for (const [k] of SETS) opts[k] = D[k];
+  hiddenFromOpts(); sync();
+  const fits = prevL === LL.layersFor(Object.assign({}, opts)).join() && prevA === opts.act;
+  opts.seed = (Math.random() * 1e9) | 0;
+  build({ w: fits ? prev : null, gen: ev.gen, hist: ev.hist }); save();
+  say('All settings are back to defaults. ' + (fits ? 'Your trained brain already fits, so it carries on.' : 'The default brain is a different shape, so it starts from fresh brains. The charts carry on.'));
+});
 if (!restore()) build(null);
 sync(); fit(); buildCharts(); showTab(tab); stats();
 requestAnimationFrame(frame);

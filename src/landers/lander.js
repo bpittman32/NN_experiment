@@ -15,12 +15,14 @@
   const WIND = { off: { name: 'Off', base: 0, gust: 0 }, light: { name: 'Light', base: 3, gust: 2 }, gusty: { name: 'Gusty', base: 6, gust: 5 } };
 
   const DEFAULTS = {
-    gravity: 'moon', terrain: 'hills', wind: 'light', padW: 16, fuel: 1, start: 'random', scen: 3,
+    gravity: 'moon', terrain: 'hills', wind: 'light', padW: 16, acc: 0, fuel: 1, start: 'random', scen: 3,
     rays: 5, windSensor: false, hidden: [12], act: 'tanh', memory: 0,
     pop: 50, elite: 3, mutRate: 0.12, mutSize: 0.35, anneal: false, annealMin: 0.05, wFuel: 1, wSoft: 1,
     dt: 1 / 30, maxTime: 60, seed: 1
   };
   const LANDING = { vy: 2.5, vx: 1.5, ang: 0.25 };   // softest allowed touchdown: m/s down, m/s sideways, radians of tilt
+  // how far the ship's centre may be from the pad centre: accuracy 0 = anywhere with both legs on the pad, 100 = within 1 m
+  function targetTol(cfg) { const full = Math.max(1, cfg.padW / 2 - 2), a = (cfg.acc || 0) / 100; return full * (1 - a) + 1 * a; }
 
   // ---------- mission: terrain, pad, start, wind ----------
   function makeMission(cfg, seed) {
@@ -38,7 +40,7 @@
     const wind = WIND[cfg.wind], wsign = R() < 0.5 ? -1 : 1;
     return {
       seed, step, ground, padX, padW, padY, W, H: WORLD.H,
-      start: { x: sx, y: 120, vx: cfg.start === 'center' ? 0 : (R() * 2 - 1) * 5, vy: -2, a: cfg.start === 'center' ? 0 : (R() * 2 - 1) * 0.3 },
+      start: { x: sx, y: 108, vx: cfg.start === 'center' ? 0 : (R() * 2 - 1) * 5, vy: -2, a: cfg.start === 'center' ? 0 : (R() * 2 - 1) * 0.3 },
       wind: { base: wsign * wind.base * (0.5 + 0.5 * R()), gust: wind.gust, ph: R() * 6 }
     };
   }
@@ -112,8 +114,8 @@
       s.impact = Math.hypot(s.vx, s.vy);
       const soft = -s.vy < LANDING.vy && Math.abs(s.vx) < LANDING.vx && Math.abs(Math.atan2(sn, c)) < LANDING.ang;
       const onPad = legs.every(([lx]) => Math.abs(lx - m.padX) <= m.padW / 2);
-      s.state = soft && onPad ? 'landed' : soft ? 'offpad' : 'crashed';
-    } else if (s.x < -10 || s.x > m.W + 10 || s.y > m.H + 40) s.state = 'lost';
+      s.state = soft && onPad ? (Math.abs(s.x - m.padX) <= targetTol(cfg) ? 'landed' : 'missed') : soft ? 'offpad' : 'crashed';
+    } else if (s.x < 0 || s.x > m.W || s.y > m.H) s.state = 'lost';   // leaving the visible area counts as flying off
     else if (s.t >= cfg.maxTime) s.state = 'timeout';
   }
 
@@ -124,6 +126,7 @@
     const upright = 150 * s.up / Math.max(1, s.t);           // tumbling end over end is not flying
     switch (s.state) {
       case 'landed': return 1000 + 300 * cfg.wFuel * (s.fuel / Math.max(0.01, cfg.fuel)) - 60 * cfg.wSoft * s.impact;
+      case 'missed': return 700 + 250 * Math.max(0, 1 - Math.abs(s.x - m.padX) / (m.padW / 2));   // on the pad, outside the target zone
       case 'offpad': return 300 + 300 * near + upright;
       case 'crashed': return 250 * near * near + 450 * slow * slow * near * near - 50 * tilt + upright;
       case 'timeout': { const h = Math.min(1, Math.abs(s.y - m.padY) / 100); return 300 * near * near * (1 - h) + 50 + upright; }
@@ -136,12 +139,14 @@
     const G = GRAVITY[cfg.gravity].g, Tmax = 2.4 * G, dx = m.padX - s.x, alt = s.y - m.padY;
     const clear = s.radar ? Math.min(...s.radar) : 100;                           // closest ground in the radar fan
     const vMax = Math.min(10, Math.sqrt(2 * 0.5 * G * 2.4 * 0.35 * Math.abs(dx)) + 0.5);
-    const vxT = Math.sign(dx) * Math.min(vMax, Math.abs(dx) * 0.25);             // drift toward the pad, slowing as it nears
+    const vxT = Math.sign(dx) * Math.min(vMax, Math.abs(dx) * 0.35);             // drift toward the target, slowing as it nears
     const aT = Math.max(-0.5, Math.min(0.5, -(vxT - s.vx) * 0.35));               // lean to change sideways speed
     const rot = Math.max(-1, Math.min(1, (aT - s.a) * 4 - s.w * 2.5));
-    const over = Math.abs(dx) < m.padW / 2 - 1.5 && Math.abs(s.vx) < 1;
-    // far from the pad: hold 25 m above it and stay clear of hills; over it: come straight down, slowing near the ground
-    const vyT = over ? -Math.max(1.0, Math.min(6, alt * 0.15)) : Math.max(-4, Math.min(3, (25 - alt) * 0.3 + (clear < 15 ? (15 - clear) * 0.5 : 0)));
+    // far away: hold 25 m above the pad and clear of hills; over the pad but off target: hover at 8 m and line up; on target: come down
+    const tol = targetTol(cfg), aligned = Math.abs(dx) < Math.max(0.45, tol * 0.7), nearPad = Math.abs(dx) < m.padW / 2 + 2;
+    const vyT = !nearPad ? Math.max(-4, Math.min(3, (25 - alt) * 0.3 + (clear < 15 ? (15 - clear) * 0.5 : 0)))
+      : !aligned ? Math.max(-1.5, Math.min(1.5, (8 - alt) * 0.4))
+      : -Math.max(1.0, Math.min(6, alt * 0.15));
     const thr = Math.max(0, Math.min(1, (G + (vyT - s.vy) * 1.8) / (Tmax * Math.max(0.3, Math.cos(s.a)))));
     return [thr, rot];
   }
@@ -160,7 +165,7 @@
     if (saved && saved.w) ev.best = Float64Array.from(saved.w);
     ev.newGen = function () {
       ev.missions = Array.from({ length: cfg.scen }, () => makeMission(cfg, Math.floor(R() * 1e9)));
-      ev.k = 0; ev.tot = new Float64Array(cfg.pop); ev.stats = { landed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
+      ev.k = 0; ev.tot = new Float64Array(cfg.pop); ev.stats = { landed: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
       ev.startMission();
     };
     ev.startMission = function () { ev.m = ev.missions[ev.k]; ev.ships = ev.brains.map(b => newShip(ev.m, b, cfg)); };
@@ -180,7 +185,7 @@
     ev.breed = function () {
       const n = cfg.pop, order = Array.from(ev.tot.keys()).sort((a, b) => ev.tot[b] - ev.tot[a]), st = ev.stats;
       const rec = { gen: ev.gen, best: ev.tot[order[0]] / cfg.scen, avg: ev.tot.reduce((s, v) => s + v, 0) / n / cfg.scen,
-        landPct: 100 * st.landed / st.n, crashPct: 100 * st.crashed / st.n, offPct: 100 * st.offpad / st.n, timePct: 100 * (st.timeout + st.lost) / st.n,
+        landPct: 100 * st.landed / st.n, missPct: 100 * st.missed / st.n, crashPct: 100 * st.crashed / st.n, offPct: 100 * st.offpad / st.n, timePct: 100 * (st.timeout + st.lost) / st.n,
         impact: st.landed ? st.impact / st.landed : null, fuel: st.landed ? 100 * st.fuel / st.landed : null, mut: ev.mutNow,
         cond: { gravity: cfg.gravity, terrain: cfg.terrain, wind: cfg.wind } };
       ev.hist.push(rec); if (ev.hist.length > 5000) ev.hist.splice(0, ev.hist.length - 5000);
@@ -207,7 +212,7 @@
   // fly n fresh missions with one pilot (brain weights or 'auto'), no learning
   function bench(cfgIn, pilot, n, seed) {
     const cfg = Object.assign({}, DEFAULTS, cfgIn), R = rng(seed), L = layersFor(cfg);
-    const out = { landed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n };
+    const out = { landed: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n };
     for (let k = 0; k < n; k++) {
       const m = makeMission(cfg, Math.floor(R() * 1e9)), s = newShip(m, pilot === 'auto' ? null : pilot, cfg);
       while (s.state === 'flying') step(m, cfg, s, L, pilot === 'auto' ? autopilot : null);
@@ -217,6 +222,6 @@
     return out;
   }
 
-  const api = { rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
+  const api = { rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LL = api;
 })(typeof window !== 'undefined' ? window : globalThis);

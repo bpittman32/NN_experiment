@@ -1374,6 +1374,34 @@ function showTab(k) {
   if (k === 'records') renderRecords();
 }
 $('tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); };
+// ---------- reset all settings to defaults (two taps) ----------
+function addResetButtons(tabIds, doReset) {
+  let armed = 0;
+  const btns = tabIds.map(id => {
+    const wrap = document.createElement('div'); wrap.className = 'bar resetbar';
+    const b = document.createElement('button'); b.className = 'danger'; b.textContent = 'Reset all settings to defaults';
+    wrap.appendChild(b); document.getElementById(id).appendChild(wrap); return b;
+  });
+  const label = t => btns.forEach(b => b.textContent = t);
+  btns.forEach(b => b.onclick = () => {
+    if (Date.now() - armed > 3000) { armed = Date.now(); label('Tap again to reset every setting'); setTimeout(() => { if (Date.now() - armed >= 2900) label('Reset all settings to defaults'); }, 3000); return; }
+    armed = 0; label('Reset all settings to defaults'); doReset();
+  });
+}
+addResetButtons(['t_track', 't_car', 't_brain', 't_train'], () => {
+  const D = Object.assign({}, S.DEFAULTS, { nLayers: 1, n1: 10, n2: 8, n3: 6, randCond: 'off' });
+  const before = { surface: ev.cfg.surface, width: ev.cfg.width, oil: ev.cfg.oil };
+  for (const [k] of SETS) opts[k] = D[k];
+  hiddenFromOpts();
+  for (const [k, , , , , , , , kind] of SETS) if (kind !== 'restart') ev.cfg[k] = opts[k];
+  ev.mutNow = ev.cfg.mutSize;
+  rot = '0'; $('selRot').value = '0'; pool = 'all'; $('selPool').value = 'all';
+  if (before.surface !== ev.cfg.surface || before.width !== ev.cfg.width || before.oil !== ev.cfg.oil) { ev.rebuildTrack(); bg = null; clearSkids(); }
+  syncSets();
+  const brainSame = ev.layers.join() === S.layersFor(S.makeConfig(opts)).join() && ev.cfg.act === opts.act && ev.cfg.pedals === opts.pedals && !!ev.cfg.handbrake === !!opts.handbrake && ev.cfg.fov === opts.fov;
+  if (!brainSame) { $('bApply').click(); say('All settings are back to defaults. ' + $('msg').textContent); }
+  else { setPending(false); saveState(); say('All settings are back to defaults. Your trained brain already fits, so it carries on.'); }
+});
 function start(data) {
   let st = data && data.race;
   if (!st) { try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { st = null; } }

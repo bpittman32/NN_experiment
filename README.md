@@ -22,12 +22,12 @@ A network learns Minesweeper. For each hidden square it looks at the 5×5 patch 
 
 ## Lander Lab (`landers/`)
 A population of landers learns by evolution to touch down on a pad, sensing only the pad's direction and height, their own speed, tilt and spin, fuel, and a downward radar fan; they control a main engine and a rotate thruster.
-- **Missions:** Moon, Mars or Earth gravity; flat, hilly or mountainous terrain; no, light or gusty wind; pad width, fuel, start position, missions per brain.
+- **Missions:** Moon, Mars or Earth gravity; flat, hilly or mountainous terrain; no, light or gusty wind; pad width, target accuracy (whole pad down to within 1 m of the centre), fuel, start position, missions per brain. Leaving the screen counts as flying off.
 - **Brain and training:** radar beams, optional wind sensor, layers, neuron type, memory; population, elites, mutation, rewards for fuel left and soft touchdowns.
 - Live telemetry against the landing limits, the leader's neurons, charts of landing rate and how flights ended.
 - **Compare** flies your best brain and a hand-written PID-style autopilot on the same missions. Claude's hard-conditions pilot (mountains, gusty wind) lands about 72 % against the autopilot's 56 %.
 
-Each experiment saves its progress in the browser on each device. Copy a brain to move it between devices.
+Every settings tab has a two-tap reset to defaults. Each experiment saves its progress in the browser on each device. Copy a brain to move it between devices.
 
 ## Files
 - `index.html`: the experiment picker. `race/index.html`, `mines/index.html`, `landers/index.html`: the apps, each a single file.
