@@ -453,6 +453,7 @@ const PRE = {"std":{"app":"landerlab","v":1,"layers":[13,12,2],"hidden":[12],"ac
 if (/github\.io$/.test(location.hostname)) $('back').style.display = 'inline-block';
 const cv = $('cv'), ctx = cv.getContext('2d');
 const opts = Object.assign({}, LL.DEFAULTS, { nLayers: 1, n1: 12, n2: 8, n3: 6, seed: (Math.random() * 1e9) | 0 });
+let last10 = [];   // landed or not, for the last 10 flights of the highlighted lander
 let ev = null, running = true, speed = '1', mode = 'evolve', pending = false, watch = null, wm = null, wStats = { n: 0, land: 0 }, trail = [], booms = [], view = null, rest = 0;
 
 // ---------- settings ----------
@@ -594,12 +595,20 @@ const sprites = {}, softs = {}, skyCache = {};
 function fit() {
   const r = cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
-  const s = Math.min(cv.width / LL.WORLD.W, cv.height / LL.WORLD.H);
-  const spare = cv.height - LL.WORLD.H * s;   // tall screens: keep a strip of ground and give the rest to sky
-  view = { s, ox: (cv.width - LL.WORLD.W * s) / 2, oy: cv.height - Math.min(spare / 2, cv.height * 0.08), d, k: Math.max(s, 2.4 * d) * 1.25 };
+  const LOW = 9;   // mountain valleys (and the pad in them) can sit up to ~4 m below zero: always keep that, plus the pad's struts, in view
+  const s = Math.min(cv.width / LL.WORLD.W, cv.height / (LL.WORLD.H + LOW));
+  const spare = cv.height - (LL.WORLD.H + LOW) * s;   // tall screens: keep a strip of ground and give the rest to sky
+  view = { s, ox: (cv.width - LL.WORLD.W * s) / 2, oy: cv.height - LOW * s - Math.min(spare / 2, cv.height * 0.08), d, k: Math.max(s, 2.4 * d) * 1.25 };
   bg = null;
 }
 new ResizeObserver(fit).observe($('stage'));
+// ground as drawn: the real terrain inside the playing area, and made-up hills carrying on past its edges so the scene never goes flat
+const AMP = { flat: 2, hills: 14, mountains: 32 };
+function vgAt(m, x) {
+  if (x >= 0 && x <= m.W) return LL.groundAt(m, x);
+  const left = x < 0, dx = left ? -x : x - m.W, edge = left ? m.ground[0] : m.ground[m.ground.length - 1], ph = (m.seed % 97) * 0.37 + (left ? 0 : 2.1);
+  return edge + (AMP[m.terrain] || 10) * 0.55 * sstep(0, 25, dx) * (0.6 * Math.sin(dx * 0.045 + ph) + 0.4 * Math.sin(dx * 0.11 + ph * 1.7) - 0.6 * Math.sin(ph) - 0.4 * Math.sin(ph * 1.7));
+}
 const SX = x => view.ox + x * view.s, SY = y => view.oy - y * view.s, WX = X => (X - view.ox) / view.s;
 const rgbOf = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const rgba = (hex, a) => { const [r, g, b] = rgbOf(hex); return `rgba(${r},${g},${b},${a})`; };
@@ -736,7 +745,7 @@ function groundTexture(c, m, g, w, h) {
   const T = TEX[g] || TEX.moon, sc = Math.min(0.34, 0.5 / view.d), tw = Math.ceil(w * sc), th = Math.ceil(h * sc), sd = (m.seed % 9973) | 0;
   const o = document.createElement('canvas'); o.width = tw; o.height = th; const oc = o.getContext('2d'), img = oc.createImageData(tw, th), D = img.data;
   for (let X = 0; X < tw; X++) {
-    const x = WX((X + 0.5) / sc), gy = LL.groundAt(m, x), y0 = Math.max(0, Math.floor(SY(gy) * sc) - 1);
+    const x = WX((X + 0.5) / sc), gy = vgAt(m, x), y0 = Math.max(0, Math.floor(SY(gy) * sc) - 1);
     const lph = vnoise(x * 0.05, 0.5, sd + 3, 5) * 5, lam = 0.4 + vnoise(x * 0.08, 1.5, sd + 4, 6);   // per column: how the layers wander
     for (let Y = y0; Y < th; Y++) {
       const y = (view.oy - (Y + 0.5) / sc) / view.s, dep = gy - y;
@@ -879,29 +888,28 @@ function drawBg(m, g) {
   c.drawImage(sky.cvs, 0, 0); twk = sky.twk;
   // the ground
   const g0 = m.ground[0], g1 = m.ground[m.ground.length - 1], bot = h + 5;
-  const surf = new Path2D(); surf.moveTo(0, SY(g0)); for (let i = 0; i < m.ground.length; i++) surf.lineTo(SX(i * m.step), SY(m.ground[i])); surf.lineTo(w, SY(g1));
-  const body = new Path2D(surf); body.lineTo(w, bot); body.lineTo(0, bot); body.closePath();
+  const xs = []; for (let x = Math.floor(WX(0)) - 2; x < 0; x += 2) xs.push(x); for (let i = 0; i < m.ground.length; i++) xs.push(i * m.step); for (let x = m.W + 2; x <= WX(w) + 4; x += 2) xs.push(x);
+  const surf = new Path2D(); xs.forEach((x, i) => (i ? surf.lineTo : surf.moveTo).call(surf, SX(x), SY(vgAt(m, x))));
+  const body = new Path2D(surf); body.lineTo(SX(xs[xs.length - 1]), bot); body.lineTo(SX(xs[0]), bot); body.closePath();
   const tg = c.createLinearGradient(0, SY(gmax), 0, Math.min(h, SY(gavg - 45))); tg.addColorStop(0, W.ground[0]); tg.addColorStop(0.3, W.ground[1]); tg.addColorStop(1, W.ground[2]);
   c.save(); c.shadowColor = W.air ? rgba(W.sky[2], 0.55) : 'rgba(0,0,0,.6)'; c.shadowBlur = 22 * d; c.shadowOffsetY = -3 * d;   // a soft halo behind the near ground lifts it off the hills
   c.fillStyle = tg; c.fill(body); c.restore();
   c.save(); c.clip(body);
   groundTexture(c, m, g, w, h);
   // slope lighting: faces turned to the sun are brighter, faces away darker
-  const NG = m.ground.length - 1, lits = [];
-  for (let i = 0; i < NG; i++) { const dy = m.ground[i + 1] - m.ground[i], len = Math.hypot(m.step, dy); lits.push((-dy / len) * LIGHT[0] + (m.step / len) * LIGHT[1] - LIGHT[1]); }
-  const sm = lits.map((_, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - 2); j <= Math.min(NG - 1, i + 2); j++) { s += lits[j]; n++; } return s / n; });
-  const litAt = x => { const f = x / m.step - 0.5, i = Math.floor(f), u = f - i, a = sm[Math.max(0, Math.min(NG - 1, i))], b2 = sm[Math.max(0, Math.min(NG - 1, i + 1))]; return x < 0 || x > m.W ? 0 : a + (b2 - a) * u; };
+  const litRaw = x => { const dy = vgAt(m, x + 2) - vgAt(m, x - 2), len = Math.hypot(4, dy); return (-dy / len) * LIGHT[0] + (4 / len) * LIGHT[1] - LIGHT[1]; };
+  const litAt = x => (litRaw(x - 6) + litRaw(x - 3) + litRaw(x) + litRaw(x + 3) + litRaw(x + 6)) / 5;
   const cw = Math.max(2, Math.round(1.5 * d));   // thin vertical strips, so the light changes smoothly along the ground
   for (let X = 0; X < w; X += cw) {
     const x = WX(X + cw / 2), lit = litAt(x); if (Math.abs(lit) < 0.01) continue;
-    const gy = SY(LL.groundAt(m, x)), dep = 14 * view.s, a = lit > 0 ? Math.min(0.32, lit * 1.2) : Math.min(0.5, -lit * 1.5), col = lit > 0 ? '255,250,235' : '0,0,0';
+    const gy = SY(vgAt(m, x)), dep = 14 * view.s, a = lit > 0 ? Math.min(0.32, lit * 1.2) : Math.min(0.5, -lit * 1.5), col = lit > 0 ? '255,250,235' : '0,0,0';
     const sg2 = c.createLinearGradient(0, gy, 0, gy + dep); sg2.addColorStop(0, `rgba(${col},${a})`); sg2.addColorStop(0.35, `rgba(${col},${a * 0.5})`); sg2.addColorStop(1, `rgba(${col},0)`);
     c.fillStyle = sg2; c.fillRect(X, gy - 2, cw, dep + 2);
   }
   const nearPad = x => Math.abs(x - m.padX) < m.padW / 2 + 7;
   if (W.craters) for (let i = 0; i < 26 * W.craters; i++) {   // shallow bowls seen at a low angle, kept wholly below the skyline
-    const x = R() * m.W, rr = 1 + 4.5 * R() * R(), y = LL.groundAt(m, x) - rr * 0.3 - 1 - 14 * R() * R();
-    if (nearPad(x) || [-1, -0.5, 0, 0.5, 1].some(f => LL.groundAt(m, x + f * rr) - 0.6 < y + rr * 0.32)) continue;
+    const x = R() * m.W, rr = 1 + 4.5 * R() * R(), y = vgAt(m, x) - rr * 0.3 - 1 - 14 * R() * R();
+    if (nearPad(x) || [-1, -0.5, 0, 0.5, 1].some(f => vgAt(m, x + f * rr) - 0.6 < y + rr * 0.32)) continue;
     c.save(); c.translate(SX(x), SY(y)); c.scale(1, 0.3); const pr = rr * view.s;
     const cg = c.createRadialGradient(-pr * 0.25, -pr * 0.35, 0, 0, 0, pr); cg.addColorStop(0, 'rgba(0,0,0,.28)'); cg.addColorStop(0.75, 'rgba(0,0,0,.16)'); cg.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = cg; c.beginPath(); c.arc(0, 0, pr, 0, 7); c.fill();
@@ -917,14 +925,14 @@ function drawBg(m, g) {
   if (W.grass) { c.strokeStyle = '#4f8a2c'; c.lineWidth = 1.4 * view.s; c.stroke(surf); c.strokeStyle = '#8cc456'; c.lineWidth = 0.5 * view.s; c.stroke(surf); }
   c.strokeStyle = W.air ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.4)'; c.lineWidth = Math.max(d, 0.25 * view.s); c.stroke(surf);
   // boulders and pebbles, each turned to sit flush on the slope it rests on, with its shadow falling away from the sun
-  const slopeAt = x => (LL.groundAt(m, x + 0.7) - LL.groundAt(m, x - 0.7)) / 1.4;
+  const slopeAt = x => (vgAt(m, x + 0.7) - vgAt(m, x - 0.7)) / 1.4;
   const rockHi = mix(W.ground[0], '#ffffff', 0.18), rockLo = mix(W.ground[1], '#000000', 0.45);
   if (W.rocks) for (let i = 0; i < 46 * W.rocks; i++) {
     const x = R() * m.W, rr = 0.3 + 1.6 * Math.pow(R(), 2); if (nearPad(x) || x < rr || x > m.W - rr) { R(); continue; }
     const ang = Math.atan(slopeAt(x)); if (Math.abs(ang) > 0.85) continue;
     const s = rr * view.k * 0.75, pts = [];
     for (let k = 0; k <= 8; k++) { const a = Math.PI + (k / 8) * Math.PI; pts.push([Math.cos(a) * s * (0.85 + 0.25 * R()), Math.sin(a) * s * (0.55 + 0.35 * R())]); }
-    c.save(); c.translate(SX(x), SY(LL.groundAt(m, x))); c.rotate(-ang);
+    c.save(); c.translate(SX(x), SY(vgAt(m, x))); c.rotate(-ang);
     c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(s * 0.75, s * 0.06, s * 1.25, s * 0.22, 0, 0, 7); c.fill();
     const rg = c.createLinearGradient(-s * 0.7, -s * 0.8, s * 0.6, s * 0.2); rg.addColorStop(0, rockHi); rg.addColorStop(1, rockLo);
     c.fillStyle = rg; c.beginPath(); c.moveTo(pts[0][0], s * 0.18); pts.forEach(([px, py]) => c.lineTo(px, py)); c.lineTo(pts[8][0], s * 0.18); c.closePath(); c.fill();
@@ -932,7 +940,7 @@ function drawBg(m, g) {
     c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(pts[0][0], 0, pts[8][0] - pts[0][0], s * 0.18);   // where it sits in the dirt
     c.restore();
   }
-  if (W.grass) { c.strokeStyle = '#7cb84a'; c.lineWidth = Math.max(d * 0.8, 0.18 * view.s); for (let i = 0; i < 260; i++) { const x = R() * m.W; if (nearPad(x)) continue; const gy = LL.groundAt(m, x), hh = 0.6 + 1.2 * R(); c.beginPath(); c.moveTo(SX(x), SY(gy)); c.lineTo(SX(x + (R() - 0.5) * 0.8), SY(gy + hh)); c.stroke(); } }
+  if (W.grass) { c.strokeStyle = '#7cb84a'; c.lineWidth = Math.max(d * 0.8, 0.18 * view.s); for (let i = 0; i < 260; i++) { const x = R() * m.W; if (nearPad(x)) continue; const gy = vgAt(m, x), hh = 0.6 + 1.2 * R(); c.beginPath(); c.moveTo(SX(x), SY(gy)); c.lineTo(SX(x + (R() - 0.5) * 0.8), SY(gy + hh)); c.stroke(); } }
   // the landing pad
   const p0 = m.padX - m.padW / 2, p1 = p0 + m.padW, Y = m.padY, top = Y + 0.95, ps = view.s;
   c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(SX(p0 - 0.5), SY(Y + 0.1), (m.padW + 1) * ps, 0.6 * ps);
@@ -1017,7 +1025,7 @@ function P(type, x, y, vx, vy, life, s0, s1, col, a0, add, drag, gr, extra) { ad
 const rr = (a, b) => a + (b - a) * Math.random();
 function dustCol(W) { return rgbStr(mix(W.ground[0], W.ground[1], 0.3)); }
 function explode(x, y, big, W, m) {
-  const n = big ? 1 : 0.35, gy = LL.groundAt(m, x), dc = dustCol(W);
+  const n = big ? 1 : 0.35, gy = vgAt(m, x), dc = dustCol(W);
   P('dot', x, y, 0, 0, 0.35, 4, big ? 22 : 10, '255,244,220', 1, 1, 0, 0);
   for (let i = 0; i < 12 * n; i++) { const a = rr(0, 6.28), v = rr(3, 13); P('dot', x, y, Math.cos(a) * v, Math.sin(a) * v + 2, rr(0.5, 1.1), 2.5, rr(6, 10), i % 3 ? '255,130,40' : '255,210,90', 0.9, 1, 3, W.air ? -0.12 : 0); }
   for (let i = 0; i < 34 * n; i++) { const a = rr(0.15, 2.99), v = rr(10, 34); P('spark', x, y, Math.cos(a) * v, Math.sin(a) * v, rr(0.6, 1.5), 0.25, 0.1, Math.random() < 0.5 ? '255,226,150' : '255,160,70', 1, 1, W.air ? 0.9 : 0, 1, { bounce: 0.35 }); }
@@ -1028,7 +1036,7 @@ function explode(x, y, big, W, m) {
   if (big) shake = 0.45;
 }
 function touchFx(x, kind, big, W, m) {
-  const onPad = kind === 'landed' || kind === 'missed', gy = onPad ? m.padY + 0.95 : LL.groundAt(m, x), dc = dustCol(W);
+  const onPad = kind === 'landed' || kind === 'missed', gy = onPad ? m.padY + 0.95 : vgAt(m, x), dc = dustCol(W);
   const col = kind === 'landed' ? '61,220,132' : kind === 'missed' ? '255,207,74' : '200,205,215';
   P('ring', x, gy, 0, 0, 0.9, 1, big ? 11 : 6, col, 0.9, 1, 0, 0);
   if (big) P('ring', x, gy, 0, 0, 1.4, 2, 20, col, 0.45, 1, 0, 0);
@@ -1046,7 +1054,7 @@ function updateParts(dt, W, m) {
     p.vx -= p.vx * p.drag * dt; p.vy -= p.vy * p.drag * dt + g * p.gr * dt; p.x += p.vx * dt; p.y += p.vy * dt;
     if (p.vr) p.rot += p.vr * dt;
     if (p.hit || p.bounce != null) {
-      const gy = LL.groundAt(m, p.x) + (Math.abs(p.x - m.padX) < m.padW / 2 ? 0.95 : 0);
+      const gy = vgAt(m, p.x) + (Math.abs(p.x - m.padX) < m.padW / 2 ? 0.95 : 0);
       if (p.y < gy) {
         if (p.hit) { if (Math.random() < 0.6) { const sd = Math.random() < 0.5 ? -1 : 1; P('dot', p.x, gy + 0.2, sd * rr(6, 20) + p.vx * 0.3, rr(0.5, 3), rr(0.7, 1.5), 0.8, rr(2.5, 5), dc, 0.3, 0, W.air ? 2.5 : 0.25, W.air ? 0.05 : 1, { bounce: 0 }); } continue; }
         p.y = gy; p.vy = Math.abs(p.vy) * p.bounce; p.vx *= 0.6; if (p.vr) p.vr *= 0.5;
@@ -1071,7 +1079,7 @@ function drawParts(c, add) {
   c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
 }
 function shadowUnder(s, m, a0) {
-  const gy = LL.groundAt(m, s.x) + (Math.abs(s.x - m.padX) < m.padW / 2 ? 0.95 : 0), alt = s.y - gy; if (alt > 50) return;
+  const gy = vgAt(m, s.x) + (Math.abs(s.x - m.padX) < m.padW / 2 ? 0.95 : 0), alt = s.y - gy; if (alt > 50) return;
   const f = 1 - alt / 50, r = (2.4 - alt * 0.02) * view.k;
   ctx.fillStyle = `rgba(0,0,0,${0.4 * f * a0})`; ctx.beginPath(); ctx.ellipse(SX(s.x + alt * 0.25), SY(gy) + view.d, r, r * 0.2, 0, 0, 7); ctx.fill();
 }
@@ -1092,6 +1100,25 @@ function drawWind(m, t, W, dt) {
   ctx.strokeStyle = '#7fd8ff'; ctx.lineWidth = 1.6 * d; ctx.lineJoin = 'round';
   for (let i = 0; i < 3; i++) { const f = (i / 3 + ph) % 1, cx = x + 10 * d + (sg > 0 ? f : 1 - f) * 16 * d; ctx.globalAlpha = Math.sin(f * Math.PI); ctx.beginPath(); ctx.moveTo(cx - sg * 3 * d, y + bh / 2 - 4 * d); ctx.lineTo(cx + sg * 1 * d, y + bh / 2); ctx.lineTo(cx - sg * 3 * d, y + bh / 2 + 4 * d); ctx.stroke(); }
   ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
+}
+// bottom-left badge: time left in this flight, and how many of the last 10 flights landed
+function drawCorner(ref) {
+  const c = ctx, d = view.d, T = ev.cfg.maxTime; let tt = 0;
+  if (Array.isArray(ref)) { for (const s of ref) if (s.state === 'flying' && s.t > tt) tt = s.t; } else if (ref) tt = ref.t;
+  const left = Math.max(0, T - tt), n = last10.length, k = last10.filter(Boolean).length;
+  const a = left.toFixed(1) + ' s', b = n ? `${Math.round(100 * k / n)}%` : '–', bl = n ? ` landed, last ${n}` : ' landed, last 10';
+  c.save(); c.font = `600 ${12 * d}px Inter, sans-serif`; c.textBaseline = 'middle';
+  const wa = c.measureText(a).width, wb = c.measureText(b).width; c.font = `${11 * d}px Inter, sans-serif`; const wl = c.measureText(bl).width;
+  const pad = 10 * d, gap = 14 * d, bh = 22 * d, bw = pad + 14 * d + wa + gap + wb + wl + pad, x = 10 * d, y = cv.height - bh - 10 * d;
+  c.fillStyle = 'rgba(8,12,24,.55)'; c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = d; c.beginPath();
+  if (c.roundRect) c.roundRect(x, y, bw, bh, bh / 2); else c.rect(x, y, bw, bh); c.fill(); c.stroke();
+  const cy = y + bh / 2, frac = T ? left / T : 0, tc = left < 5 ? '#ff6b4a' : left < 10 ? '#ffcf4a' : '#e8edf7';
+  c.strokeStyle = 'rgba(255,255,255,.2)'; c.lineWidth = 2 * d; c.beginPath(); c.arc(x + pad + 5 * d, cy, 5 * d, 0, 7); c.stroke();   // a little clock ring that empties
+  c.strokeStyle = tc; c.beginPath(); c.arc(x + pad + 5 * d, cy, 5 * d, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * frac); c.stroke();
+  c.font = `600 ${12 * d}px Inter, sans-serif`; c.fillStyle = tc; c.fillText(a, x + pad + 14 * d, cy + 0.5 * d);
+  const bx = x + pad + 14 * d + wa + gap; c.fillStyle = n ? (k / n >= 0.7 ? '#3ddc84' : k / n >= 0.3 ? '#ffcf4a' : '#ff8a6a') : '#e8edf7'; c.fillText(b, bx, cy + 0.5 * d);
+  c.font = `${11 * d}px Inter, sans-serif`; c.fillStyle = '#b8c2d6'; c.fillText(bl, bx + wb, cy + 0.5 * d);
+  c.restore();
 }
 function draw() {
   if (!view || !cv.width || !cv.height) fit();
@@ -1136,12 +1163,12 @@ function draw() {
   if (lead && lead.state !== 'crashed') shadowUnder(lead, m, 1);
   // engine light washing over the ground below the lead ship
   if (lead && lead.state === 'flying' && lead.thr > 0.05) {
-    const gy = LL.groundAt(m, lead.x), alt = lead.y - gy;
+    const gy = vgAt(m, lead.x), alt = lead.y - gy;
     if (alt < 40) { c.globalCompositeOperation = 'lighter'; c.save(); c.translate(SX(lead.x), SY(gy)); c.scale(1, 0.35); blob(c, W.air ? '255,150,70' : '140,170,255', 0, 0, (16 - alt * 0.25) * k, lead.thr * (1 - alt / 40) * 0.7); c.restore(); c.globalCompositeOperation = 'source-over'; }
   }
   for (const s of flying) {
     drawShip(s, s.state === 'landed' ? '#3ddc84' : s.state === 'missed' ? '#ffcf4a' : '#5fd4ff', s.state === 'flying' ? 0.6 : 0.85, false, W);
-    if (s.state === 'flying' && s.thr > 0.3 && Math.random() < 0.25) { const gy = LL.groundAt(m, s.x); if (s.y - gy < 14) P('dot', s.x, gy + 0.3, rr(-14, 14), rr(0.5, 2.5), rr(0.7, 1.3), 0.8, rr(2.5, 4.5), dustCol(W), 0.22, 0, W.air ? 2.5 : 0.3, W.air ? 0.05 : 1, { bounce: 0 }); }
+    if (s.state === 'flying' && s.thr > 0.3 && Math.random() < 0.25) { const gy = vgAt(m, s.x); if (s.y - gy < 14) P('dot', s.x, gy + 0.3, rr(-14, 14), rr(0.5, 2.5), rr(0.7, 1.3), 0.8, rr(2.5, 4.5), dustCol(W), 0.22, 0, W.air ? 2.5 : 0.3, W.air ? 0.05 : 1, { bounce: 0 }); }
   }
   if (lead && lead.state === 'flying' && lead.thr > 0.04) exhaust(lead, W, m, 1 + Math.round(lead.thr * 3));
   if (lead && lead.state === 'crashed' && Math.random() < 0.3) P('dot', lead.x + rr(-1, 1), lead.y, rr(-0.5, 0.5), W.air ? rr(2, 4) : rr(0.5, 1.5), rr(2, 3.5), 1.5, 7, '45,42,46', 0.35, 0, 0.8, 0);
@@ -1163,6 +1190,7 @@ function draw() {
   }
   c.restore();
   c.drawImage(vg, 0, 0);
+  drawCorner(mode === 'watch' ? watch : ev.ships);
   const ct = condText(m) + ' · ' + m.g.toFixed(1) + ' m/s²'; if ($('hCond').textContent !== ct) $('hCond').textContent = ct;
   if (tab === 'live' && lead) live(lead, m);
 }
@@ -1298,7 +1326,7 @@ $('bLoad').onclick = () => { try { loadBrain(JSON.parse($('taBrain').value.trim(
 // ---------- controls ----------
 function setMode(m) {
   mode = m; for (const x of $('modeSeg').children) x.classList.toggle('on', x.dataset.m === m);
-  $('hMode').textContent = m === 'watch' ? 'Watching' : 'Evolving'; watch = null; trail = []; booms = []; wStats = { n: 0, land: 0 }; bg = null;
+  $('hMode').textContent = m === 'watch' ? 'Watching' : 'Evolving'; watch = null; trail = []; booms = []; wStats = { n: 0, land: 0 }; last10 = []; bg = null;
 }
 $('modeSeg').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
 $('bPlay').onclick = () => { running = !running; $('bPlay').textContent = running ? 'Pause' : 'Run'; $('bPlay').classList.toggle('on', running); };
@@ -1363,6 +1391,7 @@ function stepOnce() {
   if (mode === 'evolve') {
     if (rest > 0) { rest--; return; }
     if (ev.flying() === 0) {
+      last10.push(ev.ships[0].state === 'landed'); if (last10.length > 10) last10.shift();
       const r = ev.endMission(); booms = []; trail = [];
       if (r) { fitPop(); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
       rest = speed === 'max' ? 0 : 20; return;
@@ -1377,6 +1406,7 @@ function stepOnce() {
       LL.step(wm, ev.cfg, watch, ev.L); trail.push([watch.x, watch.y]); if (trail.length > 900) trail.shift();
       if (watch.state !== 'flying') {
         wStats.n++; if (watch.state === 'landed') wStats.land++;
+        last10.push(watch.state === 'landed'); if (last10.length > 10) last10.shift();
         booms.push({ x: watch.x, y: watch.y, kind: watch.state, lead: true });
         const what = { landed: 'Landed', missed: 'Landed on the pad but outside the target, ' + Math.abs(watch.x - wm.padX).toFixed(1) + ' m from centre', crashed: 'Crashed', offpad: 'Touched down off the pad', timeout: 'Ran out of time', lost: 'Flew off the screen' }[watch.state];
         say(`${what}${watch.state === 'landed' || watch.state === 'crashed' ? ' at ' + watch.impact.toFixed(1) + ' m/s' : ''}. Watching: ${wStats.land} of ${wStats.n} landed.`);
