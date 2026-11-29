@@ -1,0 +1,20 @@
+// headless managed run: node mgr_sim.js '<goal json>' maxGens seed
+const L = require('./lander.js'), fs = require('fs');
+const goal = JSON.parse(process.argv[2]), G = +process.argv[3], seed = +(process.argv[4] || 1);
+const M = L.Manager(goal), sn = L.sensorsFor(M.ladder);
+let cfg = Object.assign({}, L.DEFAULTS, { nLayers: 1, n1: 12, n2: 8, n3: 6, act: 'tanh', rays: 5, memory: 0, pop: 50, elite: 3, mutRate: 0.12, mutSize: 0.35, gravSensor: sn.grav, windSensor: sn.wind, anneal: true, seed }, M.enterStage(0));
+cfg.hidden = [cfg.n1, cfg.n2, cfg.n3].slice(0, cfg.nLayers);
+let ev = L.Evolver(cfg, null); ev.mutNow = 0.3;
+const t0 = Date.now();
+for (let g = 0; g < G; g++) {
+  const rec = ev.runGen(), act = M.step(rec, ev.best, ev.mutNow);
+  for (const l of act.log) console.log(`gen ${rec.gen + 1} [${M.ladder[M.stage].name}] ${l}`);
+  if (act.set) Object.assign(ev.cfg, act.set);
+  if (act.restoreW) { const c2 = Object.assign({}, ev.cfg, { seed: g * 7 + 1 }); ev = L.Evolver(c2, { w: act.restoreW, gen: ev.gen, hist: ev.hist }); }
+  else if (act.set) ev.newGen();
+  if (act.mutNow != null) ev.mutNow = act.mutNow;
+  if ((g + 1) % 100 === 0) console.log(`  gen ${g + 1}: stage ${M.stage + 1}/${M.ladder.length} ${M.ladder[M.stage].name}, avg10 ${(M.avg() || 0).toFixed(0)}%, mut ${ev.mutNow.toFixed(2)}, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+}
+const b = L.bench(Object.assign({}, ev.cfg), ev.best, 300, 99), a = L.bench(Object.assign({}, ev.cfg), 'auto', 300, 99);
+console.log(`final at stage ${M.ladder[M.stage].name}: brain ${b.landPct.toFixed(1)}% vs autopilot ${a.landPct.toFixed(1)}% on ${JSON.stringify(ev.cfg.gravity)}/${ev.cfg.terrain}/${ev.cfg.wind}`);
+fs.writeFileSync('mgr_out.json', JSON.stringify(ev.export()));

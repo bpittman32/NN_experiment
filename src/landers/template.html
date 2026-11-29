@@ -75,6 +75,22 @@ button.danger{border-color:#7a3a36;color:#ffb3ad}
 .chk input{width:22px;height:22px;accent-color:var(--acc)}
 input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#bMgr{width:100%;min-height:52px;font-size:17px;font-weight:700}
+#bMgr.on{background:var(--ok);color:#0b1020;border-color:var(--ok)}
+.mstat{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.mstat div{background:rgba(255,255,255,.04);border:1px solid var(--edge);border-radius:10px;padding:8px 10px}
+.mstat b{display:block;font-size:18px;color:var(--ink)} .mstat span{font-size:12px;color:var(--mute)}
+.mstat .wide{grid-column:1/-1}
+.pbar{height:8px;border-radius:4px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden;position:relative}
+.pbar i{position:absolute;left:0;top:0;bottom:0;background:var(--cy);border-radius:4px}
+.pbar em{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--acc)}
+.ladder{list-style:none;padding:0;margin:8px 0 0}
+.ladder li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--edge);font-size:14px;color:var(--mute)}
+.ladder li b{color:var(--ink);font-weight:600} .ladder li .ic{width:20px;flex:none;text-align:center}
+.ladder li.done .ic{color:var(--ok)} .ladder li.cur{color:var(--ink)} .ladder li.cur .ic{color:var(--acc)}
+.mlog{max-height:300px;overflow:auto;margin-top:8px;font-size:13px;line-height:1.45}
+.mlog p{margin:0;padding:6px 0;border-bottom:1px solid var(--edge);color:var(--mute)} .mlog p b{color:var(--cy);font-weight:600;margin-right:6px}
+.mgrnote{color:var(--ok)!important}
 .pick{display:grid;grid-template-columns:8.5em minmax(0,1fr);align-items:center;gap:8px;margin:8px 0;font-size:15px}
 .pick select{width:100%}
 .meter{display:grid;grid-template-columns:7em minmax(0,1fr) 4.6em;align-items:center;gap:8px;font-size:14px;margin:6px 0}
@@ -131,7 +147,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
     <div class="right">
       <nav class="tabs" id="tabs" role="tablist" aria-label="Panels">
         <button role="tab" data-tab="charts">Charts</button><button role="tab" data-tab="live">Live</button><button role="tab" data-tab="mission">Mission</button><button role="tab" data-tab="brain">Brain</button>
-        <button role="tab" data-tab="train">Training</button><button role="tab" data-tab="compare">Compare</button><button role="tab" data-tab="pilots">Pilots</button>
+        <button role="tab" data-tab="train">Training</button><button role="tab" data-tab="manager">Manager</button><button role="tab" data-tab="compare">Compare</button><button role="tab" data-tab="pilots">Pilots</button>
       </nav>
 
       <section class="tab panel" id="t_charts" role="tabpanel">
@@ -161,13 +177,21 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
         <p class="note">Each dot is a neuron: gold is firing positive, blue negative. Lines show signal flowing right now.</p>
       </section>
 
-      <section class="tab panel" id="t_mission" role="tabpanel"><div id="s_mission"></div><p class="note">Mission changes start with the next generation (or the next flight when watching).</p></section>
+      <section class="tab panel" id="t_mission" role="tabpanel"><p class="note mgrnote" hidden>The manager is steering these settings. Switch it off on the Manager tab to set them yourself.</p><div id="s_mission"></div><p class="note">Mission changes start with the next generation (or the next flight when watching).</p></section>
       <section class="tab panel" id="t_brain" role="tabpanel"><div id="s_brain"></div><p class="note" id="pend">Brain and sensor changes need a restart. Same-shape changes keep your trained brain.</p><button id="bApply">Apply and restart</button></section>
       <section class="tab panel" id="t_train" role="tabpanel">
+        <p class="note mgrnote" hidden>The manager is steering mutation and missions per brain. Switch it off on the Manager tab to set them yourself.</p>
         <div id="s_train"></div>
         <h3>Start over</h3>
         <div class="bar"><button id="bSeed">Restart from best brain</button><button id="bReset" class="danger">New random population</button></div>
         <p class="note">Restart from best keeps your progress and breeds a fresh population from the champion. New random population throws everything away.</p>
+      </section>
+      <section class="tab panel" id="t_manager" role="tabpanel">
+        <button id="bMgr">Manager is off</button>
+        <p class="note">The manager runs training for you, like a coach. It starts the landers on easy missions and moves them up a ladder of harder ones until they reach your goal: the Mission settings you have when you switch it on. To change the goal, switch it off (the Mission tab goes back to your goal), edit it, and switch it on again. It turns mutation up when progress stalls and down while things improve, brings back the stage's best brain if the landing rate collapses, and adds the gravity and wind sensors if the goal needs them. Your brain shape (layers and neurons) stays as you set it.</p>
+        <div id="mgrStatus"></div>
+        <h3>Ladder</h3><ol class="ladder" id="mgrLadder"></ol>
+        <h3>What it has done</h3><div class="mlog" id="mgrLog"><p>Nothing yet.</p></div>
       </section>
       <section class="tab panel" id="t_compare" role="tabpanel">
         <h3>Your best pilot against the autopilot</h3>
@@ -1076,7 +1100,7 @@ $('bLoad').onclick = () => { try { loadBrain(JSON.parse($('taBrain').value.trim(
 // ---------- controls ----------
 function setMode(m) {
   mode = m; for (const x of $('modeSeg').children) x.classList.toggle('on', x.dataset.m === m);
-  $('hMode').textContent = m === 'watch' ? 'Watching' : 'Evolving'; watch = null; trail = []; booms = []; wStats = { n: 0, land: 0 }; last10 = []; bg = null;
+  $('hMode').textContent = m === 'watch' ? 'Watching' : mgr ? 'Managed' : 'Evolving'; watch = null; trail = []; booms = []; wStats = { n: 0, land: 0 }; last10 = []; bg = null;
 }
 $('modeSeg').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
 $('bPlay').onclick = () => { running = !running; $('bPlay').textContent = running ? 'Pause' : 'Run'; $('bPlay').classList.toggle('on', running); };
@@ -1143,7 +1167,7 @@ function stepOnce() {
     if (ev.flying() === 0) {
       last10.push(ev.ships[0].state === 'landed'); if (last10.length > 10) last10.shift();
       const r = ev.endMission(); booms = []; trail = [];
-      if (r) { fitPop(); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
+      if (r) { fitPop(); if (mgr) mgrStep(r); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
       rest = speed === 'max' ? 0 : 20; return;
     }
     const before = ev.ships.map(s => s.state);
@@ -1203,8 +1227,85 @@ addResetButtons(['t_mission', 't_brain', 't_train'], () => {
   build({ w: fits ? prev : null, gen: ev.gen, hist: ev.hist }); save();
   say('All settings are back to defaults. ' + (fits ? 'Your trained brain already fits, so it carries on.' : 'The default brain is a different shape, so it starts from fresh brains. The charts carry on.'));
 });
+
+// ---------- manager: runs training from easy missions up to the goal ----------
+const MKEY = 'landerlab.mgr';
+let mgr = null, mlog = [];
+const MFIELDS = ['stage', 'gens', 'recent', 'rs', 'bestAvg', 'markAvg', 'markScore', 'bestW', 'sinceImp', 'shakes', 'total', 'passed'];
+function mgrSave() {
+  const st = { on: !!mgr, log: mlog.slice(0, 80) };
+  if (mgr) { st.goal = mgr.goal; for (const k of MFIELDS) st[k] = mgr[k]; }
+  try { localStorage.setItem(MKEY, JSON.stringify(st)); } catch (e) {}
+}
+function mgrLoad() {
+  let st = null; try { st = JSON.parse(localStorage.getItem(MKEY) || 'null'); } catch (e) {}
+  if (!st) return; mlog = st.log || [];
+  if (st.on && st.goal) { mgr = LL.Manager(st.goal); for (const k of MFIELDS) if (st[k] !== undefined) mgr[k] = st[k]; if (mgr.stage >= mgr.ladder.length) mgr.stage = mgr.ladder.length - 1; }
+}
+function mgrSay(text, gen) { mlog.unshift({ gen: gen == null ? (ev ? ev.gen : 0) : gen, text }); if (mlog.length > 80) mlog.length = 80; }
+const TWORDS = { flat: 'flat ground', hills: 'hills', mountains: 'mountains', random: 'random ground' }, WWORDS = { off: 'no wind', light: 'light wind', gusty: 'gusty wind', random: 'random wind' };
+const condWords = g => `${g.gravity === 'random' ? 'Random world' : LL.GRAVITY[g.gravity].name}, ${TWORDS[g.terrain]}, ${WWORDS[g.wind]}`;
+const goalText = g => `${condWords(g)}, ${g.padW} m pad, accuracy ${g.acc}`;
+function mgrApply(set) { Object.assign(opts, set); if (ev) Object.assign(ev.cfg, set); sync(); }
+function mgrStart(goal) {
+  goal = goal || { gravity: opts.gravity, terrain: opts.terrain, wind: opts.wind, padW: +opts.padW, acc: +opts.acc, scen: +opts.scen };
+  mgr = LL.Manager(goal);
+  // add any sensors the goal needs, without disturbing what the trained brain already does
+  const sn = LL.sensorsFor(mgr.ladder), added = [];
+  hiddenFromOpts();
+  let w = ev.best || ev.brains[0], L = ev.L.slice();
+  if (pending || L.join() !== LL.layersFor(Object.assign({}, opts)).join() || ev.cfg.act !== opts.act) w = null;   // unapplied brain changes: start that shape fresh
+  if (sn.grav && !opts.gravSensor) { if (w) { const cv = LL.insertInput(L, w, 8); L = cv.layers; w = cv.w; } opts.gravSensor = true; added.push('gravity'); }
+  if (sn.wind && !opts.windSensor) { if (w) { const cv = LL.insertInput(L, w, 8 + (opts.gravSensor ? 1 : 0) + (+opts.rays)); L = cv.layers; w = cv.w; } opts.windSensor = true; added.push('wind'); }
+  Object.assign(opts, { anneal: true, elite: Math.max(2, +opts.elite) }, mgr.enterStage(0));
+  opts.seed = (Math.random() * 1e9) | 0;
+  build({ w, gen: ev.gen, hist: ev.hist, mutNow: 0.3 });
+  sync(); setMode('evolve');
+  mgrSay(`Manager on. Goal: ${goalText(goal)}. ${mgr.ladder.length} stage${mgr.ladder.length > 1 ? 's' : ''}, starting with “${mgr.ladder[0].name}”.` +
+    (added.length ? ` Added the ${added.join(' and ')} sensor${added.length > 1 ? 's' : ''}; ${w ? 'the trained brain flies exactly as before until it learns to use ' + (added.length > 1 ? 'them' : 'it') : 'starting from fresh brains'}.` : ''));
+  mgrUI(); mgrSave(); save();
+}
+function mgrStop() {
+  const g = mgr.goal; mgr = null;
+  mgrApply({ gravity: g.gravity, terrain: g.terrain, wind: g.wind, padW: g.padW, acc: g.acc, scen: g.scen }); if (ev) ev.newGen(); bg = null;
+  mgrSay('Manager off. The Mission tab is back to your goal; training settings stay where the manager left them.'); setMode(mode); mgrUI(); mgrSave(); save();
+}
+function mgrStep(rec) {
+  const act = mgr.step(rec, ev.best || ev.brains[0], ev.mutNow);
+  for (const t of act.log) mgrSay(t, rec.gen + 1);
+  if (act.set) mgrApply(act.set);
+  if (act.restoreW) { opts.seed = (Math.random() * 1e9) | 0; build({ w: act.restoreW, gen: ev.gen, hist: ev.hist, mutNow: act.mutNow }); if (act.mutNow != null) ev.mutNow = act.mutNow; }
+  else {
+    if (act.set) { ev.newGen(); bg = null; }
+    if (act.mutNow != null) ev.mutNow = act.mutNow;
+  }
+  mgrUI(); mgrSave();
+}
+function mgrUI() {
+  const on = !!mgr;
+  $('bMgr').textContent = on ? 'Manager is on: tap to switch off' : 'Manager is off: tap to switch on';
+  $('bMgr').classList.toggle('on', on);
+  for (const n of document.querySelectorAll('.mgrnote')) n.hidden = !on;
+  if (mode === 'evolve') $('hMode').textContent = on ? 'Managed' : 'Evolving';
+  if (!on) { $('mgrStatus').innerHTML = ''; $('mgrLadder').innerHTML = ''; }
+  else {
+    const S = mgr.ladder[mgr.stage], avg = mgr.avg(), a = avg == null ? 0 : avg;
+    $('mgrStatus').innerHTML = `<div class="mstat">
+      <div class="wide"><span>Stage ${mgr.stage + 1} of ${mgr.ladder.length}</span><b>${S.name}</b><span>${condWords(S.set)}, ${S.set.padW} m pad, accuracy ${S.set.acc}</span></div>
+      <div class="wide"><span>Landing over the last ${mgr.recent.length || 10} generations${S.pass ? ` (needs ${S.pass} % to move up)` : ''}</span><b>${avg == null ? '–' : a.toFixed(0) + ' %'}</b>
+        <div class="pbar"><i style="width:${Math.min(100, a)}%"></i>${S.pass ? `<em style="left:${S.pass}%"></em>` : ''}</div></div>
+      <div><span>Generations on this stage</span><b>${mgr.gens}</b></div>
+      <div><span>Mutation size now</span><b>${ev.mutNow.toFixed(2)}</b></div>
+      <div><span>Best on this stage</span><b>${mgr.bestAvg ? mgr.bestAvg.toFixed(0) + ' %' : '–'}</b></div>
+      <div><span>Since last real progress</span><b>${mgr.sinceImp} gen</b></div></div>`;
+    $('mgrLadder').innerHTML = mgr.ladder.map((s, i) => `<li class="${i < mgr.stage ? 'done' : i === mgr.stage ? 'cur' : ''}"><span class="ic">${i < mgr.stage ? '✓' : i === mgr.stage ? '▶' : '○'}</span><span><b>${s.name}</b>${s.pass ? ` · pass at ${s.pass} %` : ' · keeps polishing'}<br>${condWords(s.set)}, ${s.set.padW} m pad, accuracy ${s.set.acc}, ${s.set.scen} missions per brain</span></li>`).join('');
+  }
+  $('mgrLog').innerHTML = mlog.length ? mlog.map(l => `<p><b>gen ${l.gen}</b>${l.text.replace(/</g, '&lt;')}</p>`).join('') : '<p>Nothing yet.</p>';
+}
+$('bMgr').onclick = () => (mgr ? mgrStop() : mgrStart());
 if (!restore()) build(null);
-sync(); fit(); buildCharts(); showTab(tab); stats();
+mgrLoad();
+sync(); fit(); buildCharts(); showTab(tab); stats(); mgrUI();
 requestAnimationFrame(frame);
 }
 </script>
