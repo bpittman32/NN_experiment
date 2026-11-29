@@ -26,6 +26,18 @@ h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0;font-weight:800}
 @media(min-width:1000px){.main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.left{position:sticky;top:12px}}
 .stage{position:relative;width:100%;aspect-ratio:16/10;border-radius:10px;overflow:hidden;border:1px solid var(--edge);background:#050814}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.fsbar{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;z-index:3}
+.fsbar button{min-height:34px;padding:4px 10px;font-size:13px;background:rgba(10,14,26,.72);border:1px solid rgba(255,255,255,.25);color:#e8edf7;border-radius:8px;backdrop-filter:blur(4px)}
+.fsbar button.on{background:var(--acc);color:#141414;border-color:var(--acc)}
+.fsbar .fsonly{display:none}
+.fsbar{transition:opacity .6s}
+.stage.full.idle .fsbar{opacity:.18}
+.stage.full .fsbar .fsonly{display:inline-block}
+.stage.full{border-radius:0;border:0;aspect-ratio:auto;width:100vw;height:100vh;height:100dvh}
+.stage.fake{position:fixed;inset:0;z-index:1000}
+.stage.full .hud div{font-size:clamp(17px,2.2vw,26px)}
+.stage.full .hud{left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top))}
+.stage.full .fsbar{right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom))}
 .hud{position:absolute;left:10px;top:8px;display:flex;flex-wrap:wrap;gap:4px 14px;pointer-events:none;text-shadow:0 1px 3px #000;max-width:calc(100% - 110px)}
 .hud div{font-family:"Saira Condensed",sans-serif;font-size:clamp(15px,2.6vw,21px);font-weight:600;line-height:1.1}
 .hud small{display:block;font:12px Inter,sans-serif;color:#cdd6ea}
@@ -97,7 +109,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 <body>
 <div class="wrap">
   <header class="top">
-    <div><a class="back" id="back" href="../">← All experiments</a><h1>Lander Lab</h1><p>A swarm of tiny brains learns to land on the Moon by evolution.</p></div>
+    <div><a class="back" id="back" href="../">← All experiments</a><h1>Lander Lab</h1><p>A swarm of tiny brains learns to land on eight worlds by evolution.</p></div>
     <button id="bWake">Keep screen on</button>
   </header>
 
@@ -105,6 +117,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
     <div class="left">
       <div class="stage" id="stage">
         <canvas id="cv"></canvas>
+        <div class="fsbar"><button id="bFsWake" class="fsonly">Keep screen on</button><button id="bFull" aria-label="Full screen">⛶ Full screen</button></div>
         <div class="hud"><div><span id="hGen">0</span><small>generation</small></div><div><span id="hMis">1/3</span><small>mission</small></div><div><span id="hFly">0</span><small>flying</small></div><div><span id="hLand">0</span><small>landed</small></div><div><span id="hMode">Evolving</span><small id="hCond">Moon</small></div></div>
       </div>
       <div class="ctl">
@@ -313,99 +326,593 @@ function restore() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
 
 // ---------- drawing ----------
-const SKY = { europa: ['#020308', '#0a1228'], titan: ['#3a2410', '#b0702e'], moon: ['#02040c', '#0b1230'], io: ['#04030a', '#160f26'], mercury: ['#020204', '#0c0c14'], mars: ['#1a0d0a', '#4a2a1e'], venus: ['#6a4a1a', '#d8a85a'], earth: ['#0f2a55', '#5c8fc8'] };
-const GROUND = { europa: ['#e4edf3', '#7f96aa'], titan: ['#8c6a3c', '#3e2a14'], moon: ['#8d93a0', '#3d424e'], io: ['#e8d050', '#8a5a14'], mercury: ['#9c9188', '#48423c'], mars: ['#b0603a', '#5a2a18'], venus: ['#a8824e', '#4e3618'], earth: ['#5c7a3a', '#2e3d1c'] };
-const HAZY = { titan: 1, venus: 1, earth: 1 };
-let bg = null, bgKey = '';
+// Each world: sky (top, middle, horizon), ground (surface, middle, deep), distant ridge colour,
+// how much air (haze, dust drag, flame colour) and how starry the sky is.
+const WORLDS = {
+  europa:  { sky: ['#01020a', '#07122c', '#16284c'], ground: ['#eef5fa', '#9fb4c6', '#4c5f72'], ridge: '#7d95ad', air: 0, stars: 1, cracks: 1 },
+  titan:   { sky: ['#2a1806', '#6e4216', '#c98636'], ground: ['#a27c48', '#6a4a26', '#33220f'], ridge: '#8a5a2a', air: 1, stars: 0 },
+  moon:    { sky: ['#000108', '#030919', '#0a1532'], ground: ['#c2c6cf', '#7d828f', '#353943'], ridge: '#4f5565', air: 0, stars: 1, craters: 1, rocks: 1 },
+  io:      { sky: ['#020108', '#0b0520', '#1d1036'], ground: ['#f4df5e', '#c4942a', '#5e3e10'], ridge: '#a8822c', air: 0, stars: 1, spots: 1, craters: 0.4 },
+  mercury: { sky: ['#000000', '#030308', '#0c0c16'], ground: ['#b6aca2', '#776e66', '#34302c'], ridge: '#5e5751', air: 0, stars: 1, craters: 1.4, rocks: 1 },
+  mars:    { sky: ['#160806', '#4a2014', '#c27a4e'], ground: ['#cf7a4e', '#8e4426', '#3e180c'], ridge: '#9a5034', air: 0.4, stars: 0.35, rocks: 1.4 },
+  venus:   { sky: ['#4e320c', '#a06c28', '#e8c070'], ground: ['#b88e54', '#7a5a30', '#36260f'], ridge: '#a07644', air: 1, stars: 0, rocks: 0.8 },
+  earth:   { sky: ['#1a4c98', '#5a98d8', '#c4e4f6'], ground: ['#6a9a3c', '#6b4a2a', '#2c1c0e'], ridge: '#7196ba', air: 1, stars: 0, grass: 1, rocks: 0.4 },
+};
+const LIGHT = [-0.55, 0.835];   // sunlight comes from the upper left
+let bg = null, bgKey = '', lastBg = 0, vg = null, parts = [], streaks = [], twk = [], lastDraw = performance.now(), shake = 0;
+const sprites = {}, softs = {}, skyCache = {};
 function fit() {
   const r = cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
   const s = Math.min(cv.width / LL.WORLD.W, cv.height / LL.WORLD.H);
-  view = { s, ox: (cv.width - LL.WORLD.W * s) / 2, oy: cv.height - (cv.height - LL.WORLD.H * s) / 2, d };
+  const spare = cv.height - LL.WORLD.H * s;   // tall screens: keep a strip of ground and give the rest to sky
+  view = { s, ox: (cv.width - LL.WORLD.W * s) / 2, oy: cv.height - Math.min(spare / 2, cv.height * 0.08), d, k: Math.max(s, 2.4 * d) * 1.25 };
   bg = null;
 }
 new ResizeObserver(fit).observe($('stage'));
-const SX = x => view.ox + x * view.s, SY = y => view.oy - y * view.s;
-function drawBg(m, g) {
-  bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height; bgKey = m.seed + m.body + ev.cfg.acc + '/' + ev.cfg.padW;
-  const c = bg.getContext('2d'), sk = SKY[g] || SKY.moon, gr = GROUND[g] || GROUND.moon;
-  const sg = c.createLinearGradient(0, 0, 0, bg.height); sg.addColorStop(0, sk[0]); sg.addColorStop(1, sk[1]);
-  c.fillStyle = sg; c.fillRect(0, 0, bg.width, bg.height);
-  if (!HAZY[g]) { let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647; c.fillStyle = '#fff'; for (let i = 0; i < 140; i++) { c.globalAlpha = 0.2 + 0.6 * r(); c.fillRect(r() * bg.width, r() * bg.height * 0.8, view.d * (r() < .1 ? 2 : 1), view.d * (r() < .1 ? 2 : 1)); } c.globalAlpha = 1; }
-  if (g === 'europa' || g === 'io') {   // Jupiter hangs in the sky
-    const jx = bg.width * 0.8, jy = bg.height * 0.2, jr = 34 * view.d;
-    c.save(); c.beginPath(); c.arc(jx, jy, jr, 0, 7); c.clip();
-    ['#d9b38c', '#b07a50', '#e8cfa8', '#a86a44', '#d9b38c', '#c48e62', '#e8cfa8'].forEach((col, i) => { c.fillStyle = col; c.fillRect(jx - jr, jy - jr + i * jr * 2 / 7, jr * 2, jr * 2 / 7 + 1); });
-    c.fillStyle = '#b5503a'; c.beginPath(); c.ellipse(jx + jr * 0.3, jy + jr * 0.25, jr * 0.18, jr * 0.1, 0, 0, 7); c.fill(); c.restore();
-  }
-  if (g === 'moon') { c.fillStyle = '#3d6fd9'; c.beginPath(); c.arc(bg.width * 0.86, bg.height * 0.17, 16 * view.d, 0, 7); c.fill(); c.fillStyle = '#4caf50'; c.beginPath(); c.arc(bg.width * 0.855, bg.height * 0.165, 7 * view.d, 0, 7); c.fill(); }
-  // far ridge for depth
-  c.fillStyle = 'rgba(255,255,255,.04)'; c.beginPath(); c.moveTo(SX(0), SY(0));
-  for (let x = 0; x <= m.W; x += 4) c.lineTo(SX(x), SY(LL.groundAt(m, (x * 1.7 + 60) % m.W) + 18)); c.lineTo(SX(m.W), SY(0)); c.fill();
-  // terrain
-  const tg = c.createLinearGradient(0, SY(60), 0, SY(0)); tg.addColorStop(0, gr[0]); tg.addColorStop(1, gr[1]);
-  c.fillStyle = tg; c.beginPath(); c.moveTo(SX(0), SY(-5)); for (let i = 0; i < m.ground.length; i++) c.lineTo(SX(i * m.step), SY(m.ground[i])); c.lineTo(SX(m.W), SY(-5)); c.fill();
-  c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = view.d; c.beginPath(); for (let i = 0; i < m.ground.length; i++) (i ? c.lineTo : c.moveTo).call(c, SX(i * m.step), SY(m.ground[i])); c.stroke();
-  // pad
-  const p0 = m.padX - m.padW / 2;
-  c.fillStyle = '#c9ced8'; c.fillRect(SX(p0), SY(m.padY + 0.6), m.padW * view.s, 0.9 * view.s);
-  c.fillStyle = '#2a2f3a'; for (let x = p0 + 1; x < m.padX + m.padW / 2; x += 4) c.fillRect(SX(x), SY(m.padY), 1.2 * view.s, 2.5 * view.s);
-  c.fillStyle = '#3ddc84'; for (const x of [p0, m.padX + m.padW / 2]) { c.beginPath(); c.arc(SX(x), SY(m.padY + 1.2), 2.4 * view.d, 0, 7); c.fill(); }
-  if (ev.cfg.acc > 0) {   // target zone: where the ship's centre must come down
-    const tol = LL.targetTol(ev.cfg);
-    c.fillStyle = '#ffcf4a'; c.fillRect(SX(m.padX - tol), SY(m.padY + 0.75), 2 * tol * view.s, Math.max(2 * view.d, 0.5 * view.s));
-    c.fillStyle = 'rgba(255,207,74,.18)'; c.fillRect(SX(m.padX - tol), SY(m.padY + 14), 2 * tol * view.s, 13 * view.s);
-    c.fillStyle = '#ffcf4a'; c.beginPath(); c.moveTo(SX(m.padX), SY(m.padY + 3.5)); c.lineTo(SX(m.padX - 1.2), SY(m.padY + 5.5)); c.lineTo(SX(m.padX + 1.2), SY(m.padY + 5.5)); c.fill();
-  }
+const SX = x => view.ox + x * view.s, SY = y => view.oy - y * view.s, WX = X => (X - view.ox) / view.s;
+const rgbOf = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const rgba = (hex, a) => { const [r, g, b] = rgbOf(hex); return `rgba(${r},${g},${b},${a})`; };
+const mix = (a, b, t) => { const A = rgbOf(a), B = rgbOf(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+const rgbStr = hex => rgbOf(hex).join(',');
+function rng(seed) { let s = (Math.abs(seed | 0) % 2147483646) + 1; return () => (s = s * 16807 % 2147483647) / 2147483647; }
+function glow(c, x, y, r, col, a, a2) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba(col, a)); g.addColorStop(0.4, rgba(col, a2 == null ? a * 0.35 : a2)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r); }
+// soft round dot, cached per colour, for particles and glows
+function soft(col) {
+  if (softs[col]) return softs[col];
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, `rgba(${col},1)`); g.addColorStop(0.35, `rgba(${col},.55)`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return (softs[col] = c);
 }
-function drawShip(s, col, alpha, big) {
-  const c = ctx, k = Math.max(view.s, 2.4 * view.d);   // drawn a little larger than life on small screens so the ships stay visible
-  c.save(); c.translate(SX(s.x), SY(s.y)); c.rotate(-s.a); c.globalAlpha = alpha;
-  if (s.thr > 0.02 && s.state === 'flying') { // flame
-    const L = (2 + 6 * s.thr) * (0.85 + 0.3 * Math.random());
-    const fg = c.createLinearGradient(0, 1.5 * k, 0, (1.5 + L) * k); fg.addColorStop(0, 'rgba(255,240,180,.95)'); fg.addColorStop(1, 'rgba(255,90,20,0)');
-    c.fillStyle = fg; c.beginPath(); c.moveTo(-1 * k, 1.4 * k); c.lineTo(0, (1.5 + L) * k); c.lineTo(1 * k, 1.4 * k); c.fill();
+function blob(c, col, x, y, r, a) { if (r <= 0 || a <= 0) return; c.globalAlpha = Math.min(1, a); c.drawImage(soft(col), x - r, y - r, 2 * r, 2 * r); c.globalAlpha = 1; }
+function sphereShade(c, x, y, r, dark) {
+  const lx = x + LIGHT[0] * r * 0.85, ly = y - LIGHT[1] * r * 0.85, g = c.createRadialGradient(lx, ly, r * 0.1, lx, ly, r * 2.05);
+  g.addColorStop(0, 'rgba(255,255,255,.14)'); g.addColorStop(0.33, 'rgba(0,0,0,0)'); g.addColorStop(0.58, `rgba(0,0,0,${dark * 0.55})`); g.addColorStop(0.78, `rgba(0,0,0,${dark})`); g.addColorStop(1, `rgba(0,0,0,${dark})`);
+  c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+}
+// ---------- planets: rendered pixel by pixel as lit spheres, then cached ----------
+function h3(x, y, z, s) { let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1274126177) + Math.imul(s, 1442695041)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); n ^= n >>> 16; return (n >>> 0) / 4294967296; }
+const lerp = (a, b, t) => a + (b - a) * t;
+function vnoise(x, y, z, s) {
+  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), fx = x - X, fy = y - Y, fz = z - Z;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
+  return lerp(lerp(lerp(h3(X, Y, Z, s), h3(X + 1, Y, Z, s), u), lerp(h3(X, Y + 1, Z, s), h3(X + 1, Y + 1, Z, s), u), v),
+              lerp(lerp(h3(X, Y, Z + 1, s), h3(X + 1, Y, Z + 1, s), u), lerp(h3(X, Y + 1, Z + 1, s), h3(X + 1, Y + 1, Z + 1, s), u), v), w);
+}
+function fbm(x, y, z, s, oct) { let a = 0.5, t = 0, n = 0; for (let i = 0; i < oct; i++) { t += a * vnoise(x, y, z, s + i * 17); n += a; x *= 2.03; y *= 2.03; z *= 2.03; a *= 0.5; } return t / n; }
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const LV = (() => { const v = [-0.62, 0.48, 0.62], n = Math.hypot(v[0], v[1], v[2]); return v.map(a => a / n); })();   // sunlight: from the upper left, a little in front
+const HV = (() => { const v = [LV[0], LV[1], LV[2] + 1], n = Math.hypot(v[0], v[1], v[2]); return v.map(a => a / n); })();
+const hexRGB = hs => hs.map(rgbOf);
+const JUP = hexRGB(['#7e6e60', '#b39472', '#dcc6a2', '#9e6a48', '#efe0c2', '#c08458', '#e9d5b0', '#f4ead6', '#f0e2c6', '#d2a67c', '#a4673f', '#ecdab8', '#b88a62', '#d8c2a0', '#9a8874', '#7a6c5e']);
+const SAT = hexRGB(['#a8946a', '#d8c08a', '#e8d6a6', '#cdb27a', '#f0e2b8', '#e2c88e', '#f2e6c2', '#d6bc84', '#b8a070']);
+function palette(P, t) { t = Math.max(0, Math.min(0.9999, t)) * (P.length - 1); const i = Math.floor(t), f = t - i, a = P[i], b = P[i + 1]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)]; }
+const planetCache = {};
+function planet(kind, r) {
+  r = Math.max(6, Math.round(r)); const key = kind + r; if (planetCache[key]) return planetCache[key];
+  const pad = Math.ceil(r * 0.3) + 2, S = 2 * (r + pad), cvs = document.createElement('canvas'); cvs.width = cvs.height = S;
+  const c = cvs.getContext('2d'), img = c.createImageData(S, S), D = img.data, C = S / 2;
+  const spin = kind === 'earth' ? 2.2 : 0.5, cs = Math.cos(spin), sn = Math.sin(spin), tilt = kind === 'saturn' ? 0.35 : 0.05, ct = Math.cos(tilt), st = Math.sin(tilt);
+  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+    const dx = (px + 0.5 - C) / r, dy = (py + 0.5 - C) / r, d2 = dx * dx + dy * dy; if (d2 >= 1) continue;
+    const nz = Math.sqrt(1 - d2), nx = dx, ny = -dy;
+    const lam = nx * LV[0] + ny * LV[1] + nz * LV[2];
+    const tx = nx * ct - ny * st, ty = nx * st + ny * ct;          // axial tilt
+    const qx = tx * cs + nz * sn, qz = -tx * sn + nz * cs, qy = ty;  // spin
+    let R, G, B;
+    if (kind === 'earth') {
+      const hgt = fbm(qx * 1.7 + 5, qy * 1.7, qz * 1.7, 1, 6), land = hgt > 0.54;
+      if (land) {
+        const e = sstep(0.54, 0.7, hgt), dry = fbm(qx * 2.6, qy * 2.6, qz * 2.6, 7, 3) + (0.3 - Math.abs(qy)) * 0.5;
+        const g1 = [52, 96, 40], g2 = [96, 120, 58], ds = [188, 160, 104], mt = [130, 112, 90];
+        const t1 = sstep(0.5, 0.72, dry); R = lerp(lerp(g1[0], ds[0], t1), mt[0], e * 0.5); G = lerp(lerp(g1[1], ds[1], t1), mt[1], e * 0.5); B = lerp(lerp(g1[2], ds[2], t1), mt[2], e * 0.5);
+        if (t1 < 0.3) { R = lerp(R, g2[0], 0.3); G = lerp(G, g2[1], 0.3); }
+      } else { const dp = sstep(0.54, 0.38, hgt); R = lerp(38, 8, dp); G = lerp(110, 36, dp); B = lerp(170, 96, dp); }
+      if (Math.abs(qy) > 0.8 + 0.08 * (fbm(qx * 4, qy * 4, qz * 4, 9, 2) - 0.5)) { R = 236; G = 242; B = 248; }
+      const cl = fbm(qx * 2.2 + 9, qy * 4.4, qz * 2.2, 3, 6), ca = sstep(0.5, 0.66, cl) * 0.95;
+      const diff = sstep(-0.12, 0.5, lam), spec = land || ca > 0.4 ? 0 : Math.pow(Math.max(0, nx * HV[0] + ny * HV[1] + nz * HV[2]), 40) * 0.8;
+      R = lerp(R, 245, ca) * (0.03 + diff) + spec * 255; G = lerp(G, 248, ca) * (0.03 + diff) + spec * 245; B = lerp(B, 252, ca) * (0.04 + diff) + spec * 230;
+      if (land && lam < -0.08 && ca < 0.3 && h3(Math.floor(qx * 90), Math.floor(qy * 90), Math.floor(qz * 90), 5) > 0.93 && hgt < 0.66) { R += 150; G += 110; B += 50; }   // city lights at night
+      const limb = Math.pow(1 - nz, 2.5) * Math.max(0, lam + 0.25); R = lerp(R, 120, limb * 0.9); G = lerp(G, 170, limb * 0.9); B = lerp(B, 255, limb * 0.9);
+    } else if (kind === 'jupiter' || kind === 'saturn') {
+      const turb = fbm(qx * 2.4, qy * 10, qz * 2.4, 11, 5), sw = fbm(qx * 6 + turb * 2, qy * 6, qz * 6, 21, 4);
+      const lat = qy + (turb - 0.5) * 0.14 + (sw - 0.5) * 0.04;
+      let col = palette(kind === 'jupiter' ? JUP : SAT, (lat + 1) / 2);
+      const streak = fbm(qx * 5, qy * 46, qz * 5, 13, 3) - 0.5; R = col[0] * (1 + streak * 0.22); G = col[1] * (1 + streak * 0.22); B = col[2] * (1 + streak * 0.2);
+      if (kind === 'jupiter' && qz > 0) {   // the Great Red Spot, with a pale ring around it
+        const ex = (qx + 0.28) / 0.2, ey = (qy + 0.36) / 0.1, e = ex * ex + ey * ey, ring = sstep(1.5, 1.0, e) * sstep(0.6, 1.0, e);
+        if (e < 1.6) { const sp = sstep(1.0, 0.1, e), wv = fbm(ex * 2, ey * 2, 3, 31, 3); R = lerp(R, 190 + 30 * wv, sp); G = lerp(G, 88 + 20 * wv, sp); B = lerp(B, 58, sp); R = lerp(R, 245, ring * 0.35); G = lerp(G, 228, ring * 0.35); B = lerp(B, 205, ring * 0.35); }
+        for (const [ox, oy] of [[0.35, -0.5], [-0.5, 0.15], [0.1, 0.55]]) { const o2 = ((qx - ox) / 0.05) ** 2 + ((qy - oy) / 0.03) ** 2; if (o2 < 1) { const tt = sstep(1, 0.2, o2) * 0.6; R = lerp(R, 250, tt); G = lerp(G, 244, tt); B = lerp(B, 232, tt); } }
+      }
+      const diff = sstep(-0.18, 0.55, lam), limb = 0.5 + 0.5 * Math.pow(nz, 0.5);
+      R *= (0.02 + diff) * limb; G *= (0.02 + diff) * limb; B *= (0.025 + diff) * limb;
+    } else {   // small rocky moon
+      const hgt = fbm(qx * 3, qy * 3, qz * 3, 41, 5), cr = fbm(qx * 9, qy * 9, qz * 9, 43, 3);
+      const v = 0.45 + 0.4 * hgt - 0.25 * sstep(0.62, 0.75, cr), diff = sstep(-0.05, 0.6, lam + (hgt - 0.5) * 0.4);
+      R = 150 * v * diff; G = 138 * v * diff; B = 128 * v * diff;
+    }
+    const edge = Math.min(1, (1 - Math.sqrt(d2)) * r * 1.2), o = (py * S + px) * 4;
+    D[o] = R; D[o + 1] = G; D[o + 2] = B; D[o + 3] = 255 * edge;
   }
-  if (Math.abs(s.rot) > 0.2 && s.state === 'flying') { c.fillStyle = 'rgba(220,235,255,.8)'; const sx = s.rot > 0 ? 2.4 : -2.4; c.beginPath(); c.arc(sx * k, -1.6 * k, 0.6 * k * Math.abs(s.rot), 0, 7); c.fill(); }
-  c.strokeStyle = col; c.lineWidth = Math.max(1, 0.35 * k); c.beginPath(); c.moveTo(-1.2 * k, 0.6 * k); c.lineTo(-2 * k, 2 * k); c.moveTo(1.2 * k, 0.6 * k); c.lineTo(2 * k, 2 * k); c.stroke();
-  c.fillStyle = col; c.beginPath(); c.moveTo(-1.6 * k, 1 * k); c.lineTo(1.6 * k, 1 * k); c.lineTo(1.2 * k, -1.2 * k); c.lineTo(0, -2.2 * k); c.lineTo(-1.2 * k, -1.2 * k); c.closePath(); c.fill();
-  if (big) { c.fillStyle = '#0b1020'; c.beginPath(); c.arc(0, -0.6 * k, 0.55 * k, 0, 7); c.fill(); }
+  c.putImageData(img, 0, 0);
+  if (kind === 'earth') {   // a thin blue atmosphere glowing on the sunlit limb
+    c.globalCompositeOperation = 'lighter';
+    const ax = C + LV[0] * r * 0.06, ay = C - LV[1] * r * 0.06, ag = c.createRadialGradient(ax, ay, r * 0.9, ax, ay, r * 1.22);
+    ag.addColorStop(0, 'rgba(80,140,255,0)'); ag.addColorStop(0.25, 'rgba(110,170,255,.55)'); ag.addColorStop(1, 'rgba(60,120,255,0)');
+    c.save(); c.beginPath(); c.arc(C, C, r * 1.3, 0, 7); c.arc(C, C, r * 0.97, 0, 7, true); c.clip(); c.fillStyle = ag; c.fillRect(0, 0, S, S);
+    c.globalCompositeOperation = 'destination-out'; const sh = c.createLinearGradient(C + LV[0] * r, C - LV[1] * r, C - LV[0] * r, C + LV[1] * r); sh.addColorStop(0.35, 'rgba(0,0,0,0)'); sh.addColorStop(0.85, 'rgba(0,0,0,1)'); c.fillStyle = sh; c.fillRect(0, 0, S, S); c.restore();
+    c.globalCompositeOperation = 'source-over';
+  }
+  return (planetCache[key] = { cvs, S });
+}
+function putPlanet(c, kind, x, y, r) { const p = planet(kind, r); c.drawImage(p.cvs, x - p.S / 2, y - p.S / 2); }
+function saturnRings(c, x, y, r, front) {
+  c.save(); c.translate(x, y); c.rotate(-0.35); c.scale(1, 0.22);
+  [[1.3, 0.1, '#cdb894', 0.5], [1.5, 0.16, '#e6d4ae', 0.75], [1.72, 0.06, '#b8a684', 0.4], [1.9, 0.12, '#d8c6a0', 0.6], [2.1, 0.05, '#c8b690', 0.35]].forEach(([rr2, wd, col, a]) => {
+    c.strokeStyle = rgba(col, a); c.lineWidth = wd * r / 0.22 * 0.22; c.beginPath(); c.arc(0, 0, rr2 * r, front ? 0 : Math.PI, front ? Math.PI : 2 * Math.PI); c.stroke();
+  });
   c.restore();
 }
-function drawWind(m, t) {
-  const w = LL.windAt(m, t); if (Math.abs(w) < 0.05 && opts.wind === 'off') return;
-  const x = cv.width - 14 * view.d, y = 22 * view.d;
-  ctx.save(); ctx.fillStyle = '#cdd6ea'; ctx.font = `${12 * view.d}px Inter, sans-serif`; ctx.textAlign = 'right';
-  ctx.fillText('wind ' + Math.abs(w).toFixed(1) + ' m/s ' + (w > 0 ? '→' : '←'), x, y); ctx.restore();
+// draw into a smaller canvas and scale it back up: a cheap, even blur that works in every browser
+function softDraw(c, w, h, sc, fn) {
+  const o = document.createElement('canvas'); o.width = Math.max(1, Math.round(w * sc)); o.height = Math.max(1, Math.round(h * sc));
+  const oc = o.getContext('2d'); oc.scale(o.width / w, o.height / h); fn(oc);
+  c.save(); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(o, 0, 0, w, h); c.restore();
+}
+function sunDisc(c, x, y, r, warm, a) {
+  c.save(); c.globalCompositeOperation = 'lighter';
+  glow(c, x, y, r * 14, warm, 0.16 * a, 0.05 * a); glow(c, x, y, r * 4, warm, 0.45 * a, 0.18 * a); glow(c, x, y, r * 1.8, '#ffffff', 0.9 * a, 0.6 * a);
+  c.fillStyle = `rgba(255,255,255,${Math.min(1, a * 1.1)})`; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+  if (a > 0.5) for (const [dx, dy, L] of [[1, 0, 7], [0, 1, 5], [0.7, 0.7, 3], [0.7, -0.7, 3]]) {   // soft star-shaped glints
+    const sg = c.createLinearGradient(x - dx * r * L, y - dy * r * L, x + dx * r * L, y + dy * r * L); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, `rgba(255,255,255,${0.45 * a})`); sg.addColorStop(1, 'rgba(255,255,255,0)');
+    c.strokeStyle = sg; c.lineWidth = Math.max(1, r * 0.09); c.beginPath(); c.moveTo(x - dx * r * L, y - dy * r * L); c.lineTo(x + dx * r * L, y + dy * r * L); c.stroke();
+  }
+  c.restore();
+}
+// a wavy ridge line for distant hills
+function ridgeY(x, R0, amp, base) { return base + amp * (0.55 * Math.sin(x * 0.021 + R0[0]) + 0.3 * Math.sin(x * 0.057 + R0[1]) + 0.15 * Math.sin(x * 0.13 + R0[2]) + 0.05 * Math.sin(x * 0.27 + R0[3])); }
+// ---------- ground texture: noise computed per pixel at low resolution, then smoothed up ----------
+const TEX = {
+  moon:    { f: 0.22, k: 0.16, lay: 0.03 },
+  mercury: { f: 0.2,  k: 0.18, lay: 0.04 },
+  europa:  { f: 0.12, k: 0.08, lay: 0.015, cracks: [150, 110, 96] },
+  io:      { f: 0.14, k: 0.1,  lay: 0.04, patches: [[226, 92, 40], [196, 128, 34], [70, 44, 14], [248, 236, 190]] },
+  mars:    { f: 0.18, k: 0.13, lay: 0.045, dark: 0.04 },
+  venus:   { f: 0.2,  k: 0.13, lay: 0.035, dark: 0.03 },
+  titan:   { f: 0.16, k: 0.12, lay: 0.03, dark: 0.03 },
+  earth:   { f: 0.24, k: 0.11, lay: 0.035, topsoil: 1, dark: 0.05 },
+};
+function groundTexture(c, m, g, w, h) {
+  const T = TEX[g] || TEX.moon, sc = Math.min(0.34, 0.5 / view.d), tw = Math.ceil(w * sc), th = Math.ceil(h * sc), sd = (m.seed % 9973) | 0;
+  const o = document.createElement('canvas'); o.width = tw; o.height = th; const oc = o.getContext('2d'), img = oc.createImageData(tw, th), D = img.data;
+  for (let X = 0; X < tw; X++) {
+    const x = WX((X + 0.5) / sc), gy = LL.groundAt(m, x), y0 = Math.max(0, Math.floor(SY(gy) * sc) - 1);
+    const lph = vnoise(x * 0.05, 0.5, sd + 3, 5) * 5, lam = 0.4 + vnoise(x * 0.08, 1.5, sd + 4, 6);   // per column: how the layers wander
+    for (let Y = y0; Y < th; Y++) {
+      const y = (view.oy - (Y + 0.5) / sc) / view.s, dep = gy - y;
+      let v = (fbm(x * T.f, y * T.f * 1.5, sd, 3, 3) - 0.5) * 2 * T.k;                                    // mottling
+      v += (h3(X, Y, sd, 7) - 0.5) * T.k * 0.6;                                                          // fine grit
+      v -= T.dark || 0;
+      v += (Math.sin(dep * 0.9 + lph) - 0.3) * T.lay * sstep(1.5, 5, dep) * lam;  // faint layers that wander with the ground
+      if (T.topsoil) v -= 0.16 * (1 - sstep(0.4, 2.2, dep));                                            // dark earth just under the grass
+      else v += 0.07 * (1 - sstep(0.2, 1.6, dep));                                                      // a dusty, lighter skin on top
+      let r = v > 0 ? 255 : 0, gg = r, b = r, a = Math.min(0.6, Math.abs(v));
+      if (T.cracks) {   // a branching network of thin fractures in the ice
+        const rd = 1 - Math.abs(fbm(x * 0.05, y * 0.08, sd + 11, 13, 3) * 2 - 1), ln = sstep(0.955, 0.99, rd) * 0.42 * sstep(0.3, 1.5, dep);
+        if (ln > 0.01) { const t2 = ln / Math.max(0.01, ln + a); r = lerp(r, T.cracks[0], t2); gg = lerp(gg, T.cracks[1], t2); b = lerp(b, T.cracks[2], t2); a = 1 - (1 - a) * (1 - ln); }
+      }
+      if (T.patches) {   // sulfur and lava patches
+        const p = fbm(x * 0.035, y * 0.05, sd + 21, 23, 3), q = fbm(x * 0.05, y * 0.05, sd + 31, 33, 2), pa = sstep(0.55, 0.72, p) * 0.36;
+        if (pa > 0.01) { const P = T.patches[Math.min(3, Math.floor(q * 4))], t2 = pa / Math.max(0.01, pa + a); r = lerp(r, P[0], t2); gg = lerp(gg, P[1], t2); b = lerp(b, P[2], t2); a = 1 - (1 - a) * (1 - pa); }
+      }
+      const i = (Y * tw + X) * 4; D[i] = r; D[i + 1] = gg; D[i + 2] = b; D[i + 3] = a * 255;
+    }
+  }
+  oc.putImageData(img, 0, 0);
+  c.save(); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(o, 0, 0, w, h); c.restore();
+}
+function drawBg(m, g) {
+  bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height; bgKey = m.seed + m.body + ev.cfg.acc + '/' + ev.cfg.padW;
+  const W = WORLDS[g] || WORLDS.moon, c = bg.getContext('2d'), w = bg.width, h = bg.height, d = view.d, mn = Math.min(w, h);
+  const R = rng(m.seed * 7 + 3), Rs = rng(g.length * 9301 + g.charCodeAt(0) * 49297);   // sky stays the same for a world; ground changes with the mission
+  let gmax = -1e9, gsum = 0; for (const v of m.ground) { gmax = Math.max(gmax, v); gsum += v; }
+  const gavg = gsum / m.ground.length, horizon = SY(gavg + 30);
+  // the sky and distant hills only depend on the world and the screen size, so they are drawn once and kept
+  const skyKey = g + '|' + w + 'x' + h + '|' + view.oy.toFixed(1);
+  let sky = skyCache[skyKey];
+  if (!sky) {
+    if (Object.keys(skyCache).length > 10) for (const k2 in skyCache) delete skyCache[k2];
+    sky = skyCache[skyKey] = { cvs: document.createElement('canvas'), twk: [] }; sky.cvs.width = w; sky.cvs.height = h;
+    const c = sky.cvs.getContext('2d'), gavg = 22, horizon = SY(gavg + 30);
+  // sky
+  const sg = c.createLinearGradient(0, 0, 0, SY(gavg)); sg.addColorStop(0, W.sky[0]); sg.addColorStop(0.55, W.sky[1]); sg.addColorStop(1, W.sky[2]);
+  c.fillStyle = sg; c.fillRect(0, 0, w, h);
+  for (let i = 0; i < w * h / (90 * d * d); i++) { c.fillStyle = Rs() < 0.5 ? 'rgba(255,255,255,.025)' : 'rgba(0,0,0,.035)'; c.fillRect(Rs() * w, Rs() * h, d, d); }
+  twk = [];
+  if (W.stars) {
+    // milky way: a soft diagonal band of light and dust
+    c.save(); c.translate(w * 0.55, h * 0.3); c.rotate(-0.42);
+    for (let i = 0; i < 3; i++) { c.save(); c.scale(1, 0.16 + i * 0.05); glow(c, (i - 1) * w * 0.25, 0, w * 0.55, i === 1 ? '#a8b4ff' : '#c8b8ff', 0.07 * W.stars, 0.03 * W.stars); c.restore(); }
+    for (let i = 0; i < 900 * W.stars; i++) { const gx = (Rs() + Rs() + Rs() - 1.5) * w * 0.8, gy = (Rs() + Rs() + Rs() - 1.5) * h * 0.16; c.fillStyle = `rgba(220,225,255,${0.08 + 0.25 * Rs()})`; c.fillRect(gx, gy, d * 0.8, d * 0.8); }
+    c.restore();
+    const tints = ['255,255,255', '200,220,255', '255,236,200', '255,210,200', '210,230,255'];
+    const N = Math.min(700, (w * h) / (1400 * d * d)) * W.stars;
+    for (let i = 0; i < N; i++) {
+      const x = Rs() * w, y = Rs() * horizon, b = Rs(), t = tints[(Rs() * tints.length) | 0];
+      if (b > 0.985) { blob(c, t, x, y, 5 * d, 0.5); c.fillStyle = `rgba(${t},.9)`; c.fillRect(x - 6 * d, y - 0.25 * d, 12 * d, 0.5 * d); c.fillRect(x - 0.25 * d, y - 6 * d, 0.5 * d, 12 * d); c.fillRect(x - d * 0.8, y - d * 0.8, d * 1.6, d * 1.6); }
+      else if (b > 0.94) { twk.push({ x, y, t, r: (0.7 + 0.7 * Rs()) * d, ph: Rs() * 7, sp: 0.6 + 1.6 * Rs() }); }
+      else { c.fillStyle = `rgba(${t},${0.18 + 0.6 * b})`; const z = b > 0.75 ? 1.4 * d : 0.9 * d; c.fillRect(x, y, z, z); }
+    }
+  }
+  // things in the sky (twinkling stars behind them are dropped)
+  const occ = [];
+  if (g === 'moon') { putPlanet(c, 'earth', w * 0.84, h * 0.2, mn * 0.075); occ.push([w * 0.84, h * 0.2, mn * 0.09]); }
+  if (g === 'europa') { putPlanet(c, 'jupiter', w * 0.78, h * 0.25, mn * 0.18); occ.push([w * 0.78, h * 0.25, mn * 0.19]); putPlanet(c, 'rock', w * 0.6, h * 0.12, Math.max(3 * d, mn * 0.008)); putPlanet(c, 'rock', w * 0.93, h * 0.44, Math.max(3 * d, mn * 0.006)); }
+  if (g === 'io') { putPlanet(c, 'jupiter', w * 0.74, h * 0.3, mn * 0.25); occ.push([w * 0.74, h * 0.3, mn * 0.26]); putPlanet(c, 'rock', w * 0.48, h * 0.1, Math.max(3 * d, mn * 0.008)); }
+  if (g === 'mercury') { sunDisc(c, w * 0.12, h * 0.1, mn * 0.06, '#fff0c8', 1); for (let i = 1; i < 5; i++) { const t = i * 0.22; blob(c, i % 2 ? '255,200,120' : '160,200,255', w * (0.12 + 0.76 * t), h * (0.1 + 0.6 * t), mn * (0.02 + 0.012 * i), 0.14); } }
+  if (g === 'mars') { glow(c, w * 0.2, h * 0.22, mn * 0.2, '#9ab8e8', 0.32, 0.1); sunDisc(c, w * 0.2, h * 0.22, mn * 0.018, '#fff4e0', 0.85); putPlanet(c, 'rock', w * 0.72, h * 0.14, Math.max(4 * d, mn * 0.014)); }
+  if (g === 'earth') {
+    sunDisc(c, w * 0.14, h * 0.12, mn * 0.035, '#fff3c0', 0.9);
+    softDraw(c, w, h, 0.4, oc => {   // soft cumulus: a dome of puffs over a flat base, shaded grey underneath
+      for (let i = 0; i < 6; i++) {
+        const cx = w * (0.2 + 0.75 * Rs()), base = h * (0.16 + 0.3 * Rs()), cw = mn * (0.12 + 0.16 * Rs()), ch = cw * (0.35 + 0.2 * Rs());
+        // each cloud gets its own little canvas, so its grey underside can't spill onto its neighbours
+        const bw = Math.ceil(cw * 1.6), bh = Math.ceil(ch * 1.6 + cw * 0.1), ox = cx - bw / 2, oy = base - bh + cw * 0.04;
+        const cc = document.createElement('canvas'); cc.width = bw; cc.height = bh; const x2 = cc.getContext('2d');
+        x2.translate(-ox, -oy); x2.beginPath(); x2.rect(ox, oy, bw, base - oy + cw * 0.02); x2.clip();
+        for (let j = 0; j < 30; j++) {
+          const u = Rs() * 2 - 1, dome = Math.sqrt(1 - u * u), px = cx + u * cw * 0.55, py = base - dome * ch * (0.25 + 0.6 * Rs()), pr = cw * (0.07 + 0.1 * dome * Rs() + 0.04);
+          const cg = x2.createRadialGradient(px - pr * 0.3, py - pr * 0.4, 0, px, py, pr); cg.addColorStop(0, 'rgba(255,255,255,.95)'); cg.addColorStop(0.55, 'rgba(240,245,252,.75)'); cg.addColorStop(1, 'rgba(225,235,248,0)');
+          x2.fillStyle = cg; x2.beginPath(); x2.arc(px, py, pr, 0, 7); x2.fill();
+        }
+        const ug = x2.createLinearGradient(0, base - ch * 0.5, 0, base); ug.addColorStop(0, 'rgba(150,170,200,0)'); ug.addColorStop(1, 'rgba(130,152,188,.5)');
+        x2.globalCompositeOperation = 'source-atop'; x2.fillStyle = ug; x2.fillRect(ox, oy, bw, bh);
+        oc.drawImage(cc, ox, oy);
+      }
+    });
+  }
+  if (g === 'venus' || g === 'titan') {
+    sunDisc(c, w * 0.22, h * 0.16, mn * 0.05, g === 'venus' ? '#fff0b0' : '#ffd890', 0.35);
+    if (g === 'titan') softDraw(c, w, h, 0.35, oc => { oc.globalAlpha = 0.3; const sx = w * 0.8, sy = h * 0.2, sr = mn * 0.075; saturnRings(oc, sx, sy, sr, false); putPlanet(oc, 'saturn', sx, sy, sr); saturnRings(oc, sx, sy, sr, true); });
+    softDraw(c, w, h, 0.25, oc => { for (let i = 0; i < 12; i++) { oc.save(); oc.translate(w * Rs(), h * (0.03 + 0.55 * Rs())); oc.scale(1, 0.09); glow(oc, 0, 0, w * (0.18 + 0.3 * Rs()), g === 'venus' ? '#fff2c8' : '#e8b060', 0.28, 0.1); oc.restore(); } });
+  }
+  twk = twk.filter(s => !occ.some(([ox, oy, orr]) => Math.hypot(s.x - ox, s.y - oy) < orr));
+  // horizon haze
+  if (W.air) { const hg = c.createLinearGradient(0, horizon - mn * 0.25, 0, SY(gavg - 10)); hg.addColorStop(0, rgba(W.sky[2], 0)); hg.addColorStop(1, rgba(W.sky[2], 0.5 * W.air)); c.fillStyle = hg; c.fillRect(0, 0, w, h); }
+  else { const hg = c.createLinearGradient(0, horizon - mn * 0.1, 0, SY(gavg)); hg.addColorStop(0, rgba(W.ridge, 0)); hg.addColorStop(1, rgba(W.ridge, 0.12)); c.fillStyle = hg; c.fillRect(0, 0, w, h); }
+  // three ranges of distant hills: further ones are blurrier and, where there is air, fade into the haze
+  [[0.62, 40, 26, 0.16], [0.38, 26, 18, 0.25], [0.18, 14, 11, 0.4]].forEach(([fade, up, amp, sc], li) => {
+    const R0 = [Rs() * 9, Rs() * 9, Rs() * 9, Rs() * 9], base = gavg + up, fx = 1 + li * 0.4;
+    const yAt = X => SY(ridgeY(WX(X) * fx, R0, amp, base));
+    const col = W.air ? mix(W.ridge, W.sky[2], fade * (0.5 + 0.5 * W.air)) : mix(W.ridge, '#000000', 0.3 + fade * 0.6);
+    const hi = mix(col, W.air ? '#ffffff' : '#ffffff', W.air ? 0.12 : 0.1), lo = mix(col, W.air ? W.sky[2] : '#000000', W.air ? 0.3 : 0.45);
+    softDraw(c, w, h, sc, oc => {
+      const gr = oc.createLinearGradient(0, SY(base + amp), 0, SY(base - amp * 1.6)); gr.addColorStop(0, hi); gr.addColorStop(0.45, col); gr.addColorStop(1, lo);
+      oc.fillStyle = gr; oc.beginPath(); oc.moveTo(0, h); for (let X = 0; X <= w + 6; X += 3) oc.lineTo(X, yAt(X)); oc.lineTo(w, h); oc.fill();
+      // light along the sunward edges: redraw the ridge shifted away from the sun in the shadow colour, leaving a lit rim on top
+      const shp = new Path2D(); shp.moveTo(0, h); for (let X = 0; X <= w + 6; X += 3) shp.lineTo(X, yAt(X)); shp.lineTo(w, h); shp.closePath();
+      oc.save(); oc.clip(shp);
+      oc.fillStyle = W.air ? rgba('#fff6e0', 0.13) : 'rgba(255,248,232,.17)'; oc.fill(shp);
+      oc.translate(7 * d, 6 * d); oc.fillStyle = gr; oc.fill(shp);
+      oc.translate(10 * d, 12 * d); oc.fillStyle = W.air ? rgba(lo, 0.35) : 'rgba(0,0,0,.28)'; oc.fill(shp);
+      oc.restore();
+      if (W.air) { const fg = oc.createLinearGradient(0, SY(base + amp * 0.2), 0, SY(base - amp * 1.1)); fg.addColorStop(0, rgba(W.sky[2], 0)); fg.addColorStop(1, rgba(W.sky[2], 0.6 * W.air)); oc.fillStyle = fg; oc.fillRect(0, 0, w, h); }   // mist pooling in the valleys
+      else { oc.strokeStyle = 'rgba(255,255,255,.12)'; oc.lineWidth = 1.5 * d; oc.beginPath(); for (let X = 0; X <= w + 6; X += 3) oc.lineTo(X, yAt(X)); oc.stroke(); }
+    });
+    if (g === 'io' && li === 0) {   // a volcanic plume: gas and dust thrown up on ballistic arcs into an umbrella canopy, as on Io's Pele and Prometheus
+      const vx = w * 0.22, vy = yAt(vx), H = mn * 0.24, v0 = Math.sqrt(2 * H), Rp = rng(777), shots = [];
+      for (let i = 0; i < 1100; i++) { const th = (Rp() * 2 - 1) * 0.48, v = v0 * (i % 10 < 7 ? 0.93 + 0.07 * Rp() : 0.55 + 0.4 * Rp()); shots.push([th, v, Rp()]); }   // most material shares one speed, which draws a crisp canopy edge
+      // red sulfur fallout ring where the arcs land
+      softDraw(c, w, h, 0.4, oc => {
+        for (const [th, v] of shots) { const T = 2 * v * Math.cos(th), lx = vx + v * Math.sin(th) * T; blob(oc, '170,60,28', lx, yAt(lx) + (6 + 14 * Rp()) * d, 7 * d, 0.018); }
+        blob(oc, '255,120,40', vx, vy + 2 * d, 7 * d, 0.45);
+      });
+      // the soft, glowing body of the plume
+      softDraw(c, w, h, 0.45, oc => {
+        oc.globalCompositeOperation = 'lighter';
+        oc.save(); oc.translate(vx, vy - H * 0.6); oc.scale(1, 0.6); glow(oc, 0, 0, H * 0.9, '#9fb4ff', 0.08, 0.03); oc.restore();
+        for (const [th, v, q] of shots) {
+          const T = 2 * v * Math.cos(th), n = 40, a = 0.028 + 0.03 * q;
+          for (let k = 0; k < n; k++) { const tt = T * (k + Rp()) / n, x = vx + v * Math.sin(th) * tt, y = vy - (v * Math.cos(th) * tt - 0.5 * tt * tt); oc.fillStyle = `rgba(185,200,255,${a * (1 - 0.6 * k / n)})`; oc.fillRect(x - d + (Rp() - 0.5) * 3 * d, y - d + (Rp() - 0.5) * 3 * d, 2 * d, 2 * d); }
+        }
+        const cg = oc.createLinearGradient(0, vy, 0, vy - H * 0.5); cg.addColorStop(0, 'rgba(255,200,150,.35)'); cg.addColorStop(1, 'rgba(180,200,255,0)');   // the hot, dense jet near the vent
+        oc.fillStyle = cg; oc.beginPath(); oc.moveTo(vx - 3 * d, vy); oc.quadraticCurveTo(vx, vy - H * 0.3, vx - H * 0.05, vy - H * 0.6); oc.lineTo(vx + H * 0.05, vy - H * 0.6); oc.quadraticCurveTo(vx, vy - H * 0.3, vx + 3 * d, vy); oc.fill();
+      });
+      // fine sparkling specks on top, sharp
+      c.save(); c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 220; i++) { const [th, v] = shots[i], T = 2 * v * Math.cos(th), tt = T * (0.25 + 0.5 * Rp()), x = vx + v * Math.sin(th) * tt, y = vy - (v * Math.cos(th) * tt - 0.5 * tt * tt); c.fillStyle = `rgba(220,230,255,${0.1 + 0.2 * Rp()})`; c.fillRect(x, y, d * 0.8, d * 0.8); }
+      glow(c, vx, vy, 4 * d, '#ffb070', 0.6, 0.2); c.restore();
+    }
+  });
+    sky.twk = twk;
+  }
+  c.drawImage(sky.cvs, 0, 0); twk = sky.twk;
+  // the ground
+  const g0 = m.ground[0], g1 = m.ground[m.ground.length - 1], bot = h + 5;
+  const surf = new Path2D(); surf.moveTo(0, SY(g0)); for (let i = 0; i < m.ground.length; i++) surf.lineTo(SX(i * m.step), SY(m.ground[i])); surf.lineTo(w, SY(g1));
+  const body = new Path2D(surf); body.lineTo(w, bot); body.lineTo(0, bot); body.closePath();
+  const tg = c.createLinearGradient(0, SY(gmax), 0, Math.min(h, SY(gavg - 45))); tg.addColorStop(0, W.ground[0]); tg.addColorStop(0.3, W.ground[1]); tg.addColorStop(1, W.ground[2]);
+  c.save(); c.shadowColor = W.air ? rgba(W.sky[2], 0.55) : 'rgba(0,0,0,.6)'; c.shadowBlur = 22 * d; c.shadowOffsetY = -3 * d;   // a soft halo behind the near ground lifts it off the hills
+  c.fillStyle = tg; c.fill(body); c.restore();
+  c.save(); c.clip(body);
+  groundTexture(c, m, g, w, h);
+  // slope lighting: faces turned to the sun are brighter, faces away darker
+  const NG = m.ground.length - 1, lits = [];
+  for (let i = 0; i < NG; i++) { const dy = m.ground[i + 1] - m.ground[i], len = Math.hypot(m.step, dy); lits.push((-dy / len) * LIGHT[0] + (m.step / len) * LIGHT[1] - LIGHT[1]); }
+  const sm = lits.map((_, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - 2); j <= Math.min(NG - 1, i + 2); j++) { s += lits[j]; n++; } return s / n; });
+  const litAt = x => { const f = x / m.step - 0.5, i = Math.floor(f), u = f - i, a = sm[Math.max(0, Math.min(NG - 1, i))], b2 = sm[Math.max(0, Math.min(NG - 1, i + 1))]; return x < 0 || x > m.W ? 0 : a + (b2 - a) * u; };
+  const cw = Math.max(2, Math.round(1.5 * d));   // thin vertical strips, so the light changes smoothly along the ground
+  for (let X = 0; X < w; X += cw) {
+    const x = WX(X + cw / 2), lit = litAt(x); if (Math.abs(lit) < 0.01) continue;
+    const gy = SY(LL.groundAt(m, x)), dep = 14 * view.s, a = lit > 0 ? Math.min(0.32, lit * 1.2) : Math.min(0.5, -lit * 1.5), col = lit > 0 ? '255,250,235' : '0,0,0';
+    const sg2 = c.createLinearGradient(0, gy, 0, gy + dep); sg2.addColorStop(0, `rgba(${col},${a})`); sg2.addColorStop(0.35, `rgba(${col},${a * 0.5})`); sg2.addColorStop(1, `rgba(${col},0)`);
+    c.fillStyle = sg2; c.fillRect(X, gy - 2, cw, dep + 2);
+  }
+  const nearPad = x => Math.abs(x - m.padX) < m.padW / 2 + 7;
+  if (W.craters) for (let i = 0; i < 26 * W.craters; i++) {   // shallow bowls seen at a low angle, kept wholly below the skyline
+    const x = R() * m.W, rr = 1 + 4.5 * R() * R(), y = LL.groundAt(m, x) - rr * 0.3 - 1 - 14 * R() * R();
+    if (nearPad(x) || [-1, -0.5, 0, 0.5, 1].some(f => LL.groundAt(m, x + f * rr) - 0.6 < y + rr * 0.32)) continue;
+    c.save(); c.translate(SX(x), SY(y)); c.scale(1, 0.3); const pr = rr * view.s;
+    const cg = c.createRadialGradient(-pr * 0.25, -pr * 0.35, 0, 0, 0, pr); cg.addColorStop(0, 'rgba(0,0,0,.28)'); cg.addColorStop(0.75, 'rgba(0,0,0,.16)'); cg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = cg; c.beginPath(); c.arc(0, 0, pr, 0, 7); c.fill();
+    c.lineCap = 'round'; c.lineWidth = Math.max(d, 0.3 * view.s) / 0.3 * 0.45;
+    c.strokeStyle = 'rgba(255,255,255,.2)'; c.beginPath(); c.arc(0, 0, pr * 0.95, 0.35, Math.PI - 0.35); c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.arc(0, 0, pr * 0.95, Math.PI + 0.5, -0.5); c.stroke();
+    c.restore();
+  }
+  const dg = c.createLinearGradient(0, SY(gavg - 8), 0, h); dg.addColorStop(0, 'rgba(0,0,0,0)'); dg.addColorStop(1, 'rgba(0,0,0,.45)'); c.fillStyle = dg; c.fillRect(0, 0, w, h);
+  c.restore();
+  // a lit rim along the skyline
+  c.lineJoin = 'round';
+  if (W.grass) { c.strokeStyle = '#4f8a2c'; c.lineWidth = 1.4 * view.s; c.stroke(surf); c.strokeStyle = '#8cc456'; c.lineWidth = 0.5 * view.s; c.stroke(surf); }
+  c.strokeStyle = W.air ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.4)'; c.lineWidth = Math.max(d, 0.25 * view.s); c.stroke(surf);
+  // boulders and pebbles, each turned to sit flush on the slope it rests on, with its shadow falling away from the sun
+  const slopeAt = x => (LL.groundAt(m, x + 0.7) - LL.groundAt(m, x - 0.7)) / 1.4;
+  const rockHi = mix(W.ground[0], '#ffffff', 0.18), rockLo = mix(W.ground[1], '#000000', 0.45);
+  if (W.rocks) for (let i = 0; i < 46 * W.rocks; i++) {
+    const x = R() * m.W, rr = 0.3 + 1.6 * Math.pow(R(), 2); if (nearPad(x) || x < rr || x > m.W - rr) { R(); continue; }
+    const ang = Math.atan(slopeAt(x)); if (Math.abs(ang) > 0.85) continue;
+    const s = rr * view.k * 0.75, pts = [];
+    for (let k = 0; k <= 8; k++) { const a = Math.PI + (k / 8) * Math.PI; pts.push([Math.cos(a) * s * (0.85 + 0.25 * R()), Math.sin(a) * s * (0.55 + 0.35 * R())]); }
+    c.save(); c.translate(SX(x), SY(LL.groundAt(m, x))); c.rotate(-ang);
+    c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(s * 0.75, s * 0.06, s * 1.25, s * 0.22, 0, 0, 7); c.fill();
+    const rg = c.createLinearGradient(-s * 0.7, -s * 0.8, s * 0.6, s * 0.2); rg.addColorStop(0, rockHi); rg.addColorStop(1, rockLo);
+    c.fillStyle = rg; c.beginPath(); c.moveTo(pts[0][0], s * 0.18); pts.forEach(([px, py]) => c.lineTo(px, py)); c.lineTo(pts[8][0], s * 0.18); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = Math.max(0.6, s * 0.08); c.beginPath(); for (let k = 1; k <= 4; k++) (k === 1 ? c.moveTo : c.lineTo).call(c, pts[k][0], pts[k][1]); c.stroke();
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(pts[0][0], 0, pts[8][0] - pts[0][0], s * 0.18);   // where it sits in the dirt
+    c.restore();
+  }
+  if (W.grass) { c.strokeStyle = '#7cb84a'; c.lineWidth = Math.max(d * 0.8, 0.18 * view.s); for (let i = 0; i < 260; i++) { const x = R() * m.W; if (nearPad(x)) continue; const gy = LL.groundAt(m, x), hh = 0.6 + 1.2 * R(); c.beginPath(); c.moveTo(SX(x), SY(gy)); c.lineTo(SX(x + (R() - 0.5) * 0.8), SY(gy + hh)); c.stroke(); } }
+  // the landing pad
+  const p0 = m.padX - m.padW / 2, p1 = p0 + m.padW, Y = m.padY, top = Y + 0.95, ps = view.s;
+  c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(SX(p0 - 0.5), SY(Y + 0.1), (m.padW + 1) * ps, 0.6 * ps);
+  c.strokeStyle = '#2b313c'; c.lineWidth = Math.max(d, 0.25 * ps);
+  for (let x = p0 + 1; x < p1 - 0.5; x += 4) { c.fillStyle = '#323844'; c.fillRect(SX(x), SY(Y + 0.2), 1 * ps, 2.6 * ps); c.fillStyle = 'rgba(255,255,255,.15)'; c.fillRect(SX(x), SY(Y + 0.2), 0.25 * ps, 2.6 * ps); if (x + 4 < p1 - 0.5) { c.beginPath(); c.moveTo(SX(x + 1), SY(Y + 0.1)); c.lineTo(SX(x + 4), SY(Y - 2.2)); c.moveTo(SX(x + 1), SY(Y - 2.2)); c.lineTo(SX(x + 4), SY(Y + 0.1)); c.stroke(); } }
+  const pg = c.createLinearGradient(0, SY(top), 0, SY(Y + 0.1)); pg.addColorStop(0, '#f5f8fc'); pg.addColorStop(0.45, '#b8c0cc'); pg.addColorStop(1, '#5d6676');
+  c.fillStyle = pg; c.fillRect(SX(p0), SY(top), m.padW * ps, (top - Y - 0.1) * ps);
+  c.save(); c.beginPath(); for (const ex of [p0, p1 - 1.8]) c.rect(SX(ex), SY(top), 1.8 * ps, (top - Y - 0.1) * ps); c.clip();
+  c.fillStyle = '#1d1f24'; c.fillRect(SX(p0), SY(top), m.padW * ps, ps); c.fillStyle = '#f4c430';
+  for (let x = p0 - 2; x < p1 + 2; x += 0.9) { c.beginPath(); c.moveTo(SX(x), SY(Y + 0.1)); c.lineTo(SX(x + 0.45), SY(Y + 0.1)); c.lineTo(SX(x + 1.2), SY(top)); c.lineTo(SX(x + 0.75), SY(top)); c.fill(); }
+  c.restore();
+  c.fillStyle = 'rgba(0,0,0,.22)'; for (let x = p0 + 2.5; x < p1 - 2; x += 1.5) c.fillRect(SX(x), SY(top - 0.2), Math.max(d, 0.12 * ps), 0.5 * ps);
+  c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(SX(p0), SY(top), m.padW * ps, Math.max(d, 0.12 * ps));
+  for (const ex of [p0, p1]) { c.fillStyle = '#3a404c'; c.fillRect(SX(ex) - 0.2 * ps, SY(Y + 3.2), 0.4 * ps, 2.3 * ps); }
+  if (ev.cfg.acc > 0) { const tol = LL.targetTol(ev.cfg); c.fillStyle = '#ffcf4a'; c.fillRect(SX(m.padX - tol), SY(top), 2 * tol * ps, Math.max(2 * d, 0.35 * ps)); }
+  // vignette over everything
+  vg = document.createElement('canvas'); vg.width = w; vg.height = h; const v = vg.getContext('2d');
+  const vgr = v.createRadialGradient(w / 2, h * 0.48, Math.min(w, h) * 0.38, w / 2, h * 0.48, Math.hypot(w, h) * 0.62);
+  vgr.addColorStop(0, 'rgba(0,0,0,0)'); vgr.addColorStop(1, 'rgba(0,0,0,.5)'); v.fillStyle = vgr; v.fillRect(0, 0, w, h);
+}
+// ---------- the lander: a little Apollo-style ship, drawn once per colour and size ----------
+function sprite(col, k) {
+  const key = col + '|' + Math.round(k * 4); if (sprites[key]) return sprites[key];
+  const S = Math.ceil(4.2 * k), cvs = document.createElement('canvas'); cvs.width = cvs.height = 2 * S; const c = cvs.getContext('2d'); c.translate(S, S);
+  const P = pts => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo : c.moveTo).call(c, x * k, y * k)); c.closePath(); };
+  const asc = [[-1.25, 0.15], [-1.25, -0.8], [-0.75, -1.7], [0, -2.15], [0.75, -1.7], [1.25, -0.8], [1.25, 0.15]], desc = [[-1.6, 0.1], [1.6, 0.1], [1.45, 1.05], [-1.45, 1.05]];
+  // coloured halo marks what state the ship is in
+  c.save(); c.shadowColor = col; c.shadowBlur = 1.1 * k; c.fillStyle = col; P(asc); c.fill(); P(desc); c.fill(); c.restore();
+  // legs and footpads
+  c.lineCap = 'round'; c.strokeStyle = '#d8dde6'; c.lineWidth = Math.max(1, 0.26 * k);
+  for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(sd * 1.15 * k, 0.65 * k); c.lineTo(sd * 2.0 * k, 2.0 * k); c.moveTo(sd * 1.5 * k, 1.0 * k); c.lineTo(sd * 1.95 * k, 1.85 * k); c.stroke(); c.fillStyle = '#eef1f5'; c.beginPath(); c.ellipse(sd * 2.0 * k, 2.0 * k, 0.55 * k, 0.17 * k, 0, 0, 7); c.fill(); }
+  // engine bell
+  let gr = c.createLinearGradient(-0.75 * k, 0, 0.75 * k, 0); gr.addColorStop(0, '#2a2e36'); gr.addColorStop(0.4, '#9aa2b0'); gr.addColorStop(1, '#23262d');
+  c.fillStyle = gr; P([[-0.45, 1.0], [0.45, 1.0], [0.75, 1.65], [-0.75, 1.65]]); c.fill();
+  // gold foil descent stage
+  gr = c.createLinearGradient(-1.6 * k, 0, 1.6 * k, 0); [[0, '#7a4c10'], [0.22, '#f8dc78'], [0.42, '#c38c2a'], [0.62, '#ffe8a0'], [0.82, '#b07a20'], [1, '#6a420e']].forEach(([o, cc]) => gr.addColorStop(o, cc));
+  c.fillStyle = gr; P(desc); c.fill();
+  c.strokeStyle = 'rgba(90,50,5,.45)'; c.lineWidth = Math.max(0.6, 0.06 * k); c.beginPath(); for (const x of [-0.55, 0.55]) { c.moveTo(x * k, 0.12 * k); c.lineTo(x * 0.93 * k, 1.04 * k); } c.stroke();
+  c.strokeStyle = 'rgba(255,250,220,.5)'; c.beginPath(); c.moveTo(-1.3 * k, 0.45 * k); c.lineTo(-0.9 * k, 0.38 * k); c.moveTo(0.2 * k, 0.7 * k); c.lineTo(0.7 * k, 0.62 * k); c.moveTo(-0.4 * k, 0.9 * k); c.lineTo(-0.1 * k, 0.86 * k); c.stroke();
+  // silver ascent stage
+  gr = c.createLinearGradient(-1.25 * k, 0, 1.25 * k, 0); [[0, '#6c7584'], [0.3, '#f6f8fb'], [0.65, '#c3cad6'], [1, '#5c6472']].forEach(([o, cc]) => gr.addColorStop(o, cc));
+  c.fillStyle = gr; P(asc); c.fill(); c.strokeStyle = 'rgba(20,24,32,.45)'; c.lineWidth = Math.max(0.6, 0.07 * k); c.stroke();
+  c.fillStyle = col; c.fillRect(-1.25 * k, -0.38 * k, 2.5 * k, 0.22 * k);
+  gr = c.createLinearGradient(0, -1.6 * k, 0, -1.15 * k); gr.addColorStop(0, '#5a8ad8'); gr.addColorStop(1, '#0b1530');
+  c.fillStyle = gr; P([[-0.5, -1.12], [0.5, -1.12], [0.32, -1.6], [-0.32, -1.6]]); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = Math.max(0.6, 0.07 * k); c.beginPath(); c.moveTo(-0.32 * k, -1.2 * k); c.lineTo(-0.15 * k, -1.52 * k); c.stroke();
+  c.fillStyle = '#3a404c'; for (const sd of [-1, 1]) { c.fillRect(sd * 1.25 * k - 0.15 * k, -1.05 * k, 0.3 * k, 0.3 * k); c.fillRect(sd * 1.25 * k + sd * 0.15 * k - (sd < 0 ? 0.18 * k : 0), -0.95 * k, 0.18 * k, 0.1 * k); }
+  c.strokeStyle = '#d8dde6'; c.lineWidth = Math.max(0.6, 0.08 * k); c.beginPath(); c.moveTo(0.45 * k, -1.9 * k); c.lineTo(0.95 * k, -2.75 * k); c.stroke();
+  c.fillStyle = col; c.beginPath(); c.arc(0.95 * k, -2.75 * k, 0.16 * k, 0, 7); c.fill();
+  return (sprites[key] = { cvs, S });
+}
+function flame(c, k, thr, vac, big) {
+  const f = 0.82 + 0.36 * Math.random(), L = (1.3 + 6.5 * thr) * f * k, y0 = 1.6 * k, w0 = 0.68 * k, w1 = w0 * (1 + (vac ? 1.5 : 0.7) * thr);
+  c.globalCompositeOperation = 'lighter';
+  if (big) blob(c, vac ? '110,150,255' : '255,140,60', 0, y0 + L * 0.3, L * 0.9 + 1.5 * k, (vac ? 0.45 : 0.2) * thr + 0.08);
+  if (!vac) c.globalCompositeOperation = 'source-over';   // in air the flame is drawn solid, so it still reads against a bright sky
+  let g = c.createLinearGradient(0, y0, 0, y0 + L); g.addColorStop(0, vac ? 'rgba(180,205,255,.9)' : 'rgba(255,200,100,.95)'); g.addColorStop(0.45, vac ? 'rgba(80,110,255,.45)' : 'rgba(255,90,30,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g; c.beginPath(); c.moveTo(-w0, y0); c.quadraticCurveTo(-w1 * 1.15, y0 + L * 0.45, 0, y0 + L); c.quadraticCurveTo(w1 * 1.15, y0 + L * 0.45, w0, y0); c.fill();
+  g = c.createLinearGradient(0, y0, 0, y0 + L * 0.6); g.addColorStop(0, vac ? 'rgba(255,255,255,1)' : 'rgba(255,250,210,1)'); g.addColorStop(1, vac ? 'rgba(160,200,255,0)' : 'rgba(255,200,80,0)');
+  c.fillStyle = g; c.beginPath(); c.moveTo(-0.36 * k, y0); c.quadraticCurveTo(-0.3 * k, y0 + L * 0.3, 0, y0 + L * 0.62); c.quadraticCurveTo(0.3 * k, y0 + L * 0.3, 0.36 * k, y0); c.fill();
+  if (big && vac && thr > 0.35) for (let i = 1; i <= 3; i++) blob(c, '200,220,255', 0, y0 + L * 0.16 * i, 0.4 * k, 0.5 / i);   // shock diamonds
+  c.globalCompositeOperation = 'source-over';
+}
+function drawShip(s, col, alpha, big, W) {
+  const k = view.k * (big ? 1.12 : 1), c = ctx;
+  c.save(); c.translate(SX(s.x), SY(s.y)); c.rotate(-s.a); c.globalAlpha = alpha;
+  if (s.state === 'flying') {
+    if (s.thr > 0.02) flame(c, k, s.thr, !W.air, big);
+    if (Math.abs(s.rot) > 0.12) {   // attitude thruster puffs
+      const sd = s.rot > 0 ? 1 : -1, L = (0.6 + 1.4 * Math.abs(s.rot)) * k * (0.8 + 0.4 * Math.random());
+      c.globalCompositeOperation = 'lighter';
+      for (const [yy, dir] of [[-0.9, 1], [-0.9, -1]]) { const xx = (dir > 0 ? sd : -sd) * 1.45 * k, oy = dir > 0 ? -1 : 1; const g = c.createLinearGradient(xx, yy * k, xx, yy * k + oy * L); g.addColorStop(0, 'rgba(230,240,255,.9)'); g.addColorStop(1, 'rgba(230,240,255,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(xx - 0.12 * k, yy * k); c.lineTo(xx - 0.35 * k, yy * k + oy * L); c.lineTo(xx + 0.35 * k, yy * k + oy * L); c.lineTo(xx + 0.12 * k, yy * k); c.fill(); }
+      c.globalCompositeOperation = 'source-over';
+    }
+  }
+  const sp = sprite(col, k); c.drawImage(sp.cvs, -sp.S, -sp.S);
+  c.restore();
+}
+// ---------- particles ----------
+function addP(p) { if (parts.length < 1600) parts.push(p); }
+function P(type, x, y, vx, vy, life, s0, s1, col, a0, add, drag, gr, extra) { addP(Object.assign({ type, x, y, vx, vy, t: 0, life, s0, s1, col, a0, add, drag, gr }, extra)); }
+const rr = (a, b) => a + (b - a) * Math.random();
+function dustCol(W) { return rgbStr(mix(W.ground[0], W.ground[1], 0.3)); }
+function explode(x, y, big, W, m) {
+  const n = big ? 1 : 0.35, gy = LL.groundAt(m, x), dc = dustCol(W);
+  P('dot', x, y, 0, 0, 0.35, 4, big ? 22 : 10, '255,244,220', 1, 1, 0, 0);
+  for (let i = 0; i < 12 * n; i++) { const a = rr(0, 6.28), v = rr(3, 13); P('dot', x, y, Math.cos(a) * v, Math.sin(a) * v + 2, rr(0.5, 1.1), 2.5, rr(6, 10), i % 3 ? '255,130,40' : '255,210,90', 0.9, 1, 3, W.air ? -0.12 : 0); }
+  for (let i = 0; i < 34 * n; i++) { const a = rr(0.15, 2.99), v = rr(10, 34); P('spark', x, y, Math.cos(a) * v, Math.sin(a) * v, rr(0.6, 1.5), 0.25, 0.1, Math.random() < 0.5 ? '255,226,150' : '255,160,70', 1, 1, W.air ? 0.9 : 0, 1, { bounce: 0.35 }); }
+  for (let i = 0; i < (big ? 8 : 2); i++) { const a = rr(0.3, 2.84), v = rr(6, 18); P('shard', x, y, Math.cos(a) * v, Math.sin(a) * v, rr(2.5, 4), rr(0.4, 1.1), 0, ['#d8dde6', '#f0c85a', '#6c7584', '#b07a20'][i % 4], 1, 0, W.air ? 0.4 : 0, 1, { bounce: 0.3, rot: rr(0, 6), vr: rr(-12, 12) }); }
+  for (let i = 0; i < 9 * n; i++) P('dot', x + rr(-1.5, 1.5), y + rr(-1, 1), rr(-2.5, 2.5), W.air ? rr(1.5, 4.5) : rr(-1, 2), rr(1.8, 3.2), 2, rr(7, 12), '38,36,40', 0.55, 0, 1.4, W.air ? -0.05 : 0);
+  P('ring', x, gy + 0.2, 0, 0, 0.9, 1, big ? 16 : 9, dc, 0.6, 0, 0, 0);
+  for (let i = 0; i < 12 * n; i++) { const sd = i % 2 ? 1 : -1; P('dot', x, gy + 0.3, sd * rr(5, 18), rr(0.5, 4), rr(0.9, 1.8), 1, rr(3, 6), dc, 0.4, 0, W.air ? 2.5 : 0.3, W.air ? 0.1 : 1, { bounce: 0 }); }
+  if (big) shake = 0.45;
+}
+function touchFx(x, kind, big, W, m) {
+  const onPad = kind === 'landed' || kind === 'missed', gy = onPad ? m.padY + 0.95 : LL.groundAt(m, x), dc = dustCol(W);
+  const col = kind === 'landed' ? '61,220,132' : kind === 'missed' ? '255,207,74' : '200,205,215';
+  P('ring', x, gy, 0, 0, 0.9, 1, big ? 11 : 6, col, 0.9, 1, 0, 0);
+  if (big) P('ring', x, gy, 0, 0, 1.4, 2, 20, col, 0.45, 1, 0, 0);
+  for (let i = 0; i < (big ? 18 : 5); i++) { const sd = i % 2 ? 1 : -1; P('dot', x + sd * rr(1, 2), gy + 0.2, sd * rr(4, 15), rr(0.5, 3), rr(0.9, 2), 1, rr(3, 6), dc, 0.35, 0, W.air ? 2.5 : 0.3, W.air ? 0.05 : 1, { bounce: 0 }); }
+  if (big && kind === 'landed') for (let i = 0; i < 18; i++) P('dot', x + rr(-4, 4), gy + rr(1, 5), rr(-1, 1), rr(2, 7), rr(1, 1.8), 0.7, 0.15, i % 2 ? '160,255,200' : '255,240,160', 1, 1, 0.8, 0);
+}
+function exhaust(s, W, m, many) {
+  const dn = [Math.sin(s.a), -Math.cos(s.a)], off = 1.9 * view.k * 1.12 / view.s, nx = s.x + dn[0] * off, ny = s.y + dn[1] * off, vac = !W.air;
+  for (let i = 0; i < many; i++) { const v = rr(18, 32), j = rr(-4, 4); P('dot', nx, ny, s.vx + dn[0] * v - dn[1] * j, s.vy + dn[1] * v + dn[0] * j, rr(0.25, 0.5), 0.6, rr(1.6, 2.6), vac ? '150,180,255' : '255,150,60', 0.5 * s.thr + 0.15, 1, W.air ? 3 : 0, 0, { hit: 1 }); }
+}
+function updateParts(dt, W, m) {
+  const g = m.g, dc = dustCol(W), out = [];
+  for (const p of parts) {
+    p.t += dt; if (p.t >= p.life) continue;
+    p.vx -= p.vx * p.drag * dt; p.vy -= p.vy * p.drag * dt + g * p.gr * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.vr) p.rot += p.vr * dt;
+    if (p.hit || p.bounce != null) {
+      const gy = LL.groundAt(m, p.x) + (Math.abs(p.x - m.padX) < m.padW / 2 ? 0.95 : 0);
+      if (p.y < gy) {
+        if (p.hit) { if (Math.random() < 0.6) { const sd = Math.random() < 0.5 ? -1 : 1; P('dot', p.x, gy + 0.2, sd * rr(6, 20) + p.vx * 0.3, rr(0.5, 3), rr(0.7, 1.5), 0.8, rr(2.5, 5), dc, 0.3, 0, W.air ? 2.5 : 0.25, W.air ? 0.05 : 1, { bounce: 0 }); } continue; }
+        p.y = gy; p.vy = Math.abs(p.vy) * p.bounce; p.vx *= 0.6; if (p.vr) p.vr *= 0.5;
+        if (p.type === 'spark') p.life = Math.min(p.life, p.t + 0.2);
+      }
+    }
+    out.push(p);
+  }
+  parts = out;
+}
+function drawParts(c, add) {
+  const pk = view.k;
+  c.globalCompositeOperation = add ? 'lighter' : 'source-over';
+  for (const p of parts) {
+    if (!!p.add !== add) continue;
+    const u = p.t / p.life, a = p.a0 * Math.pow(1 - u, 1.3), x = SX(p.x), y = SY(p.y);
+    if (p.type === 'dot') blob(c, p.col, x, y, (p.s0 + (p.s1 - p.s0) * Math.sqrt(u)) * pk, a);
+    else if (p.type === 'spark') { c.strokeStyle = `rgba(${p.col},${a})`; c.lineWidth = Math.max(view.d, 0.22 * pk); c.beginPath(); c.moveTo(x, y); c.lineTo(x - p.vx * 0.035 * view.s - p.vx * 0.01 * pk, y + p.vy * 0.035 * view.s + p.vy * 0.01 * pk); c.stroke(); }
+    else if (p.type === 'ring') { const r = (p.s0 + (p.s1 - p.s0) * (1 - Math.pow(1 - u, 3))) * pk; c.strokeStyle = `rgba(${p.col},${a})`; c.lineWidth = Math.max(view.d, 0.3 * pk * (1 - u) + view.d * 0.5); c.beginPath(); c.ellipse(x, y, r, r * 0.22, 0, 0, 7); c.stroke(); }
+    else if (p.type === 'shard') { c.save(); c.translate(x, y); c.rotate(p.rot); c.globalAlpha = Math.min(1, a * 2); c.fillStyle = p.col; const z = p.s0 * pk; c.beginPath(); c.moveTo(-z, -z * 0.4); c.lineTo(z * 0.8, -z * 0.2); c.lineTo(z * 0.3, z * 0.5); c.fill(); c.restore(); }
+  }
+  c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+}
+function shadowUnder(s, m, a0) {
+  const gy = LL.groundAt(m, s.x) + (Math.abs(s.x - m.padX) < m.padW / 2 ? 0.95 : 0), alt = s.y - gy; if (alt > 50) return;
+  const f = 1 - alt / 50, r = (2.4 - alt * 0.02) * view.k;
+  ctx.fillStyle = `rgba(0,0,0,${0.4 * f * a0})`; ctx.beginPath(); ctx.ellipse(SX(s.x + alt * 0.25), SY(gy) + view.d, r, r * 0.2, 0, 0, 7); ctx.fill();
+}
+function drawWind(m, t, W, dt) {
+  const w = LL.windAt(m, t), aw = Math.abs(w);
+  // drifting dust streaks show the wind
+  if (aw > 0.3) { let n = aw * (W.air ? 3 : 1.5) * dt * (cv.width / 800 / view.d); while (n > 0) { if (Math.random() < n && streaks.length < 70) streaks.push({ x: w > 0 ? -40 * view.d : cv.width + 40 * view.d, y: Math.random() * cv.height * 0.85, v: rr(0.7, 1.3), l: rr(0.6, 1.4), a: rr(0.06, W.air ? 0.2 : 0.12) }); n--; } }
+  const col = W.air ? '255,255,255' : dustCol(W), sp = w * view.s * 7;
+  ctx.lineCap = 'round'; ctx.lineWidth = view.d;
+  streaks = streaks.filter(s => { s.x += sp * s.v * dt; const L = (12 + aw * 9) * view.d * s.l; ctx.strokeStyle = `rgba(${col},${s.a * Math.min(1, aw / 1.5)})`; ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - Math.sign(w) * L, s.y + L * 0.04); ctx.stroke(); return s.x > -60 * view.d && s.x < cv.width + 60 * view.d && aw > 0.05; });
+  if (aw < 0.05 && opts.wind === 'off') return;
+  const d = view.d, txt = Math.abs(w).toFixed(1) + ' m/s'; ctx.font = `600 ${12 * d}px Inter, sans-serif`;
+  const tw = ctx.measureText(txt).width, bw = tw + 46 * d, bh = 22 * d, x = cv.width - 12 * d - bw, y = 10 * d;
+  ctx.fillStyle = 'rgba(8,12,24,.55)'; ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = d; ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, bh / 2); else ctx.rect(x, y, bw, bh); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e8edf7'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x + 34 * d, y + bh / 2 + 0.5 * d);
+  const ph = (performance.now() / 1000 * (0.6 + aw * 0.5)) % 1, sg = Math.sign(w) || 1;   // little chevrons flowing with the wind
+  ctx.strokeStyle = '#7fd8ff'; ctx.lineWidth = 1.6 * d; ctx.lineJoin = 'round';
+  for (let i = 0; i < 3; i++) { const f = (i / 3 + ph) % 1, cx = x + 10 * d + (sg > 0 ? f : 1 - f) * 16 * d; ctx.globalAlpha = Math.sin(f * Math.PI); ctx.beginPath(); ctx.moveTo(cx - sg * 3 * d, y + bh / 2 - 4 * d); ctx.lineTo(cx + sg * 1 * d, y + bh / 2); ctx.lineTo(cx - sg * 3 * d, y + bh / 2 + 4 * d); ctx.stroke(); }
+  ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
 }
 function draw() {
   if (!view || !cv.width || !cv.height) fit();
   if (!cv.width || !cv.height) return;
   const m = mode === 'watch' ? wm : ev.m; if (!m) return;
-  if (!bg || bgKey !== m.seed + m.body + ev.cfg.acc + '/' + ev.cfg.padW) drawBg(m, m.body);
-  ctx.drawImage(bg, 0, 0);
-  const now = performance.now();
-  booms = booms.filter(b => now - b.t < 1600);
-  for (const b of booms) { const a = 1 - (now - b.t) / 1600; ctx.fillStyle = `rgba(255,120,60,${a})`; ctx.beginPath(); ctx.arc(SX(b.x), SY(b.y), (1.5 + 4 * (1 - a)) * view.s, 0, 7); ctx.fill(); }
-  if (trail.length > 1) { ctx.strokeStyle = 'rgba(255,207,74,.45)'; ctx.lineWidth = 1.5 * view.d; ctx.beginPath(); trail.forEach(([x, y], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, SX(x), SY(y))); ctx.stroke(); }
-  let lead = null;
-  if (mode === 'evolve') {
-    ev.ships.forEach((s, i) => {
-      if (i === 0) { lead = s; return; }
-      if (s.state === 'flying') drawShip(s, '#5fd4ff', 0.55);
-      else if (s.state === 'landed') drawShip(s, '#3ddc84', 0.8);
-      else if (s.state === 'missed') drawShip(s, '#ffcf4a', 0.7);
-    });
-  } else lead = watch;
+  const W = WORLDS[m.body] || WORLDS.moon, now = performance.now(), dt = Math.min(0.05, (now - lastDraw) / 1000); lastDraw = now;
+  if (!bg || (bgKey !== m.seed + m.body + ev.cfg.acc + '/' + ev.cfg.padW && (speed !== 'max' || now - lastBg > 1000))) { drawBg(m, m.body); lastBg = now; parts = []; }   // at Max speed missions fly by too fast to redraw the ground for every one
+  const c = ctx, d = view.d, k = view.k, T = now / 1000;
+  c.save();
+  if (shake > 0) { shake = Math.max(0, shake - dt); const a = shake * 14 * d; c.fillStyle = '#000'; c.fillRect(0, 0, cv.width, cv.height); c.translate((Math.random() - 0.5) * a, (Math.random() - 0.5) * a); }
+  c.drawImage(bg, 0, 0);
+  c.globalCompositeOperation = 'lighter';
+  for (const s of twk) { const tw = 0.5 + 0.5 * Math.sin(T * s.sp * 2 + s.ph); blob(c, s.t, s.x, s.y, s.r * 3.5, 0.15 + 0.35 * tw); c.fillStyle = `rgba(${s.t},${0.4 + 0.6 * tw})`; c.fillRect(s.x - s.r / 2, s.y - s.r / 2, s.r, s.r); }
+  c.globalCompositeOperation = 'source-over';
+  const ref = mode === 'watch' ? watch : ev.ships[0];
+  drawWind(m, ref ? ref.t : 0, W, dt);
+  // pad beacons and target beam
+  const p0 = m.padX - m.padW / 2, p1 = p0 + m.padW;
+  c.globalCompositeOperation = 'lighter';
+  [p0, p1].forEach((x, i) => { const on = 0.5 + 0.5 * Math.sin(T * 4 + i * Math.PI); blob(c, '61,220,132', SX(x), SY(m.padY + 3.3), 7 * d + 2.5 * k, 0.25 + 0.6 * on); blob(c, '200,255,220', SX(x), SY(m.padY + 3.3), 2 * d, 0.9); });
+  if (ev.cfg.acc > 0) {
+    const tol = LL.targetTol(ev.cfg), pulse = 0.5 + 0.5 * Math.sin(T * 3), x0 = SX(m.padX - tol), bw = 2 * tol * view.s;
+    const bg2 = c.createLinearGradient(0, SY(m.padY + 1), 0, SY(m.padY + 18)); bg2.addColorStop(0, `rgba(255,207,74,${0.22 + 0.12 * pulse})`); bg2.addColorStop(1, 'rgba(255,207,74,0)');
+    c.fillStyle = bg2; c.fillRect(x0, SY(m.padY + 18), bw, 17 * view.s);
+    const cy = m.padY + 5 + 1.2 * Math.sin(T * 3); c.fillStyle = '#ffcf4a';
+    for (const o of [0, 2.2]) { c.globalAlpha = o ? 0.5 : 1; c.beginPath(); c.moveTo(SX(m.padX), SY(cy + o)); c.lineTo(SX(m.padX) - 1.4 * k, SY(cy + o + 1.6)); c.lineTo(SX(m.padX), SY(cy + o + 0.9)); c.lineTo(SX(m.padX) + 1.4 * k, SY(cy + o + 1.6)); c.fill(); }
+    c.globalAlpha = 1;
+  }
+  c.globalCompositeOperation = 'source-over';
+  // new touchdowns and crashes become effects
+  for (const b of booms) if (!b.done) { b.done = 1; if (b.kind === 'crashed') explode(b.x, b.y, b.lead, W, m); else if (b.kind === 'landed' || b.kind === 'missed' || b.kind === 'offpad') touchFx(b.x, b.kind, b.lead, W, m); }
+  if (booms.length > 200) booms = booms.filter(b => !b.done);
+  // flight path of the lead ship, fading into the past
+  if (trail.length > 1) {
+    const n = trail.length, step = 20; c.lineWidth = 1.5 * d; c.lineCap = 'round';
+    for (let i = 0; i < n - 1; i += step) { c.strokeStyle = `rgba(255,207,74,${0.04 + 0.5 * Math.pow(i / n, 1.5)})`; c.beginPath(); for (let j = i; j <= Math.min(n - 1, i + step); j++) (j === i ? c.lineTo : c.lineTo).call(c, SX(trail[j][0]), SY(trail[j][1])); c.stroke(); }
+  }
+  let lead = null; const flying = [];
+  if (mode === 'evolve') ev.ships.forEach((s, i) => { if (i === 0) lead = s; else if (s.state === 'flying' || s.state === 'landed' || s.state === 'missed') flying.push(s); });
+  else lead = watch;
+  for (const s of flying) shadowUnder(s, m, 0.5);
+  if (lead && lead.state !== 'crashed') shadowUnder(lead, m, 1);
+  // engine light washing over the ground below the lead ship
+  if (lead && lead.state === 'flying' && lead.thr > 0.05) {
+    const gy = LL.groundAt(m, lead.x), alt = lead.y - gy;
+    if (alt < 40) { c.globalCompositeOperation = 'lighter'; c.save(); c.translate(SX(lead.x), SY(gy)); c.scale(1, 0.35); blob(c, W.air ? '255,150,70' : '140,170,255', 0, 0, (16 - alt * 0.25) * k, lead.thr * (1 - alt / 40) * 0.7); c.restore(); c.globalCompositeOperation = 'source-over'; }
+  }
+  for (const s of flying) {
+    drawShip(s, s.state === 'landed' ? '#3ddc84' : s.state === 'missed' ? '#ffcf4a' : '#5fd4ff', s.state === 'flying' ? 0.6 : 0.85, false, W);
+    if (s.state === 'flying' && s.thr > 0.3 && Math.random() < 0.25) { const gy = LL.groundAt(m, s.x); if (s.y - gy < 14) P('dot', s.x, gy + 0.3, rr(-14, 14), rr(0.5, 2.5), rr(0.7, 1.3), 0.8, rr(2.5, 4.5), dustCol(W), 0.22, 0, W.air ? 2.5 : 0.3, W.air ? 0.05 : 1, { bounce: 0 }); }
+  }
+  if (lead && lead.state === 'flying' && lead.thr > 0.04) exhaust(lead, W, m, 1 + Math.round(lead.thr * 3));
+  if (lead && lead.state === 'crashed' && Math.random() < 0.3) P('dot', lead.x + rr(-1, 1), lead.y, rr(-0.5, 0.5), W.air ? rr(2, 4) : rr(0.5, 1.5), rr(2, 3.5), 1.5, 7, '45,42,46', 0.35, 0, 0.8, 0);
+  updateParts(dt, W, m);
+  drawParts(c, false); drawParts(c, true);
   if (lead) {
     if (lead.radar && lead.state === 'flying') {
-      const n = lead.radar.length; ctx.strokeStyle = 'rgba(255,207,74,.35)'; ctx.setLineDash([3 * view.d, 4 * view.d]); ctx.lineWidth = view.d;
-      lead.radar.forEach((d, r) => { const a = n === 1 ? 0 : -0.7 + 1.4 * r / (n - 1); ctx.beginPath(); ctx.moveTo(SX(lead.x), SY(lead.y)); ctx.lineTo(SX(lead.x + Math.sin(a) * d), SY(lead.y - Math.cos(a) * d)); ctx.stroke(); });
-      ctx.setLineDash([]);
+      const n = lead.radar.length, sx = SX(lead.x), sy = SY(lead.y), hits = [];
+      lead.radar.forEach((dd, r) => { const a = n === 1 ? 0 : -0.7 + 1.4 * r / (n - 1); hits.push([SX(lead.x + Math.sin(a) * dd), SY(lead.y - Math.cos(a) * dd)]); });
+      c.fillStyle = 'rgba(255,207,74,.05)'; c.beginPath(); c.moveTo(sx, sy); hits.forEach(([x, y]) => c.lineTo(x, y)); c.closePath(); c.fill();
+      c.lineWidth = d;
+      hits.forEach(([x, y]) => { const g = c.createLinearGradient(sx, sy, x, y); g.addColorStop(0, 'rgba(255,207,74,0)'); g.addColorStop(1, 'rgba(255,207,74,.55)'); c.strokeStyle = g; c.beginPath(); c.moveTo(sx, sy); c.lineTo(x, y); c.stroke(); });
+      c.globalCompositeOperation = 'lighter'; const pl = 0.6 + 0.4 * Math.sin(T * 10);
+      hits.forEach(([x, y]) => blob(c, '255,207,74', x, y, (3 + 2 * pl) * d, 0.8)); c.globalCompositeOperation = 'source-over';
     }
-    drawShip(lead, lead.state === 'landed' ? '#3ddc84' : lead.state === 'crashed' ? '#ff6b4a' : '#ffcf4a', 1, true);
+    const col = lead.state === 'landed' ? '#3ddc84' : lead.state === 'crashed' ? '#ff6b4a' : lead.state === 'missed' ? '#ffcf4a' : '#ffcf4a';
+    if (lead.state === 'flying') { c.globalCompositeOperation = 'lighter'; blob(c, '255,207,74', SX(lead.x), SY(lead.y), 5.5 * k, 0.12); c.globalCompositeOperation = 'source-over'; }
+    drawShip(lead, col, lead.state === 'crashed' ? 0.5 : 1, true, W);
   }
-  const ref = mode === 'watch' ? watch : ev.ships[0]; if (ref) drawWind(m, ref.t);
+  c.restore();
+  c.drawImage(vg, 0, 0);
   const ct = condText(m) + ' · ' + m.g.toFixed(1) + ' m/s²'; if ($('hCond').textContent !== ct) $('hCond').textContent = ct;
   if (tab === 'live' && lead) live(lead, m);
 }
@@ -556,12 +1063,50 @@ function showTab(k) {
 }
 $('tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); };
 let wakeOn = false, lock = null;
-$('bWake').onclick = async () => {
-  if (wakeOn) { wakeOn = false; try { lock && lock.release(); } catch (e) {} $('bWake').classList.remove('on'); $('bWake').textContent = 'Keep screen on'; return; }
-  try { lock = await navigator.wakeLock.request('screen'); wakeOn = true; $('bWake').classList.add('on'); $('bWake').textContent = 'Screen stays on'; }
-  catch (e) { say('This browser blocked keeping the screen on. Set Auto-Lock to Never in your phone settings instead.', true); }
-};
-document.addEventListener('visibilitychange', async () => { if (wakeOn && document.visibilityState === 'visible') try { lock = await navigator.wakeLock.request('screen'); } catch (e) {} });
+function wakeUI() {
+  for (const id of ['bWake', 'bFsWake']) { const b = $(id); b.classList.toggle('on', wakeOn); b.textContent = wakeOn ? 'Screen stays on' : 'Keep screen on'; }
+}
+async function grabLock() {
+  if (!wakeOn || document.visibilityState !== 'visible') return;
+  if (lock && !lock.released) return;
+  try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { if (wakeOn) setTimeout(grabLock, 400); }); } catch (e) {}
+}
+async function setWake(on, quiet) {
+  if (!on) { wakeOn = false; try { lock && lock.release(); } catch (e) {} lock = null; wakeUI(); return; }
+  try { lock = await navigator.wakeLock.request('screen'); wakeOn = true; lock.addEventListener('release', () => { if (wakeOn) setTimeout(grabLock, 400); }); }
+  catch (e) { if (!quiet) say('This browser blocked keeping the screen on. Set Auto-Lock to Never in your phone settings instead.', true); }
+  wakeUI();
+}
+$('bWake').onclick = $('bFsWake').onclick = () => setWake(!wakeOn);
+document.addEventListener('visibilitychange', grabLock);
+
+// ---------- full screen: just the flight display ----------
+const stageEl = $('stage');
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+let idleT = 0;
+function poke() { stageEl.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => stageEl.classList.add('idle'), 3000); }
+stageEl.addEventListener('pointerdown', poke); stageEl.addEventListener('pointermove', poke);
+function fsUI() {
+  const on = !!fsEl() || stageEl.classList.contains('fake');
+  stageEl.classList.toggle('full', on);
+  $('bFull').textContent = on ? '✕ Exit full screen' : '⛶ Full screen';
+  if (on) poke(); else { clearTimeout(idleT); stageEl.classList.remove('idle'); }
+  grabLock(); fit();
+}
+async function enterFull() {
+  if (!wakeOn) setWake(true, true);   // full screen is for leaving it running, so keep the screen on too
+  const req = stageEl.requestFullscreen || stageEl.webkitRequestFullscreen;
+  if (req) { try { await req.call(stageEl, { navigationUI: 'hide' }); try { await screen.orientation.lock('landscape'); } catch (e) {} return; } catch (e) {} }
+  stageEl.classList.add('fake'); document.body.style.overflow = 'hidden'; fsUI();   // iPhone: no real full screen for page elements, so fill the window instead
+}
+function exitFull() {
+  if (stageEl.classList.contains('fake')) { stageEl.classList.remove('fake'); document.body.style.overflow = ''; fsUI(); return; }
+  try { screen.orientation.unlock(); } catch (e) {}
+  (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+}
+$('bFull').onclick = () => (stageEl.classList.contains('full') ? exitFull() : enterFull());
+document.addEventListener('fullscreenchange', fsUI); document.addEventListener('webkitfullscreenchange', fsUI);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && stageEl.classList.contains('fake')) exitFull(); });
 
 // ---------- loop ----------
 function stepOnce() {
@@ -570,11 +1115,11 @@ function stepOnce() {
     if (ev.flying() === 0) {
       const r = ev.endMission(); booms = []; trail = [];
       if (r) { fitPop(); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
-      bg = null; rest = speed === 'max' ? 0 : 20; return;
+      rest = speed === 'max' ? 0 : 20; return;
     }
     const before = ev.ships.map(s => s.state);
     ev.tick();
-    ev.ships.forEach((s, i) => { if (before[i] === 'flying' && s.state === 'crashed') booms.push({ x: s.x, y: s.y, t: performance.now() }); });
+    ev.ships.forEach((s, i) => { if (before[i] === 'flying' && s.state !== 'flying') booms.push({ x: s.x, y: s.y, kind: s.state, lead: i === 0 }); });
     const L = ev.ships[0]; if (L.state === 'flying') { trail.push([L.x, L.y]); if (trail.length > 900) trail.shift(); }
   } else {
     if (!watch) { wm = LL.makeMission(ev.cfg, (Math.random() * 1e9) | 0); watch = LL.newShip(wm, ev.best || ev.brains[0], ev.cfg); trail = []; bg = null; rest = 0; }
@@ -582,21 +1127,21 @@ function stepOnce() {
       LL.step(wm, ev.cfg, watch, ev.L); trail.push([watch.x, watch.y]); if (trail.length > 900) trail.shift();
       if (watch.state !== 'flying') {
         wStats.n++; if (watch.state === 'landed') wStats.land++;
-        if (watch.state === 'crashed') booms.push({ x: watch.x, y: watch.y, t: performance.now() });
+        booms.push({ x: watch.x, y: watch.y, kind: watch.state, lead: true });
         const what = { landed: 'Landed', missed: 'Landed on the pad but outside the target, ' + Math.abs(watch.x - wm.padX).toFixed(1) + ' m from centre', crashed: 'Crashed', offpad: 'Touched down off the pad', timeout: 'Ran out of time', lost: 'Flew off the screen' }[watch.state];
         say(`${what}${watch.state === 'landed' || watch.state === 'crashed' ? ' at ' + watch.impact.toFixed(1) + ' m/s' : ''}. Watching: ${wStats.land} of ${wStats.n} landed.`);
       }
     } else if (++rest > 60) watch = null;
   }
 }
-let lastT = performance.now(), acc = 0, frameN = 0;
+let lastT = performance.now(), acc = 0, frameN = 0, drawMs = 10, lastPaint = 0;
 function frame(now) {
   const dt = Math.min(0.25, (now - lastT) / 1000); lastT = now;
   if (running) {
-    if (speed === 'max') { const t0 = performance.now(); while (performance.now() - t0 < 14) stepOnce(); }
+    if (speed === 'max') { const t0 = performance.now(), budget = 14; while (performance.now() - t0 < budget) stepOnce(); }   // training gets at least two thirds of each frame
     else { acc += dt * 30 * +speed; let n = 0; while (acc >= 1 && n++ < 2000) { acc--; stepOnce(); } }
   }
-  draw();
+  if (!(running && speed === 'max') || now - lastPaint > 66) { const td = performance.now(); draw(); lastPaint = td; drawMs = drawMs * 0.9 + (performance.now() - td) * 0.1; }   // at Max the picture updates about 15 times a second so training gets the time
   if (++frameN % 10 === 0) {
     $('hGen').textContent = ev.gen; $('hMis').textContent = mode === 'watch' ? 'new' : (ev.k + 1) + '/' + ev.cfg.scen;
     $('hFly').textContent = mode === 'watch' ? (watch && watch.state === 'flying' ? 1 : 0) : ev.flying();
