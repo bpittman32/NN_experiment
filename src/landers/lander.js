@@ -256,28 +256,35 @@
     { name: 'Precision', adds: ['acc'], desc: 'Halfway to the target accuracy', set: { gravity: 'random', terrain: 'random', wind: 'random', padW: 16, acc: 'half', scen: 4 }, pass: 50 },
   ];
   // the ladder never asks for more than the goal: each step is the easier of the stage and the goal
+  const GOAL_DEFAULTS = { scen: 3, pop: 50, mutRate: 0.12, wFuel: 1, wSoft: 1, maxTime: 60 };
   function buildLadder(goal) {
-    const out = [];
+    goal = Object.assign({}, GOAL_DEFAULTS, goal);
+    const out = [], base = { pop: goal.pop, mutRate: goal.mutRate, wFuel: 0, wSoft: 0 };   // rewards for fuel and soft touchdowns wait for the polish stage
     for (const s of STAGES) {
       const set = Object.assign({}, s.set);
       if (goal.gravity !== 'random') set.gravity = goal.gravity;
       for (const k of ['terrain', 'wind']) if (RANK[k][set[k]] > RANK[k][goal[k]]) set[k] = goal[k];
       set.padW = Math.max(set.padW, goal.padW);
       set.acc = set.acc === 'half' ? Math.round(goal.acc / 2) : Math.min(set.acc, goal.acc);
-      const key = JSON.stringify(set);
-      if (out.length && JSON.stringify(out[out.length - 1].set) === key) continue;
+      const key = JSON.stringify(['gravity', 'terrain', 'wind', 'padW', 'acc', 'scen'].map(k => set[k]));
+      const mk = o => JSON.stringify(['gravity', 'terrain', 'wind', 'padW', 'acc', 'scen'].map(k => o[k]));
+      if (out.length && mk(out[out.length - 1].set) === key) continue;
       if (out.length && s.adds && s.adds.every(k => set[k] === out[out.length - 1].set[k])) continue;   // what this stage adds isn't part of the goal
-      if (key === JSON.stringify(Object.assign({}, set, { gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, padW: goal.padW, acc: goal.acc })) && s !== STAGES[0]) continue;   // same as the goal: skip
+      if (key === JSON.stringify([goal.gravity, goal.terrain, goal.wind, goal.padW, goal.acc, set.scen]) && s !== STAGES[0]) continue;   // same as the goal: skip
+      Object.assign(set, base, { maxTime: Math.min(45, goal.maxTime) });   // good landings take under 45 s: shorter limits waste less time on hoverers
       out.push({ name: s.name, desc: s.desc, set, pass: s.pass });
     }
-    const prevScen = out.length ? out[out.length - 1].set.scen : 3;
-    out.push({ name: 'Goal', desc: 'Your mission settings', set: { gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, padW: goal.padW, acc: goal.acc, scen: Math.max(prevScen, goal.scen || 3) }, pass: null });
+    const prevScen = out.length ? out[out.length - 1].set.scen : 3, polish = goal.wFuel > 0 || goal.wSoft > 0;
+    const gset = { gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, padW: goal.padW, acc: goal.acc, scen: Math.max(prevScen, goal.scen), maxTime: goal.maxTime };
+    out.push({ name: 'Goal', desc: 'Your mission settings', set: Object.assign({}, gset, base), pass: polish ? 60 : null });
+    if (polish) out.push({ name: 'Polish', desc: 'Your goal, now also rewarding fuel left and soft touchdowns', set: Object.assign({}, gset, { pop: goal.pop, mutRate: goal.mutRate, wFuel: goal.wFuel, wSoft: goal.wSoft }), pass: null });
     return out;
   }
   function sensorsFor(ladder) { return { grav: ladder.some(s => s.set.gravity === 'random'), wind: ladder.some(s => s.set.wind !== 'off') }; }
   function Manager(goal) {
-    const M = { goal, ladder: buildLadder(goal), stage: 0, gens: 0, recent: [], rs: [], bestAvg: 0, markAvg: 0, markScore: -1e9, bestW: null, sinceImp: 0, shakes: 0, cool: 0, total: 0, passed: [], log: [] };
-    M.enterStage = function (i) { M.stage = i; M.gens = 0; M.recent = []; M.rs = []; M.bestAvg = 0; M.markAvg = 0; M.markScore = -1e9; M.bestW = null; M.sinceImp = 0; M.shakes = 0; M.cool = 0; return Object.assign({}, M.ladder[i].set); };
+    goal = Object.assign({}, GOAL_DEFAULTS, goal);
+    const M = { boosted: false, polishes: 0, goal, ladder: buildLadder(goal), stage: 0, gens: 0, recent: [], rs: [], bestAvg: 0, markAvg: 0, markScore: -1e9, bestW: null, sinceImp: 0, shakes: 0, cool: 0, total: 0, passed: [], log: [] };
+    M.enterStage = function (i) { M.stage = i; M.gens = 0; M.recent = []; M.rs = []; M.bestAvg = 0; M.markAvg = 0; M.markScore = -1e9; M.bestW = null; M.sinceImp = 0; M.shakes = 0; M.cool = 0; M.boosted = false; M.polishes = 0; return Object.assign({}, M.ladder[i].set); };
     // look at one finished generation and decide what to do; returns { set, mutNow, restoreW, log }
     M.step = function (rec, best, mutNow) {
       const act = { log: [] }, S = M.ladder[M.stage], say = t => act.log.push(t);
@@ -289,7 +296,9 @@
       const better = full && (avg > M.markAvg + 1.5 || (avg < 5 && sc > M.markScore + Math.max(5, Math.abs(M.markScore) * 0.03)));
       if (full && !S.pass && Math.floor(avg / 10) > Math.floor(M.bestAvg / 10) && M.bestAvg > 0) say(`New best at the goal: ${avg.toFixed(0)} % landing over 10 generations.`);
       if (full && avg >= M.bestAvg) { M.bestAvg = avg; M.bestW = Array.from(best); }
-      if (better) { M.sinceImp = 0; M.markAvg = Math.max(M.markAvg, avg); M.markScore = Math.max(M.markScore, sc); } else M.sinceImp++;
+      if (better) { M.polishes = 0; M.sinceImp = 0; M.markAvg = Math.max(M.markAvg, avg); M.markScore = Math.max(M.markScore, sc); } else M.sinceImp++;
+      const base = { pop: S.set.pop, mutRate: S.set.mutRate };
+      if (better && M.boosted) { M.boosted = false; act.tune = base; say(`Progress again (${avg.toFixed(0)} %): population and mutation rate back to ${base.pop} and ${base.mutRate.toFixed(2)}.`); }
       const close = S.pass && M.gens >= 150 && M.bestAvg >= S.pass * 0.85;   // long enough and nearly there: harder missions still teach the basics
       if (S.pass && full && M.gens >= 12 && (avg >= S.pass || close)) {
         M.passed[M.stage] = (M.passed[M.stage] || 0) + 1;
@@ -300,7 +309,7 @@
       }
       if (full && M.bestAvg >= 25 && avg < M.bestAvg * 0.5 && M.sinceImp >= 10 && M.bestW && !M.cool) {
         say(`Landing rate fell from ${M.bestAvg.toFixed(0)} % to ${avg.toFixed(0)} %. Bringing back this stage’s best brain and calming the mutations.`);
-        act.restoreW = M.bestW; act.mutNow = 0.1; M.recent = []; M.sinceImp = 0; M.cool = 30; return act;
+        act.restoreW = M.bestW; act.mutNow = 0.1; M.recent = []; M.sinceImp = 0; M.cool = 30; M.boosted = false; act.tune = base; return act;
       }
       if (M.sinceImp >= 40) {
         M.shakes++; M.sinceImp = 0;
@@ -308,13 +317,17 @@
           const back = M.stage - 1; say(`Stuck on “${S.name}” at ${avg.toFixed(0)} %. Going back to “${M.ladder[back].name}” to practise.`);
           act.set = M.enterStage(back); act.mutNow = 0.2; return act;
         }
-        if (M.bestAvg >= 40 && avg >= M.bestAvg * 0.8) {   // levelled off near its best: polish rather than shake
-          act.mutNow = Math.max(0.05, mutNow * 0.6); act.restoreW = M.bestW; M.cool = 30;
-          say(`Levelled off near its best (${avg.toFixed(0)} %, best ${M.bestAvg.toFixed(0)} %). Polishing: back to the best brain with smaller mutations (${act.mutNow.toFixed(2)}).`);
+        if (M.bestAvg >= 40 && avg >= M.bestAvg * 0.8 && M.polishes < 3) {   // levelled off near its best: polish rather than shake (three tries, then shake)
+          M.polishes++;
+          act.mutNow = Math.max(0.05, mutNow * 0.6); act.restoreW = M.bestW; M.cool = 30; M.boosted = false;
+          act.tune = { pop: base.pop, mutRate: +Math.max(0.04, base.mutRate * 0.6).toFixed(2) };
+          say(`Levelled off near its best (${avg.toFixed(0)} %, best ${M.bestAvg.toFixed(0)} %). Polishing: back to the best brain with smaller, rarer mutations (size ${act.mutNow.toFixed(2)}, rate ${act.tune.mutRate.toFixed(2)}).`);
           M.recent = []; return act;
         }
-        act.mutNow = Math.min(0.6, Math.max(0.25, mutNow * 2.5));
-        say(`No progress for 40 generations (${avg.toFixed(0)} %). Shaking things up: mutation size ${act.mutNow.toFixed(2)}.`);
+        M.polishes = 0; if (M.bestW) act.restoreW = M.bestW;   // shake from the best brain, not from wherever the last drift left it
+        act.mutNow = Math.min(0.6, Math.max(0.25, mutNow * 2.5)); M.boosted = true;
+        act.tune = { pop: Math.min(120, Math.round(base.pop * 1.5 / 5) * 5), mutRate: +Math.min(0.3, base.mutRate * 1.8).toFixed(2) };
+        say(`No progress for 40 generations (${avg.toFixed(0)} %). Shaking things up: mutation size ${act.mutNow.toFixed(2)}, mutation rate ${act.tune.mutRate.toFixed(2)}, population ${act.tune.pop}.`);
       }
       return act;
     };

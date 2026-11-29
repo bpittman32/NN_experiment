@@ -177,10 +177,10 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
         <p class="note">Each dot is a neuron: gold is firing positive, blue negative. Lines show signal flowing right now.</p>
       </section>
 
-      <section class="tab panel" id="t_mission" role="tabpanel"><p class="note mgrnote" hidden>The manager is steering these settings. Switch it off on the Manager tab to set them yourself.</p><div id="s_mission"></div><p class="note">Mission changes start with the next generation (or the next flight when watching).</p></section>
+      <section class="tab panel" id="t_mission" role="tabpanel"><p class="note mgrnote" hidden>The manager is steering these settings (all but fuel and start position). Switch it off on the Manager tab to set them yourself; your own values come back when you do.</p><div id="s_mission"></div><p class="note">Mission changes start with the next generation (or the next flight when watching).</p></section>
       <section class="tab panel" id="t_brain" role="tabpanel"><div id="s_brain"></div><p class="note" id="pend">Brain and sensor changes need a restart. Same-shape changes keep your trained brain.</p><button id="bApply">Apply and restart</button></section>
       <section class="tab panel" id="t_train" role="tabpanel">
-        <p class="note mgrnote" hidden>The manager is steering mutation and missions per brain. Switch it off on the Manager tab to set them yourself.</p>
+        <p class="note mgrnote" hidden>The manager is steering population, mutation and the fuel and soft-landing rewards. Switch it off on the Manager tab to set them yourself; your own values come back when you do.</p>
         <div id="s_train"></div>
         <h3>Start over</h3>
         <div class="bar"><button id="bSeed">Restart from best brain</button><button id="bReset" class="danger">New random population</button></div>
@@ -188,7 +188,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
       </section>
       <section class="tab panel" id="t_manager" role="tabpanel">
         <button id="bMgr">Manager is off</button>
-        <p class="note">The manager runs training for you, like a coach. It starts the landers on easy missions and moves them up a ladder of harder ones until they reach your goal: the Mission settings you have when you switch it on. To change the goal, switch it off (the Mission tab goes back to your goal), edit it, and switch it on again. It turns mutation up when progress stalls and down while things improve, brings back the stage's best brain if the landing rate collapses, and adds the gravity and wind sensors if the goal needs them. Your brain shape (layers and neurons) stays as you set it.</p>
+        <p class="note">The manager runs training for you, like a coach. It starts the landers on easy missions and moves them up a ladder of harder ones until they reach your goal: the Mission settings you have when you switch it on. To change the goal, switch it off (the Mission tab goes back to your goal), edit it, and switch it on again. It sets the time limit for each stage (shorter while practising), saves the fuel and soft-landing rewards for a final polish stage, grows the population and raises mutation when progress stalls, eases them back while things improve, brings back the stage's best brain if the landing rate collapses, and adds the gravity and wind sensors if the goal needs them. Your brain shape (layers and neurons) stays as you set it.</p>
         <div id="mgrStatus"></div>
         <h3>Ladder</h3><ol class="ladder" id="mgrLadder"></ol>
         <h3>What it has done</h3><div class="mlog" id="mgrLog"><p>Nothing yet.</p></div>
@@ -1248,7 +1248,8 @@ const condWords = g => `${g.gravity === 'random' ? 'Random world' : LL.GRAVITY[g
 const goalText = g => `${condWords(g)}, ${g.padW} m pad, accuracy ${g.acc}`;
 function mgrApply(set) { Object.assign(opts, set); if (ev) Object.assign(ev.cfg, set); sync(); }
 function mgrStart(goal) {
-  goal = goal || { gravity: opts.gravity, terrain: opts.terrain, wind: opts.wind, padW: +opts.padW, acc: +opts.acc, scen: +opts.scen };
+  goal = goal || { gravity: opts.gravity, terrain: opts.terrain, wind: opts.wind, padW: +opts.padW, acc: +opts.acc, scen: +opts.scen,
+    pop: +opts.pop, mutRate: +opts.mutRate, wFuel: +opts.wFuel, wSoft: +opts.wSoft, maxTime: +opts.maxTime };
   mgr = LL.Manager(goal);
   // add any sensors the goal needs, without disturbing what the trained brain already does
   const sn = LL.sensorsFor(mgr.ladder), added = [];
@@ -1266,19 +1267,22 @@ function mgrStart(goal) {
   mgrUI(); mgrSave(); save();
 }
 function mgrStop() {
-  const g = mgr.goal; mgr = null;
-  mgrApply({ gravity: g.gravity, terrain: g.terrain, wind: g.wind, padW: g.padW, acc: g.acc, scen: g.scen }); if (ev) ev.newGen(); bg = null;
-  mgrSay('Manager off. The Mission tab is back to your goal; training settings stay where the manager left them.'); setMode(mode); mgrUI(); mgrSave(); save();
+  const g = mgr.goal; mgr = null; const back = { gravity: g.gravity, terrain: g.terrain, wind: g.wind, padW: g.padW, acc: g.acc, scen: g.scen };
+  for (const k of ['pop', 'mutRate', 'wFuel', 'wSoft', 'maxTime']) if (g[k] != null) back[k] = g[k];
+  mgrApply(back); if (ev) { if (ev.brains.length !== opts.pop) fitPop(); else ev.newGen(); } bg = null;
+  mgrSay('Manager off. Your Mission and Training settings are back as you had them.'); setMode(mode); mgrUI(); mgrSave(); save();
 }
 function mgrStep(rec) {
   const act = mgr.step(rec, ev.best || ev.brains[0], ev.mutNow);
   for (const t of act.log) mgrSay(t, rec.gen + 1);
+  const mn = ev.mutNow;
   if (act.set) mgrApply(act.set);
-  if (act.restoreW) { opts.seed = (Math.random() * 1e9) | 0; build({ w: act.restoreW, gen: ev.gen, hist: ev.hist, mutNow: act.mutNow }); if (act.mutNow != null) ev.mutNow = act.mutNow; }
-  else {
-    if (act.set) { ev.newGen(); bg = null; }
-    if (act.mutNow != null) ev.mutNow = act.mutNow;
-  }
+  if (act.tune) mgrApply(act.tune);   // population and mutation rate
+  if (act.restoreW) { opts.seed = (Math.random() * 1e9) | 0; build({ w: act.restoreW, gen: ev.gen, hist: ev.hist, mutNow: act.mutNow }); }
+  else if (ev.brains.length !== opts.pop) fitPop();   // a new population size: rebuild around the champion
+  else if (act.set) ev.newGen();
+  if (act.set) bg = null;
+  ev.mutNow = act.mutNow != null ? act.mutNow : mn;
   mgrUI(); mgrSave();
 }
 function mgrUI() {
@@ -1296,9 +1300,11 @@ function mgrUI() {
         <div class="pbar"><i style="width:${Math.min(100, a)}%"></i>${S.pass ? `<em style="left:${S.pass}%"></em>` : ''}</div></div>
       <div><span>Generations on this stage</span><b>${mgr.gens}</b></div>
       <div><span>Mutation size now</span><b>${ev.mutNow.toFixed(2)}</b></div>
+      <div><span>Population · mutation rate</span><b>${opts.pop} · ${(+opts.mutRate).toFixed(2)}</b></div>
+      <div><span>Time limit · rewards</span><b>${opts.maxTime} s · ${+opts.wFuel || +opts.wSoft ? 'on' : 'off'}</b></div>
       <div><span>Best on this stage</span><b>${mgr.bestAvg ? mgr.bestAvg.toFixed(0) + ' %' : '–'}</b></div>
       <div><span>Since last real progress</span><b>${mgr.sinceImp} gen</b></div></div>`;
-    $('mgrLadder').innerHTML = mgr.ladder.map((s, i) => `<li class="${i < mgr.stage ? 'done' : i === mgr.stage ? 'cur' : ''}"><span class="ic">${i < mgr.stage ? '✓' : i === mgr.stage ? '▶' : '○'}</span><span><b>${s.name}</b>${s.pass ? ` · pass at ${s.pass} %` : ' · keeps polishing'}<br>${condWords(s.set)}, ${s.set.padW} m pad, accuracy ${s.set.acc}, ${s.set.scen} missions per brain</span></li>`).join('');
+    $('mgrLadder').innerHTML = mgr.ladder.map((s, i) => `<li class="${i < mgr.stage ? 'done' : i === mgr.stage ? 'cur' : ''}"><span class="ic">${i < mgr.stage ? '✓' : i === mgr.stage ? '▶' : '○'}</span><span><b>${s.name}</b>${s.pass ? ` · pass at ${s.pass} %` : ' · keeps improving'}<br>${condWords(s.set)}, ${s.set.padW} m pad, accuracy ${s.set.acc}, ${s.set.scen} missions per brain, ${s.set.maxTime || opts.maxTime} s limit, fuel and soft-landing rewards ${s.set.wFuel || s.set.wSoft ? 'on' : 'off'}</span></li>`).join('');
   }
   $('mgrLog').innerHTML = mlog.length ? mlog.map(l => `<p><b>gen ${l.gen}</b>${l.text.replace(/</g, '&lt;')}</p>`).join('') : '<p>Nothing yet.</p>';
 }
