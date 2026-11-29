@@ -172,7 +172,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
         <div class="cmpwrap" id="cmp"></div>
       </section>
       <section class="tab panel" id="t_pilots" role="tabpanel">
-        <label class="pick" for="selPre"><span>Claude's pilots</span><select id="selPre"><option value="">Pick one to load…</option><option value="std">Standard: Moon, hills, light wind (about 80 % landings)</option><option value="hard">Hard: Moon, mountains, gusty wind (about 72 %)</option></select></label>
+        <label class="pick" for="selPre"><span>Claude's pilots</span><select id="selPre"><option value="">Pick one to load…</option><option value="std">Standard: Moon, hills, light wind (about 80 % landings)</option><option value="hard">Hard: Moon, mountains, gusty wind (about 72 %)</option><option value="world">World tour: random world, terrain and wind (about 88 %)</option></select></label>
         <h3>Move a brain between devices</h3>
         <div class="bar"><button id="bCopy">Copy best brain</button></div>
         <textarea id="taBrain" aria-label="Brain JSON" placeholder="Paste a brain here, then tap Load pasted brain"></textarea>
@@ -183,7 +183,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
   </div>
 
   <div class="how">
-    <div><h2>What it senses</h2><p>Where the pad is and how high above it, its own speed, tilt and spin, fuel left, and a downward radar fan that measures distance to the ground. No map of the terrain.</p></div>
+    <div><h2>What it senses</h2><p>Where the pad is and how high above it, its own speed, tilt and spin, fuel left, the strength of gravity, and a downward radar fan that measures distance to the ground. No map of the terrain.</p></div>
     <div><h2>What it controls</h2><p>Main engine throttle and a rotate thruster. Turning the ship and firing the engine is the only way to move sideways, just like a real lander.</p></div>
     <div><h2>How it learns</h2><p>Every lander flies the same missions. The best few carry over unchanged, the rest are bred from good parents and mutated. Landing scores most; touching down on the pad but outside the target zone comes next; crashing close, slow and upright scores more than crashing far, fast or tumbling. Leaving the screen counts as flying off.</p></div>
     <div><h2>The autopilot</h2><p>Hand-written control logic, the kind an engineer tunes: hold 25 m above the pad, drift over, come down slowing near the ground. A good test of whether learning can match design.</p></div>
@@ -202,13 +202,19 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
   }
 
   const WORLD = { W: 240, H: 150 };   // metres
-  const GRAVITY = { moon: { name: 'Moon', g: 1.62 }, mars: { name: 'Mars', g: 3.71 }, earth: { name: 'Earth', g: 9.81 } };
+  // worlds, lightest gravity first (m/s²)
+  const GRAVITY = {
+    europa: { name: 'Europa', g: 1.31 }, titan: { name: 'Titan', g: 1.35 }, moon: { name: 'Moon', g: 1.62 }, io: { name: 'Io', g: 1.80 },
+    mercury: { name: 'Mercury', g: 3.70 }, mars: { name: 'Mars', g: 3.71 }, venus: { name: 'Venus', g: 8.87 }, earth: { name: 'Earth', g: 9.81 }
+  };
   const TERRAIN = { flat: { name: 'Flat', amp: 2 }, hills: { name: 'Hills', amp: 14 }, mountains: { name: 'Mountains', amp: 32 } };
   const WIND = { off: { name: 'Off', base: 0, gust: 0 }, light: { name: 'Light', base: 3, gust: 2 }, gusty: { name: 'Gusty', base: 6, gust: 5 } };
+  // 'random' in a setting picks a new value for every mission
+  const pickKey = (table, v, R) => { if (v !== 'random') return v; const k = Object.keys(table); return k[Math.floor(R() * k.length)]; };
 
   const DEFAULTS = {
     gravity: 'moon', terrain: 'hills', wind: 'light', padW: 16, acc: 0, fuel: 1, start: 'random', scen: 3,
-    rays: 5, windSensor: false, hidden: [12], act: 'tanh', memory: 0,
+    rays: 5, windSensor: false, gravSensor: true, hidden: [12], act: 'tanh', memory: 0,
     pop: 50, elite: 3, mutRate: 0.12, mutSize: 0.35, anneal: false, annealMin: 0.05, wFuel: 1, wSoft: 1,
     dt: 1 / 30, maxTime: 60, seed: 1
   };
@@ -218,7 +224,8 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 
   // ---------- mission: terrain, pad, start, wind ----------
   function makeMission(cfg, seed) {
-    const R = rng(seed), W = WORLD.W, step = 4, n = W / step + 1, amp = TERRAIN[cfg.terrain].amp;
+    const R = rng(seed), body = pickKey(GRAVITY, cfg.gravity, R), terr = pickKey(TERRAIN, cfg.terrain, R), windKey = pickKey(WIND, cfg.wind, R);
+    const W = WORLD.W, step = 4, n = W / step + 1, amp = TERRAIN[terr].amp;
     const k = [R() * 6, R() * 6, R() * 6], f = [0.025 + R() * 0.02, 0.06 + R() * 0.04, 0.15 + R() * 0.1];
     const ground = new Float64Array(n);
     for (let i = 0; i < n; i++) { const x = i * step; ground[i] = 22 + amp * (0.6 * Math.sin(f[0] * x + k[0]) + 0.3 * Math.sin(f[1] * x + k[1]) + 0.1 * Math.sin(f[2] * x + k[2])); }
@@ -229,9 +236,9 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
     // ease the ground into the pad so there are no cliffs
     for (let s = 1; s <= 4; s++) { const t = s / 5; if (i0 - s >= 0) ground[i0 - s] = padY * (1 - t) + ground[i0 - s] * t; if (i1 + s < n) ground[i1 + s] = padY * (1 - t) + ground[i1 + s] * t; }
     const sx = cfg.start === 'center' ? W / 2 : 20 + R() * (W - 40);
-    const wind = WIND[cfg.wind], wsign = R() < 0.5 ? -1 : 1;
+    const wind = WIND[windKey], wsign = R() < 0.5 ? -1 : 1;
     return {
-      seed, step, ground, padX, padW, padY, W, H: WORLD.H,
+      seed, step, ground, padX, padW, padY, W, H: WORLD.H, body, g: GRAVITY[body].g, terrain: terr, windKey,
       start: { x: sx, y: 108, vx: cfg.start === 'center' ? 0 : (R() * 2 - 1) * 5, vy: -2, a: cfg.start === 'center' ? 0 : (R() * 2 - 1) * 0.3 },
       wind: { base: wsign * wind.base * (0.5 + 0.5 * R()), gust: wind.gust, ph: R() * 6 }
     };
@@ -244,7 +251,14 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 
   // ---------- neural net ----------
   const ACT = { tanh: Math.tanh, relu: x => x > 0 ? x : 0, leaky: x => x > 0 ? x : 0.1 * x, sigmoid: x => 1 / (1 + Math.exp(-x)) };
-  function nIn(cfg) { return 8 + cfg.rays + (cfg.windSensor ? 1 : 0) + cfg.memory; }
+  function nIn(cfg) { return 8 + (cfg.gravSensor ? 1 : 0) + cfg.rays + (cfg.windSensor ? 1 : 0) + cfg.memory; }
+  // add the gravity input (position 8) to a brain that never had it, with zero weights so it flies exactly as before
+  function addGravityInput(layers, w) {
+    const ni = layers[0], no = layers[1], out = [];
+    for (let j = 0; j < no; j++) { const row = Array.from(w.slice(j * (ni + 1), (j + 1) * (ni + 1))); row.splice(8, 0, 0); out.push(...row); }
+    for (let i = no * (ni + 1); i < w.length; i++) out.push(w[i]);
+    return { layers: [ni + 1].concat(layers.slice(1)), w: out };
+  }
   function layersFor(cfg) { return [nIn(cfg)].concat(cfg.hidden, [2 + cfg.memory]); }
   function netSize(L) { let n = 0; for (let i = 0; i < L.length - 1; i++) n += (L[i] + 1) * L[i + 1]; return n; }
   function forward(L, w, x, act, rec) {
@@ -274,6 +288,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
     }
     s.radar = rays;
     const x = [(m.padX - s.x) / 100, (s.y - m.padY) / 100, s.vx / 20, s.vy / 20, Math.sin(s.a), Math.cos(s.a), s.w / 2, s.fuel / Math.max(0.01, cfg.fuel)];
+    if (cfg.gravSensor) x.push(m.g / 10);
     for (const d of rays) x.push(d / 120);
     if (cfg.windSensor) x.push(windAt(m, s.t) / 10);
     for (const v of s.mem) x.push(v);
@@ -282,7 +297,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 
   function step(m, cfg, s, L, controller, rec) {
     if (s.state !== 'flying') return;
-    const dt = cfg.dt, G = GRAVITY[cfg.gravity].g, Tmax = 2.4 * G, Rmax = 1.4;
+    const dt = cfg.dt, G = m.g, Tmax = 2.4 * G, Rmax = 1.4;
     const inp = sense(m, s, cfg); s.lastIn = inp;
     const out = controller ? controller(m, s, cfg) : forward(L, s.brain, inp, cfg.act, rec);
     if (cfg.memory && !controller) s.mem = out.slice(2, 2 + cfg.memory);
@@ -328,11 +343,11 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 
   // ---------- hand-tuned autopilot (PID-style), for comparison ----------
   function autopilot(m, s, cfg) {
-    const G = GRAVITY[cfg.gravity].g, Tmax = 2.4 * G, dx = m.padX - s.x, alt = s.y - m.padY;
+    const G = m.g, Tmax = 2.4 * G, dx = m.padX - s.x, alt = s.y - m.padY;
     const clear = s.radar ? Math.min(...s.radar) : 100;                           // closest ground in the radar fan
     const vMax = Math.min(10, Math.sqrt(2 * 0.5 * G * 2.4 * 0.35 * Math.abs(dx)) + 0.5);
     const vxT = Math.sign(dx) * Math.min(vMax, Math.abs(dx) * 0.35);             // drift toward the target, slowing as it nears
-    const aT = Math.max(-0.5, Math.min(0.5, -(vxT - s.vx) * 0.35));               // lean to change sideways speed
+    const aT = alt < 5 ? 0 : Math.max(-0.5, Math.min(0.5, -(vxT - s.vx) * 0.35));   // lean to change sideways speed; level out for touchdown
     const rot = Math.max(-1, Math.min(1, (aT - s.a) * 4 - s.w * 2.5));
     // far away: hold 25 m above the pad and clear of hills; over the pad but off target: hover at 8 m and line up; on target: come down
     const tol = targetTol(cfg), aligned = Math.abs(dx) < Math.max(0.45, tol * 0.7), nearPad = Math.abs(dx) < m.padW / 2 + 2;
@@ -349,7 +364,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
     const R = rng(cfg.seed), L = layersFor(cfg), nW = netSize(L);
     const scale = cfg.act === 'relu' || cfg.act === 'leaky' ? 0.4 : 0.6;
     const rand = () => { const w = new Float64Array(nW); for (let i = 0; i < nW; i++) w[i] = R.gauss() * scale; return w; };
-    const ev = { cfg, L, gen: saved && saved.gen || 0, hist: saved && saved.hist ? saved.hist.slice() : [], best: null, mutNow: cfg.mutSize };
+    const ev = { cfg, L, gen: saved && saved.gen || 0, hist: saved && saved.hist ? saved.hist.slice() : [], best: null, mutNow: cfg.anneal && saved && saved.mutNow ? saved.mutNow : cfg.mutSize };
     ev.brains = Array.from({ length: cfg.pop }, (_, i) => {
       if (saved && saved.w) { const w = Float64Array.from(saved.w); if (i > 0) for (let k = 0; k < nW; k++) if (R() < cfg.mutRate) w[k] += R.gauss() * cfg.mutSize; return w; }
       return rand();
@@ -395,7 +410,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
       return rec;
     };
     ev.runGen = function () { let r = null; while (!r) { while (ev.flying()) ev.tick(); r = ev.endMission(); } return r; };
-    ev.export = () => ({ app: 'landerlab', v: 1, layers: L, hidden: cfg.hidden, act: cfg.act, memory: cfg.memory, rays: cfg.rays, windSensor: !!cfg.windSensor, gen: ev.gen,
+    ev.export = () => ({ app: 'landerlab', v: 1, layers: L, hidden: cfg.hidden, act: cfg.act, memory: cfg.memory, rays: cfg.rays, windSensor: !!cfg.windSensor, gravSensor: !!cfg.gravSensor, gen: ev.gen,
       w: Array.from(ev.best || ev.brains[0], v => +v.toFixed(4)) });
     ev.newGen();
     return ev;
@@ -414,14 +429,14 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
     return out;
   }
 
-  const api = { rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
+  const api = { rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, addGravityInput, pickKey, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LL = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
 {
 const $ = id => document.getElementById(id);
-const PRE = {"std":{"app":"landerlab","v":1,"layers":[13,12,2],"hidden":[12],"act":"tanh","memory":0,"rays":5,"windSensor":false,"gen":1500,"w":[-1.1061,0.7089,-0.3896,0.3112,-1.0091,-0.4607,0.0947,0.4818,0.5321,-2.071,0.058,-0.7671,0.2408,0.0238,-1.5786,0.2091,-0.9076,1.7194,1.4463,0.7484,-1.4906,-1.0481,1.2204,0.6577,0.0025,0.8265,0.5089,0.7525,-1.4497,0.9892,0.4663,0.5398,-1.6545,0.8711,-0.5822,-1.0489,-0.6348,-1.1938,0.0481,-0.6363,1.6275,-0.6808,1.9863,-2.1084,-0.789,0.6465,1.4147,-0.1869,-2.1851,-1.1481,0.7865,1.0786,-0.4558,-0.0437,1.4102,-1.7589,-1.4684,0.4862,-1.0864,-0.2786,-2.0313,0.3354,-0.5423,-0.3734,-0.284,0.1482,0.1741,0.4187,0.4811,-0.5964,1.3428,-0.6478,-1.7624,0.7549,1.3446,-0.627,-1.1824,-1.0852,-0.572,-0.638,0.8591,0.2484,0.1586,0.8245,-0.6223,0.2462,0.9538,0.5728,0.6187,-0.0899,0.6154,0.1573,-0.008,-2.649,-2.3739,-0.593,0.4156,0.6424,-0.7173,0.6248,0.9061,2.998,-1.7781,0.6606,-1.0569,0.1291,0.1422,0.2425,-0.871,-0.7728,0.5347,0.7361,-0.4209,0.1312,0.6598,-0.5952,0.1576,-0.3168,1.559,-1.164,-1.3186,-0.0064,-0.4043,0.2339,1.6144,-1.8715,-1.1092,-1.3576,0.5805,-2.6927,-0.2072,-0.0905,-1.5503,-0.2836,-0.0115,-1.6413,-0.7733,0.9956,-0.773,0.0347,1.7402,-2.1943,-1.5148,1.2056,0.064,0.7604,0.6555,-0.1954,0.2647,-2.245,0.2955,-0.183,0.1069,-0.1262,-1.963,0.116,1.126,1.1058,-1.0902,-0.8786,-0.2799,0.0939,1.3582,0.0519,1.2527,-0.5336,0.104,0.3144,0.3122,-1.7389,-0.6497,-2.0285,0.0887,0.2165,-0.0922,-1.631,-1.253,1.9362,0.4186,-0.0503,0.3238,-0.4517,-0.5244,1.093,0.5411,-0.2516,0.5252,1.5871,1.6513,-0.0951,0.5326,-2.0225,1.8849,0.6673]},"hard":{"app":"landerlab","v":1,"layers":[13,12,2],"hidden":[12],"act":"tanh","memory":0,"rays":5,"windSensor":false,"gen":1500,"w":[-0.3404,0.4481,0.4762,-0.7277,1.049,-0.2563,0.0228,0.2724,-0.0101,0.0693,0.6014,0.7136,0.2942,0.5927,-1.3037,-1.7112,0.255,-2.1006,0.9881,0.0927,-0.4948,0.4333,-0.5096,-0.6354,-1.2435,-0.0444,0.5199,-0.6023,2.3674,1.2885,1.9637,2.4275,-0.654,0.3066,0.5014,0.4413,0.5945,-0.1216,-0.9477,1.1099,1.1427,-0.3395,1.0722,0.8869,-1.5689,1.3107,-0.3831,-0.265,0.6576,-0.8622,1.196,0.4659,-1.0214,-0.122,1.0407,0.7292,-2.115,1.1285,1.2998,2.2036,-0.1798,1.9536,-1.4467,-1.0141,0.3912,-0.7951,0.1381,-0.9259,0.2161,-1.3322,0.3287,-0.2805,1.0372,-1.8198,-0.6128,-2.7715,0.6738,-0.6201,0.1248,0.3726,-0.5925,0.5536,-0.8483,-1.3623,0.5885,1.4734,0.566,0.5705,-1.017,2.2265,0.1885,0.5708,0.3938,0.5706,-0.1855,-0.46,-0.5832,-0.597,1.2041,0.3387,-0.1815,-0.5329,-0.4178,0.5659,0.2552,0.6704,-0.5133,-0.9123,-0.1815,-3.3023,-0.2084,-1.283,-0.4353,-0.2729,-0.2336,-0.1854,-0.1893,0.7709,-1.1456,-0.2258,-0.2086,0.739,0.0019,0.6777,0.4191,-1.7975,0.224,0.0811,-0.3056,1.2304,-0.1434,0.5524,1.5422,-0.0394,0.0963,-0.2794,-0.3806,-1.0507,0.4112,0.7926,-1.0774,0.3012,1.1375,0.626,-2.8936,-0.101,0.2423,-0.0362,0.1278,-0.2739,-0.5028,-0.434,0.7259,-0.4121,-0.9955,1.0002,2.6589,-1.1865,-1.1782,-1.1242,-0.3298,-0.5773,1.1506,-0.1661,-0.1359,-0.717,0.2162,0.3965,-0.5441,1.0619,-1.7032,-0.5861,-1.3818,-2.1223,0.0293,-0.0278,-0.929,-0.2059,0.2944,1.2143,-0.1581,0.66,0.7928,0.3482,-1.126,1.9171,1.0402,1.201,-0.4657,0.0083,-0.7524,1.0352,0.799,1.3888]}};
+const PRE = {"std":{"app":"landerlab","v":1,"layers":[13,12,2],"hidden":[12],"act":"tanh","memory":0,"rays":5,"windSensor":false,"gen":1500,"w":[-1.1061,0.7089,-0.3896,0.3112,-1.0091,-0.4607,0.0947,0.4818,0.5321,-2.071,0.058,-0.7671,0.2408,0.0238,-1.5786,0.2091,-0.9076,1.7194,1.4463,0.7484,-1.4906,-1.0481,1.2204,0.6577,0.0025,0.8265,0.5089,0.7525,-1.4497,0.9892,0.4663,0.5398,-1.6545,0.8711,-0.5822,-1.0489,-0.6348,-1.1938,0.0481,-0.6363,1.6275,-0.6808,1.9863,-2.1084,-0.789,0.6465,1.4147,-0.1869,-2.1851,-1.1481,0.7865,1.0786,-0.4558,-0.0437,1.4102,-1.7589,-1.4684,0.4862,-1.0864,-0.2786,-2.0313,0.3354,-0.5423,-0.3734,-0.284,0.1482,0.1741,0.4187,0.4811,-0.5964,1.3428,-0.6478,-1.7624,0.7549,1.3446,-0.627,-1.1824,-1.0852,-0.572,-0.638,0.8591,0.2484,0.1586,0.8245,-0.6223,0.2462,0.9538,0.5728,0.6187,-0.0899,0.6154,0.1573,-0.008,-2.649,-2.3739,-0.593,0.4156,0.6424,-0.7173,0.6248,0.9061,2.998,-1.7781,0.6606,-1.0569,0.1291,0.1422,0.2425,-0.871,-0.7728,0.5347,0.7361,-0.4209,0.1312,0.6598,-0.5952,0.1576,-0.3168,1.559,-1.164,-1.3186,-0.0064,-0.4043,0.2339,1.6144,-1.8715,-1.1092,-1.3576,0.5805,-2.6927,-0.2072,-0.0905,-1.5503,-0.2836,-0.0115,-1.6413,-0.7733,0.9956,-0.773,0.0347,1.7402,-2.1943,-1.5148,1.2056,0.064,0.7604,0.6555,-0.1954,0.2647,-2.245,0.2955,-0.183,0.1069,-0.1262,-1.963,0.116,1.126,1.1058,-1.0902,-0.8786,-0.2799,0.0939,1.3582,0.0519,1.2527,-0.5336,0.104,0.3144,0.3122,-1.7389,-0.6497,-2.0285,0.0887,0.2165,-0.0922,-1.631,-1.253,1.9362,0.4186,-0.0503,0.3238,-0.4517,-0.5244,1.093,0.5411,-0.2516,0.5252,1.5871,1.6513,-0.0951,0.5326,-2.0225,1.8849,0.6673]},"hard":{"app":"landerlab","v":1,"layers":[13,12,2],"hidden":[12],"act":"tanh","memory":0,"rays":5,"windSensor":false,"gen":1500,"w":[-0.3404,0.4481,0.4762,-0.7277,1.049,-0.2563,0.0228,0.2724,-0.0101,0.0693,0.6014,0.7136,0.2942,0.5927,-1.3037,-1.7112,0.255,-2.1006,0.9881,0.0927,-0.4948,0.4333,-0.5096,-0.6354,-1.2435,-0.0444,0.5199,-0.6023,2.3674,1.2885,1.9637,2.4275,-0.654,0.3066,0.5014,0.4413,0.5945,-0.1216,-0.9477,1.1099,1.1427,-0.3395,1.0722,0.8869,-1.5689,1.3107,-0.3831,-0.265,0.6576,-0.8622,1.196,0.4659,-1.0214,-0.122,1.0407,0.7292,-2.115,1.1285,1.2998,2.2036,-0.1798,1.9536,-1.4467,-1.0141,0.3912,-0.7951,0.1381,-0.9259,0.2161,-1.3322,0.3287,-0.2805,1.0372,-1.8198,-0.6128,-2.7715,0.6738,-0.6201,0.1248,0.3726,-0.5925,0.5536,-0.8483,-1.3623,0.5885,1.4734,0.566,0.5705,-1.017,2.2265,0.1885,0.5708,0.3938,0.5706,-0.1855,-0.46,-0.5832,-0.597,1.2041,0.3387,-0.1815,-0.5329,-0.4178,0.5659,0.2552,0.6704,-0.5133,-0.9123,-0.1815,-3.3023,-0.2084,-1.283,-0.4353,-0.2729,-0.2336,-0.1854,-0.1893,0.7709,-1.1456,-0.2258,-0.2086,0.739,0.0019,0.6777,0.4191,-1.7975,0.224,0.0811,-0.3056,1.2304,-0.1434,0.5524,1.5422,-0.0394,0.0963,-0.2794,-0.3806,-1.0507,0.4112,0.7926,-1.0774,0.3012,1.1375,0.626,-2.8936,-0.101,0.2423,-0.0362,0.1278,-0.2739,-0.5028,-0.434,0.7259,-0.4121,-0.9955,1.0002,2.6589,-1.1865,-1.1782,-1.1242,-0.3298,-0.5773,1.1506,-0.1661,-0.1359,-0.717,0.2162,0.3965,-0.5441,1.0619,-1.7032,-0.5861,-1.3818,-2.1223,0.0293,-0.0278,-0.929,-0.2059,0.2944,1.2143,-0.1581,0.66,0.7928,0.3482,-1.126,1.9171,1.0402,1.201,-0.4657,0.0083,-0.7524,1.0352,0.799,1.3888]},"world":{"app":"landerlab","v":1,"layers":[14,12,2],"hidden":[12],"act":"tanh","memory":0,"rays":5,"windSensor":false,"gravSensor":true,"gen":250,"w":[-0.6521,0.0903,0.6898,-0.7561,0.8093,-0.3729,0.0988,0.1971,-0.0543,0.1911,0.1778,0.7046,0.5445,0.5965,0.6198,-1.1622,-1.7994,0.2732,-1.8422,1.491,-0.1954,-0.3284,1.5559,0.4599,-1.0961,-0.1188,-1.1962,0.7142,0.7442,-0.5179,2.1684,1.5475,1.8665,2.3951,-0.9381,0.4054,0.4058,0.6116,-0.0957,0.3417,-0.3454,-0.3282,0.5167,1.0207,0.1098,1.5485,1.5031,-2.1778,0.8761,-0.9046,-0.3545,1.5677,-0.4941,0.1947,1.3316,1.5205,0.0833,-0.3401,0.7794,0.3254,-2.39,1.4302,1.0156,1.9441,-0.1421,1.853,-1.917,-0.8944,0.5283,1.4358,-0.4759,-0.8173,-0.8916,0.9567,-1.4404,-0.4653,-0.6657,0.8581,-0.9364,-1.2069,-2.7438,1.5253,0.13,-0.1804,0.2991,0.044,-1.1768,1.1645,-1.5835,-2.0064,0.2507,1.0079,1.2875,1.0436,-1.656,2.668,-0.5058,0.0372,0.1441,0.1559,-0.1287,-0.4288,-0.2675,-0.1194,-0.2469,1.2941,0.5937,0.5983,0.3131,-0.3136,0.8379,-0.4671,0.4702,-0.2879,-1.0086,-0.9112,0.6502,-3.383,-0.0499,-1.4222,-0.8841,-0.0088,-0.4293,0.7374,0.3901,1.0004,-1.6594,0.4666,0.4208,-1.0338,0.3065,-1.4636,0.6311,1.0302,-2.0029,-0.6341,0.0445,-0.0401,1.0135,1.174,0.3624,2.3591,-0.1403,0.533,0.7605,-0.6244,-0.0433,-1.2993,1.0624,1.1901,-1.4017,0.7121,0.7806,0.4848,-3.0676,0.1125,0.6775,-0.4865,-0.3737,0.0875,0.5339,-1.1345,-0.2397,0.2732,0.2446,-0.8138,0.9527,2.8499,-1.7304,-1.1803,-0.6706,-1.376,-0.5045,-0.0905,0.3862,0.1765,0.0623,-0.8229,-0.0617,-0.0578,-0.5857,1.2431,-1.3332,-0.2179,-1.4287,-1.9576,0.1693,-0.4423,-0.2165,-0.7652,0.4174,1.0149,0.5677,0.1935,0.5753,0.3054,-1.1017,1.6642,2.2249,1.8365,-1.0786,0.0364,-1.0787,0.9972,1.0785,1.0252]}};
 if (/github\.io$/.test(location.hostname)) $('back').style.display = 'inline-block';
 const cv = $('cv'), ctx = cv.getContext('2d');
 const opts = Object.assign({}, LL.DEFAULTS, { nLayers: 1, n1: 12, n2: 8, n3: 6, seed: (Math.random() * 1e9) | 0 });
@@ -431,9 +446,9 @@ let ev = null, running = true, speed = '1', mode = 'evolve', pending = false, wa
 const F0 = v => v, F2 = v => (+v).toFixed(2);
 // [key, label, type r/s/c, a, b, step | options, fmt, host, kind live|restart, showIf]
 const SETS = [
-  ['gravity', 'Gravity', 's', [['moon', 'Moon · 1.6 m/s²'], ['mars', 'Mars · 3.7 m/s²'], ['earth', 'Earth · 9.8 m/s²']], 0, 0, null, 'mission', 'live'],
-  ['terrain', 'Terrain', 's', [['flat', 'Flat'], ['hills', 'Hills'], ['mountains', 'Mountains']], 0, 0, null, 'mission', 'live'],
-  ['wind', 'Wind', 's', [['off', 'Off'], ['light', 'Light'], ['gusty', 'Gusty']], 0, 0, null, 'mission', 'live'],
+  ['gravity', 'World', 's', [['random', 'Random world each mission']].concat(Object.entries(LL.GRAVITY).map(([k, b]) => [k, b.name + ' · ' + b.g.toFixed(1) + ' m/s²'])), 0, 0, null, 'mission', 'live'],
+  ['terrain', 'Terrain', 's', [['random', 'Random each mission'], ['flat', 'Flat'], ['hills', 'Hills'], ['mountains', 'Mountains']], 0, 0, null, 'mission', 'live'],
+  ['wind', 'Wind', 's', [['random', 'Random each mission'], ['off', 'Off'], ['light', 'Light'], ['gusty', 'Gusty']], 0, 0, null, 'mission', 'live'],
   ['padW', 'Pad width', 'r', 8, 30, 1, v => v + ' m', 'mission', 'live'],
   ['acc', 'Target accuracy', 'r', 0, 100, 5, v => +v === 0 ? 'Whole pad' : '±' + LL.targetTol(Object.assign({}, opts, { acc: +v })).toFixed(1) + ' m', 'mission', 'live'],
   ['fuel', 'Fuel', 'r', 0.4, 2, 0.1, v => Math.round(v * 20) + ' s', 'mission', 'live'],
@@ -441,6 +456,7 @@ const SETS = [
   ['scen', 'Missions per brain', 'r', 1, 6, 1, F0, 'mission', 'live'],
   ['maxTime', 'Time limit', 'r', 20, 120, 5, v => v + ' s', 'mission', 'live'],
   ['rays', 'Radar beams', 'r', 1, 9, 1, F0, 'brain', 'restart'],
+  ['gravSensor', 'Gravity sensor', 'c', 0, 0, 0, null, 'brain', 'restart'],
   ['windSensor', 'Wind sensor', 'c', 0, 0, 0, null, 'brain', 'restart'],
   ['nLayers', 'Hidden layers', 'r', 1, 3, 1, F0, 'brain', 'restart'],
   ['n1', 'Layer 1 neurons', 'r', 2, 32, 1, F0, 'brain', 'restart'],
@@ -457,8 +473,10 @@ const SETS = [
   ['wSoft', 'Reward soft landings', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live']
 ];
 const HINT = {
-  gravity: 'Engines are always 2.4 times stronger than gravity, so every world is landable; things just happen faster on Earth.',
-  wind: 'Gusts push the lander sideways. Light air on the Moon is a big deal.', padW: 'The ship is 4 m wide.',
+  gravity: 'Engines are always 2.4 times stronger than gravity, so every world is landable; things just happen faster on heavy worlds. Random picks a new world for every mission.',
+  gravSensor: 'Tells the brain how strong gravity is on this world, so one brain can learn to fly them all.',
+  terrain: 'Random picks new ground for every mission.',
+  wind: 'Gusts push the lander sideways. Random picks a new wind for every mission.', padW: 'The ship is 4 m wide.',
   acc: 'How close to the centre of the pad counts as a landing. Whole pad: both legs anywhere on it. 100 %: within 1 m of the centre. The yellow strip on the pad is the target.', fuel: 'Seconds of full throttle in the tank.',
   scen: 'Each brain flies this many different missions per generation, so it can’t just memorise one.', maxTime: 'Hovering past this counts as a failure.',
   rays: 'Downward distance beams, fanned 40° either side.', windSensor: 'Lets it feel the wind directly instead of only by drifting.',
@@ -466,12 +484,18 @@ const HINT = {
   pop: 'Landers per generation.', elite: 'Best brains copied unchanged into the next generation.', mutRate: 'Share of weights changed in each child.', mutSize: 'How big each change is.',
   anneal: 'Mutation size shrinks 3 % each generation.', wFuel: 'Extra score for fuel left after landing.', wSoft: 'Extra score for gentler touchdowns.'
 };
+function annealNote() {
+  const el = $('annealNow'); if (!el || !ev) return;
+  el.textContent = ev.cfg.anneal ? `Mutation size now ${ev.mutNow.toFixed(3)} (started at ${(+opts.mutSize).toFixed(2)}, shrinks 3 % a generation, never below ${LL.DEFAULTS.annealMin}).` : 'Off: every generation mutates by the full Mutation size.';
+}
 for (const host of ['mission', 'brain', 'train']) $('s_' + host).innerHTML = SETS.filter(s => s[7] === host).map(([k, l, t, a, b, st]) => {
   const hint = HINT[k] ? `<span class="hint">${HINT[k]}</span>` : '';
   return t === 'r' ? `<label class="set" id="w_${k}" for="r_${k}"><span>${l}</span><input type="range" id="r_${k}" min="${a}" max="${b}" step="${st}"><output id="o_${k}"></output>${hint}</label>`
     : t === 's' ? `<label class="set" id="w_${k}" for="r_${k}"><span>${l}</span><select id="r_${k}">${a.map(o => `<option value="${o[0]}">${o[1]}</option>`).join('')}</select>${hint}</label>`
-    : `<label class="chk" id="w_${k}" for="r_${k}"><input type="checkbox" id="r_${k}"><span>${l}${HINT[k] ? `<br><span class="lab">${HINT[k]}</span>` : ''}</span></label>`;
+    : `<label class="chk" id="w_${k}" for="r_${k}"><input type="checkbox" id="r_${k}"><span>${l}${HINT[k] ? `<br><span class="lab">${HINT[k]}</span>` : ''}${k === 'anneal' ? '<br><span class="lab" id="annealNow" style="color:var(--acc)"></span>' : ''}</span></label>`;
 }).join('');
+const nameOf = (tab, v, lower) => { const n = v === 'random' ? 'random' : tab[v].name; return lower ? n.toLowerCase() : n; };
+function condText(m) { return m ? LL.GRAVITY[m.body].name + ' · ' + LL.TERRAIN[m.terrain].name.toLowerCase() + ' · wind ' + LL.WIND[m.windKey].name.toLowerCase() : ''; }
 function sync() {
   for (const [k, , t, , , , f, , , showIf] of SETS) {
     const el = $('r_' + k); if (t === 'c') el.checked = !!opts[k]; else el.value = opts[k];
@@ -479,7 +503,7 @@ function sync() {
     if (k === 'acc' && t === 'r') $('o_acc').textContent = f(+opts.acc);
     $('w_' + k).style.display = showIf && !showIf() ? 'none' : '';
   }
-  $('hCond').textContent = LL.GRAVITY[opts.gravity].name + ' · ' + LL.TERRAIN[opts.terrain].name.toLowerCase() + ' · wind ' + LL.WIND[opts.wind].name.toLowerCase();
+  annealNote();
 }
 function setPending(on) { pending = on; $('bApply').classList.toggle('pending', on); $('bApplyTop').hidden = !on; }
 function say(t, bad) { $('msg').textContent = t; $('msg').className = bad ? 'err' : ''; }
@@ -487,7 +511,7 @@ for (const [k, , t, , , , , , kind] of SETS) $('r_' + k).addEventListener(t === 
   const v = t === 'c' ? e.target.checked : t === 's' ? e.target.value : +e.target.value;
   opts[k] = v;
   if (kind === 'restart') setPending(true);
-  else if (ev) { ev.cfg[k] = v; if (k === 'mutSize' || (k === 'anneal' && v)) ev.mutNow = ev.cfg.mutSize; if (k === 'pop' || k === 'elite') say('Population changes apply when this generation ends.'); }
+  else if (ev) { ev.cfg[k] = v; if (k === 'mutSize' || k === 'anneal') ev.mutNow = ev.cfg.mutSize; if (k === 'pop' || k === 'elite') say('Population changes apply when this generation ends.'); }
   sync();
 });
 
@@ -505,8 +529,12 @@ function fitPop() {
 $('bApply').onclick = () => {
   const prev = ev.best, prevL = ev.L.join(), prevA = ev.cfg.act; opts.seed = (Math.random() * 1e9) | 0;
   hiddenFromOpts();
-  const same = prev && prevL === LL.layersFor(Object.assign({}, opts)).join() && prevA === opts.act;
-  build({ w: same ? prev : null, gen: ev.gen, hist: ev.hist }); save();
+  let same = prev && prevL === LL.layersFor(Object.assign({}, opts)).join() && prevA === opts.act, w = prev;
+  if (!same && prev && !ev.cfg.gravSensor && opts.gravSensor && prevA === opts.act) {
+    const cv = LL.addGravityInput(ev.L, prev);
+    if (cv.layers.join() === LL.layersFor(Object.assign({}, opts)).join()) { same = true; w = cv.w; }
+  }
+  build({ w: same ? w : null, gen: ev.gen, hist: ev.hist }); save();
   say(same ? 'Same brain shape, so the new population starts from your best brain.' : 'New brain shape: starting from random brains. The charts carry on.');
 };
 $('bApplyTop').onclick = () => $('bApply').click();
@@ -518,21 +546,26 @@ const KEY = 'landerlab.v1';
 function save() {
   if (!ev) return;
   const keep = {}; for (const [k] of SETS) keep[k] = opts[k];
-  try { localStorage.setItem(KEY, JSON.stringify({ v: 1, opts: keep, gen: ev.gen, hist: ev.hist.slice(-3000), w: Array.from(ev.best || ev.brains[0], v => +v.toFixed(4)) })); } catch (e) {}
+  try { localStorage.setItem(KEY, JSON.stringify({ v: 1, opts: keep, gen: ev.gen, hist: ev.hist.slice(-3000), mutNow: ev.mutNow, w: Array.from(ev.best || ev.brains[0], v => +v.toFixed(4)) })); } catch (e) {}
 }
 function restore() {
   let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
   if (!st || st.v !== 1) return false;
+  if (st.opts.gravSensor === undefined && st.w) {   // saved before the gravity input existed: add it, flying exactly as before
+    const o2 = Object.assign({}, opts, st.opts, { gravSensor: false }); o2.hidden = [o2.n1, o2.n2, o2.n3].slice(0, o2.nLayers);
+    const cv = LL.addGravityInput(LL.layersFor(o2), st.w); st.w = cv.w; st.opts.gravSensor = true;
+  }
   Object.assign(opts, st.opts);
-  try { build({ w: st.w, gen: st.gen, hist: st.hist }); } catch (e) { return false; }
+  try { build({ w: st.w, gen: st.gen, hist: st.hist, mutNow: st.mutNow }); } catch (e) { return false; }
   say(`Picked up where you left off: generation ${st.gen}.`);
   return true;
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
 
 // ---------- drawing ----------
-const SKY = { moon: ['#02040c', '#0b1230'], mars: ['#1a0d0a', '#4a2a1e'], earth: ['#0f2a55', '#5c8fc8'] };
-const GROUND = { moon: ['#8d93a0', '#3d424e'], mars: ['#b0603a', '#5a2a18'], earth: ['#5c7a3a', '#2e3d1c'] };
+const SKY = { europa: ['#020308', '#0a1228'], titan: ['#3a2410', '#b0702e'], moon: ['#02040c', '#0b1230'], io: ['#04030a', '#160f26'], mercury: ['#020204', '#0c0c14'], mars: ['#1a0d0a', '#4a2a1e'], venus: ['#6a4a1a', '#d8a85a'], earth: ['#0f2a55', '#5c8fc8'] };
+const GROUND = { europa: ['#e4edf3', '#7f96aa'], titan: ['#8c6a3c', '#3e2a14'], moon: ['#8d93a0', '#3d424e'], io: ['#e8d050', '#8a5a14'], mercury: ['#9c9188', '#48423c'], mars: ['#b0603a', '#5a2a18'], venus: ['#a8824e', '#4e3618'], earth: ['#5c7a3a', '#2e3d1c'] };
+const HAZY = { titan: 1, venus: 1, earth: 1 };
 let bg = null, bgKey = '';
 function fit() {
   const r = cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
@@ -544,11 +577,17 @@ function fit() {
 new ResizeObserver(fit).observe($('stage'));
 const SX = x => view.ox + x * view.s, SY = y => view.oy - y * view.s;
 function drawBg(m, g) {
-  bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height; bgKey = m.seed + g + ev.cfg.acc + '/' + ev.cfg.padW;
+  bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height; bgKey = m.seed + m.body + ev.cfg.acc + '/' + ev.cfg.padW;
   const c = bg.getContext('2d'), sk = SKY[g] || SKY.moon, gr = GROUND[g] || GROUND.moon;
   const sg = c.createLinearGradient(0, 0, 0, bg.height); sg.addColorStop(0, sk[0]); sg.addColorStop(1, sk[1]);
   c.fillStyle = sg; c.fillRect(0, 0, bg.width, bg.height);
-  if (g !== 'earth') { let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647; c.fillStyle = '#fff'; for (let i = 0; i < 140; i++) { c.globalAlpha = 0.2 + 0.6 * r(); c.fillRect(r() * bg.width, r() * bg.height * 0.8, view.d * (r() < .1 ? 2 : 1), view.d * (r() < .1 ? 2 : 1)); } c.globalAlpha = 1; }
+  if (!HAZY[g]) { let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647; c.fillStyle = '#fff'; for (let i = 0; i < 140; i++) { c.globalAlpha = 0.2 + 0.6 * r(); c.fillRect(r() * bg.width, r() * bg.height * 0.8, view.d * (r() < .1 ? 2 : 1), view.d * (r() < .1 ? 2 : 1)); } c.globalAlpha = 1; }
+  if (g === 'europa' || g === 'io') {   // Jupiter hangs in the sky
+    const jx = bg.width * 0.8, jy = bg.height * 0.2, jr = 34 * view.d;
+    c.save(); c.beginPath(); c.arc(jx, jy, jr, 0, 7); c.clip();
+    ['#d9b38c', '#b07a50', '#e8cfa8', '#a86a44', '#d9b38c', '#c48e62', '#e8cfa8'].forEach((col, i) => { c.fillStyle = col; c.fillRect(jx - jr, jy - jr + i * jr * 2 / 7, jr * 2, jr * 2 / 7 + 1); });
+    c.fillStyle = '#b5503a'; c.beginPath(); c.ellipse(jx + jr * 0.3, jy + jr * 0.25, jr * 0.18, jr * 0.1, 0, 0, 7); c.fill(); c.restore();
+  }
   if (g === 'moon') { c.fillStyle = '#3d6fd9'; c.beginPath(); c.arc(bg.width * 0.86, bg.height * 0.17, 16 * view.d, 0, 7); c.fill(); c.fillStyle = '#4caf50'; c.beginPath(); c.arc(bg.width * 0.855, bg.height * 0.165, 7 * view.d, 0, 7); c.fill(); }
   // far ridge for depth
   c.fillStyle = 'rgba(255,255,255,.04)'; c.beginPath(); c.moveTo(SX(0), SY(0));
@@ -593,7 +632,7 @@ function draw() {
   if (!view || !cv.width || !cv.height) fit();
   if (!cv.width || !cv.height) return;
   const m = mode === 'watch' ? wm : ev.m; if (!m) return;
-  if (!bg || bgKey !== m.seed + ev.cfg.gravity + ev.cfg.acc + '/' + ev.cfg.padW) drawBg(m, ev.cfg.gravity);
+  if (!bg || bgKey !== m.seed + m.body + ev.cfg.acc + '/' + ev.cfg.padW) drawBg(m, m.body);
   ctx.drawImage(bg, 0, 0);
   const now = performance.now();
   booms = booms.filter(b => now - b.t < 1600);
@@ -617,6 +656,7 @@ function draw() {
     drawShip(lead, lead.state === 'landed' ? '#3ddc84' : lead.state === 'crashed' ? '#ff6b4a' : '#ffcf4a', 1, true);
   }
   const ref = mode === 'watch' ? watch : ev.ships[0]; if (ref) drawWind(m, ref.t);
+  const ct = condText(m) + ' · ' + m.g.toFixed(1) + ' m/s²'; if ($('hCond').textContent !== ct) $('hCond').textContent = ct;
   if (tab === 'live' && lead) live(lead, m);
 }
 
@@ -646,7 +686,7 @@ function drawNN(s) {
   const X = l => padL + (W - padL - padR) * l / (nL - 1), Y = (l, i) => top + (H - top - bot) * (lay[l] === 1 ? .5 : i / (lay[l] - 1));
   let o = 0; nctx.lineWidth = 1.2 * d;
   for (let l = 0; l < nL - 1; l++) { const ni = lay[l], no = lay[l + 1]; for (let j = 0; j < no; j++) { for (let i = 0; i < ni; i++) { const sig = s.brain[o + i] * rec[l][i], a = Math.min(.85, Math.abs(sig) / 1.6); if (a > .04) { nctx.strokeStyle = sig > 0 ? `rgba(255,207,74,${a})` : `rgba(95,212,255,${a})`; nctx.beginPath(); nctx.moveTo(X(l), Y(l, i)); nctx.lineTo(X(l + 1), Y(l + 1, j)); nctx.stroke(); } } o += ni + 1; } }
-  const labIn = ['pad ←→', 'height', 'side spd', 'fall spd', 'tilt sin', 'tilt cos', 'spin', 'fuel'].concat(Array.from({ length: ev.cfg.rays }, (_, i) => 'radar ' + (i + 1)), ev.cfg.windSensor ? ['wind'] : [], Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)));
+  const labIn = ['pad ←→', 'height', 'side spd', 'fall spd', 'tilt sin', 'tilt cos', 'spin', 'fuel'].concat(ev.cfg.gravSensor ? ['gravity'] : [], Array.from({ length: ev.cfg.rays }, (_, i) => 'radar ' + (i + 1)), ev.cfg.windSensor ? ['wind'] : [], Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)));
   const labOut = ['thrust', 'rotate'].concat(Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)));
   const maxN = Math.max(...lay), r = Math.max(3 * d, Math.min(9 * d, (H - top - bot) / maxN / 2.6));
   nctx.font = `${13 * d}px Inter, system-ui, sans-serif`; nctx.textBaseline = 'middle';
@@ -665,9 +705,10 @@ const CHARTS = {
   ends: { title: 'How every flight ended, %', min: 0, max: 100, stack: true, series: [['landPct', 'Landed', '#3ddc84'], ['missPct', 'On pad, off target', '#ffcf4a'], ['offPct', 'Soft, off the pad', '#5fd4ff'], ['timePct', 'Ran out of time or flew off screen', '#8a93a8'], ['crashPct', 'Crashed', '#ff6b4a']] },
   score: { title: 'Score per flight (landing is worth 1,000+)', series: [['best', 'Best brain', '#ffcf4a', 2.5], ['avg', 'Average', '#5fd4ff', 1.5]] },
   soft: { title: 'Touchdown speed of landings, m/s', min: 0, series: [['impact', 'Touchdown speed', '#ff9f5a', 2]] },
-  fuel: { title: 'Fuel left after landing, %', min: 0, max: 100, series: [['fuel', 'Fuel left', '#3ddc84', 2]] }
+  fuel: { title: 'Fuel left after landing, %', min: 0, max: 100, series: [['fuel', 'Fuel left', '#3ddc84', 2]] },
+  mut: { title: 'Mutation size used each generation', min: 0, series: [['mut', 'Mutation size', '#c38bff', 2]] }
 };
-const CH_NAMES = { land: 'Landing rate', ends: 'How flights ended', score: 'Score', soft: 'Touchdown speed', fuel: 'Fuel left' };
+const CH_NAMES = { land: 'Landing rate', ends: 'How flights ended', score: 'Score', soft: 'Touchdown speed', fuel: 'Fuel left', mut: 'Mutation size' };
 let shown = ['land', 'ends', 'score'];
 try { const cs = JSON.parse(localStorage.getItem('landerlab.charts') || 'null'); if (cs) { if (Array.isArray(cs.c)) shown = cs.c.filter(k => CHARTS[k]); if (cs.w != null) $('selWin').value = cs.w; } } catch (e) {}
 const saveCharts = () => { try { localStorage.setItem('landerlab.charts', JSON.stringify({ c: shown, w: $('selWin').value })); } catch (e) {} };
@@ -727,7 +768,7 @@ $('bCmp').onclick = () => {
       const b = LL.bench(cfg, 'auto', n, seed);
       const row = (name, r) => `<tr><td>${name}</td><td class="big">${r.landPct.toFixed(1)} %</td><td>${r.missed}</td><td>${r.crashed}</td><td>${r.offpad}</td><td>${r.timeout + r.lost}</td><td>${r.avgImpact != null ? r.avgImpact.toFixed(1) : '–'}</td><td>${r.avgFuel != null ? Math.round(r.avgFuel) + ' %' : '–'}</td></tr>`;
       $('cmp').innerHTML = `<div style="overflow-x:auto"><table class="cmp"><thead><tr><th>Pilot</th><th>Landed</th><th>Off target</th><th>Crashed</th><th>Off pad</th><th>Timed out</th><th>Speed m/s</th><th>Fuel left</th></tr></thead><tbody>${row('Your brain', a)}${row('Autopilot', b)}</tbody></table></div>
-        <p class="note">${LL.GRAVITY[cfg.gravity].name}, ${LL.TERRAIN[cfg.terrain].name.toLowerCase()}, wind ${LL.WIND[cfg.wind].name.toLowerCase()}, ${cfg.padW} m pad, ${cfg.acc ? 'target ±' + LL.targetTol(cfg).toFixed(1) + ' m' : 'whole pad counts'}, ${n} missions each. Speed and fuel are averages over landings.</p>`;
+        <p class="note">World ${nameOf(LL.GRAVITY, cfg.gravity, true)}, terrain ${nameOf(LL.TERRAIN, cfg.terrain, true)}, wind ${nameOf(LL.WIND, cfg.wind, true)}, ${cfg.padW} m pad, ${cfg.acc ? 'target ±' + LL.targetTol(cfg).toFixed(1) + ' m' : 'whole pad counts'}, ${n} missions each. Speed and fuel are averages over landings.</p>`;
       $('bCmp').disabled = false;
       say(a.landPct > b.landPct ? `Your brain beat the autopilot: ${a.landPct.toFixed(1)} % against ${b.landPct.toFixed(1)} %.` : `Autopilot ${b.landPct.toFixed(1)} %, your brain ${a.landPct.toFixed(1)} %.`);
     }, 30);
@@ -737,12 +778,13 @@ $('bCmp').onclick = () => {
 // ---------- pilots ----------
 function loadBrain(o, label) {
   if (!o || o.app !== 'landerlab' || !Array.isArray(o.w)) throw new Error('That doesn’t look like a Lander Lab brain.');
-  Object.assign(opts, { rays: o.rays, windSensor: !!o.windSensor, act: o.act || 'tanh', memory: o.memory || 0, nLayers: o.hidden.length, n1: o.hidden[0], n2: o.hidden[1] || opts.n2, n3: o.hidden[2] || opts.n3 });
+  if (o.gravSensor === undefined) { const cv = LL.addGravityInput(o.layers, o.w); o = Object.assign({}, o, { layers: cv.layers, w: cv.w, gravSensor: true }); }
+  Object.assign(opts, { rays: o.rays, windSensor: !!o.windSensor, gravSensor: !!o.gravSensor, act: o.act || 'tanh', memory: o.memory || 0, nLayers: o.hidden.length, n1: o.hidden[0], n2: o.hidden[1] || opts.n2, n3: o.hidden[2] || opts.n3 });
   sync(); opts.seed = (Math.random() * 1e9) | 0;
   build({ w: o.w, gen: ev.gen, hist: ev.hist }); save();
   setMode('watch'); say(label + ' loaded. Watching it fly fresh missions; tap Evolve to keep training from it.');
 }
-$('selPre').onchange = e => { const k = e.target.value; if (!k) return; try { loadBrain(PRE[k], k === 'std' ? 'Claude’s standard pilot' : 'Claude’s hard-conditions pilot'); } catch (err) { say(err.message, true); } e.target.value = ''; };
+$('selPre').onchange = e => { const k = e.target.value; if (!k) return; try { loadBrain(PRE[k], ({ std: 'Claude’s standard pilot', hard: 'Claude’s hard-conditions pilot', world: 'Claude’s world-tour pilot' })[k]); } catch (err) { say(err.message, true); } e.target.value = ''; };
 $('bCopy').onclick = async () => { const j = JSON.stringify(ev.export()); $('taBrain').value = j; try { await navigator.clipboard.writeText(j); say('Best brain copied.'); } catch (e) { say('Brain is in the box below; select and copy it.'); } };
 $('bLoad').onclick = () => { try { loadBrain(JSON.parse($('taBrain').value.trim()), 'Pasted brain'); } catch (e) { say(e.message || 'Could not read that brain.', true); } };
 
@@ -777,7 +819,7 @@ function stepOnce() {
     if (rest > 0) { rest--; return; }
     if (ev.flying() === 0) {
       const r = ev.endMission(); booms = []; trail = [];
-      if (r) { fitPop(); stats(); save(); if (tab === 'charts') drawCharts(); }
+      if (r) { fitPop(); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
       bg = null; rest = speed === 'max' ? 0 : 20; return;
     }
     const before = ev.ships.map(s => s.state);

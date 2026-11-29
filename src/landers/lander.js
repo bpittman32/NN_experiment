@@ -10,13 +10,19 @@
   }
 
   const WORLD = { W: 240, H: 150 };   // metres
-  const GRAVITY = { moon: { name: 'Moon', g: 1.62 }, mars: { name: 'Mars', g: 3.71 }, earth: { name: 'Earth', g: 9.81 } };
+  // worlds, lightest gravity first (m/s²)
+  const GRAVITY = {
+    europa: { name: 'Europa', g: 1.31 }, titan: { name: 'Titan', g: 1.35 }, moon: { name: 'Moon', g: 1.62 }, io: { name: 'Io', g: 1.80 },
+    mercury: { name: 'Mercury', g: 3.70 }, mars: { name: 'Mars', g: 3.71 }, venus: { name: 'Venus', g: 8.87 }, earth: { name: 'Earth', g: 9.81 }
+  };
   const TERRAIN = { flat: { name: 'Flat', amp: 2 }, hills: { name: 'Hills', amp: 14 }, mountains: { name: 'Mountains', amp: 32 } };
   const WIND = { off: { name: 'Off', base: 0, gust: 0 }, light: { name: 'Light', base: 3, gust: 2 }, gusty: { name: 'Gusty', base: 6, gust: 5 } };
+  // 'random' in a setting picks a new value for every mission
+  const pickKey = (table, v, R) => { if (v !== 'random') return v; const k = Object.keys(table); return k[Math.floor(R() * k.length)]; };
 
   const DEFAULTS = {
     gravity: 'moon', terrain: 'hills', wind: 'light', padW: 16, acc: 0, fuel: 1, start: 'random', scen: 3,
-    rays: 5, windSensor: false, hidden: [12], act: 'tanh', memory: 0,
+    rays: 5, windSensor: false, gravSensor: true, hidden: [12], act: 'tanh', memory: 0,
     pop: 50, elite: 3, mutRate: 0.12, mutSize: 0.35, anneal: false, annealMin: 0.05, wFuel: 1, wSoft: 1,
     dt: 1 / 30, maxTime: 60, seed: 1
   };
@@ -26,7 +32,8 @@
 
   // ---------- mission: terrain, pad, start, wind ----------
   function makeMission(cfg, seed) {
-    const R = rng(seed), W = WORLD.W, step = 4, n = W / step + 1, amp = TERRAIN[cfg.terrain].amp;
+    const R = rng(seed), body = pickKey(GRAVITY, cfg.gravity, R), terr = pickKey(TERRAIN, cfg.terrain, R), windKey = pickKey(WIND, cfg.wind, R);
+    const W = WORLD.W, step = 4, n = W / step + 1, amp = TERRAIN[terr].amp;
     const k = [R() * 6, R() * 6, R() * 6], f = [0.025 + R() * 0.02, 0.06 + R() * 0.04, 0.15 + R() * 0.1];
     const ground = new Float64Array(n);
     for (let i = 0; i < n; i++) { const x = i * step; ground[i] = 22 + amp * (0.6 * Math.sin(f[0] * x + k[0]) + 0.3 * Math.sin(f[1] * x + k[1]) + 0.1 * Math.sin(f[2] * x + k[2])); }
@@ -37,9 +44,9 @@
     // ease the ground into the pad so there are no cliffs
     for (let s = 1; s <= 4; s++) { const t = s / 5; if (i0 - s >= 0) ground[i0 - s] = padY * (1 - t) + ground[i0 - s] * t; if (i1 + s < n) ground[i1 + s] = padY * (1 - t) + ground[i1 + s] * t; }
     const sx = cfg.start === 'center' ? W / 2 : 20 + R() * (W - 40);
-    const wind = WIND[cfg.wind], wsign = R() < 0.5 ? -1 : 1;
+    const wind = WIND[windKey], wsign = R() < 0.5 ? -1 : 1;
     return {
-      seed, step, ground, padX, padW, padY, W, H: WORLD.H,
+      seed, step, ground, padX, padW, padY, W, H: WORLD.H, body, g: GRAVITY[body].g, terrain: terr, windKey,
       start: { x: sx, y: 108, vx: cfg.start === 'center' ? 0 : (R() * 2 - 1) * 5, vy: -2, a: cfg.start === 'center' ? 0 : (R() * 2 - 1) * 0.3 },
       wind: { base: wsign * wind.base * (0.5 + 0.5 * R()), gust: wind.gust, ph: R() * 6 }
     };
@@ -52,7 +59,14 @@
 
   // ---------- neural net ----------
   const ACT = { tanh: Math.tanh, relu: x => x > 0 ? x : 0, leaky: x => x > 0 ? x : 0.1 * x, sigmoid: x => 1 / (1 + Math.exp(-x)) };
-  function nIn(cfg) { return 8 + cfg.rays + (cfg.windSensor ? 1 : 0) + cfg.memory; }
+  function nIn(cfg) { return 8 + (cfg.gravSensor ? 1 : 0) + cfg.rays + (cfg.windSensor ? 1 : 0) + cfg.memory; }
+  // add the gravity input (position 8) to a brain that never had it, with zero weights so it flies exactly as before
+  function addGravityInput(layers, w) {
+    const ni = layers[0], no = layers[1], out = [];
+    for (let j = 0; j < no; j++) { const row = Array.from(w.slice(j * (ni + 1), (j + 1) * (ni + 1))); row.splice(8, 0, 0); out.push(...row); }
+    for (let i = no * (ni + 1); i < w.length; i++) out.push(w[i]);
+    return { layers: [ni + 1].concat(layers.slice(1)), w: out };
+  }
   function layersFor(cfg) { return [nIn(cfg)].concat(cfg.hidden, [2 + cfg.memory]); }
   function netSize(L) { let n = 0; for (let i = 0; i < L.length - 1; i++) n += (L[i] + 1) * L[i + 1]; return n; }
   function forward(L, w, x, act, rec) {
@@ -82,6 +96,7 @@
     }
     s.radar = rays;
     const x = [(m.padX - s.x) / 100, (s.y - m.padY) / 100, s.vx / 20, s.vy / 20, Math.sin(s.a), Math.cos(s.a), s.w / 2, s.fuel / Math.max(0.01, cfg.fuel)];
+    if (cfg.gravSensor) x.push(m.g / 10);
     for (const d of rays) x.push(d / 120);
     if (cfg.windSensor) x.push(windAt(m, s.t) / 10);
     for (const v of s.mem) x.push(v);
@@ -90,7 +105,7 @@
 
   function step(m, cfg, s, L, controller, rec) {
     if (s.state !== 'flying') return;
-    const dt = cfg.dt, G = GRAVITY[cfg.gravity].g, Tmax = 2.4 * G, Rmax = 1.4;
+    const dt = cfg.dt, G = m.g, Tmax = 2.4 * G, Rmax = 1.4;
     const inp = sense(m, s, cfg); s.lastIn = inp;
     const out = controller ? controller(m, s, cfg) : forward(L, s.brain, inp, cfg.act, rec);
     if (cfg.memory && !controller) s.mem = out.slice(2, 2 + cfg.memory);
@@ -136,11 +151,11 @@
 
   // ---------- hand-tuned autopilot (PID-style), for comparison ----------
   function autopilot(m, s, cfg) {
-    const G = GRAVITY[cfg.gravity].g, Tmax = 2.4 * G, dx = m.padX - s.x, alt = s.y - m.padY;
+    const G = m.g, Tmax = 2.4 * G, dx = m.padX - s.x, alt = s.y - m.padY;
     const clear = s.radar ? Math.min(...s.radar) : 100;                           // closest ground in the radar fan
     const vMax = Math.min(10, Math.sqrt(2 * 0.5 * G * 2.4 * 0.35 * Math.abs(dx)) + 0.5);
     const vxT = Math.sign(dx) * Math.min(vMax, Math.abs(dx) * 0.35);             // drift toward the target, slowing as it nears
-    const aT = Math.max(-0.5, Math.min(0.5, -(vxT - s.vx) * 0.35));               // lean to change sideways speed
+    const aT = alt < 5 ? 0 : Math.max(-0.5, Math.min(0.5, -(vxT - s.vx) * 0.35));   // lean to change sideways speed; level out for touchdown
     const rot = Math.max(-1, Math.min(1, (aT - s.a) * 4 - s.w * 2.5));
     // far away: hold 25 m above the pad and clear of hills; over the pad but off target: hover at 8 m and line up; on target: come down
     const tol = targetTol(cfg), aligned = Math.abs(dx) < Math.max(0.45, tol * 0.7), nearPad = Math.abs(dx) < m.padW / 2 + 2;
@@ -157,7 +172,7 @@
     const R = rng(cfg.seed), L = layersFor(cfg), nW = netSize(L);
     const scale = cfg.act === 'relu' || cfg.act === 'leaky' ? 0.4 : 0.6;
     const rand = () => { const w = new Float64Array(nW); for (let i = 0; i < nW; i++) w[i] = R.gauss() * scale; return w; };
-    const ev = { cfg, L, gen: saved && saved.gen || 0, hist: saved && saved.hist ? saved.hist.slice() : [], best: null, mutNow: cfg.mutSize };
+    const ev = { cfg, L, gen: saved && saved.gen || 0, hist: saved && saved.hist ? saved.hist.slice() : [], best: null, mutNow: cfg.anneal && saved && saved.mutNow ? saved.mutNow : cfg.mutSize };
     ev.brains = Array.from({ length: cfg.pop }, (_, i) => {
       if (saved && saved.w) { const w = Float64Array.from(saved.w); if (i > 0) for (let k = 0; k < nW; k++) if (R() < cfg.mutRate) w[k] += R.gauss() * cfg.mutSize; return w; }
       return rand();
@@ -203,7 +218,7 @@
       return rec;
     };
     ev.runGen = function () { let r = null; while (!r) { while (ev.flying()) ev.tick(); r = ev.endMission(); } return r; };
-    ev.export = () => ({ app: 'landerlab', v: 1, layers: L, hidden: cfg.hidden, act: cfg.act, memory: cfg.memory, rays: cfg.rays, windSensor: !!cfg.windSensor, gen: ev.gen,
+    ev.export = () => ({ app: 'landerlab', v: 1, layers: L, hidden: cfg.hidden, act: cfg.act, memory: cfg.memory, rays: cfg.rays, windSensor: !!cfg.windSensor, gravSensor: !!cfg.gravSensor, gen: ev.gen,
       w: Array.from(ev.best || ev.brains[0], v => +v.toFixed(4)) });
     ev.newGen();
     return ev;
@@ -222,6 +237,6 @@
     return out;
   }
 
-  const api = { rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
+  const api = { rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, addGravityInput, pickKey, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LL = api;
 })(typeof window !== 'undefined' ? window : globalThis);
