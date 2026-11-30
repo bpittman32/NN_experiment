@@ -1286,7 +1286,7 @@ let ladderKey = '';
 let mgr = null, mlog = [];
 const MFIELDS = ['stage', 'gens', 'recent', 'lastB', 'prevB', 'bestB', 'markB', 'bestW', 'sinceB', 'shakes', 'polishes', 'boosted', 'low', 'total', 'passed', 'championW', 'championB'];
 function mgrSave() {
-  const st = { on: !!mgr, v: 2, log: mlog.slice(0, 80) };
+  const st = { on: !!mgr, v: 3, log: mlog.slice(0, 80) };
   if (mgr) { st.goal = mgr.goal; for (const k of MFIELDS) st[k] = mgr[k]; }
   try { localStorage.setItem(MKEY, JSON.stringify(st)); } catch (e) {}
 }
@@ -1295,8 +1295,8 @@ function mgrLoad() {
   if (!st) return; mlog = st.log || [];
   if (st.on && st.goal) {
     mgr = LL.Manager(st.goal, passOv);
-    if (st.v === 2) { for (const k of MFIELDS) if (st[k] !== undefined) mgr[k] = st[k]; if (mgr.stage >= mgr.ladder.length) mgr.stage = mgr.ladder.length - 1; }
-    else { mgr = null; mgrStart(st.goal); mgrSay('The manager was upgraded (gravity band, wind dial, champion tests). Its ladder starts again from the first stage; your trained brain is kept.'); }
+    if (st.v === 3) { for (const k of MFIELDS) if (st[k] !== undefined) mgr[k] = st[k]; if (mgr.stage >= mgr.ladder.length) mgr.stage = mgr.ladder.length - 1; }
+    else { mgr = null; mgrStart(st.goal); mgrSay('The manager’s ladder was updated, so it starts again from the first stage; your trained brain is kept.'); }
   }
 }
 function mgrSay(text, gen) { mlog.unshift({ gen: gen == null ? (ev ? ev.gen : 0) : gen, text }); if (mlog.length > 80) mlog.length = 80; }

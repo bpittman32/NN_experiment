@@ -281,15 +281,18 @@
   const RANK = { terrain: { flat: 0, hills: 1, mountains: 2, random: 3 }, wind: { off: 0, light: 1, gusty: 2, random: 3 } };
   const WINDMAX = { off: 0, light: 0.5, gusty: 1, random: 1 };   // goal wind as a strength dial (light is about half of gusty)
   // gravity widens as a band (always keeping the easy end), wind strength rises in small steps
-  const STAGES = [
-    { name: 'Moon practice', set: { push: 0, g: [1.5, 1.75], wind: 0, terrain: 'flat', padW: 26, scen: 4 }, pass: 65 },
-    { name: 'Light worlds', set: { push: 0.5, g: [1.3, 1.9], wind: 0, terrain: 'hills', padW: 22, scen: 6 }, pass: 70 },
-    { name: 'A little heavier', set: { g: [1.3, 3.0], wind: 0.2, terrain: 'hills', padW: 20, scen: 6 }, pass: 65 },
-    { name: 'Mars weight', set: { g: [1.3, 4.5], wind: 0.35, terrain: 'hills', padW: 20, scen: 6 }, pass: 65 },
-    { name: 'Heavier still', set: { g: [1.3, 6.5], wind: 0.5, terrain: 'hills', padW: 18, scen: 8 }, pass: 60 },
-    { name: 'All gravities', set: { g: [1.3, 9.81], wind: 0.7, terrain: 'hills', padW: 18, scen: 8 }, pass: 60 },
-    { name: 'Full gusts', set: { g: [1.3, 9.81], wind: 1, terrain: 'random', padW: 16, scen: 8 }, pass: 55 },
-    { name: 'Precision', set: { g: [1.3, 9.81], wind: 1, terrain: 'random', padW: 16, scen: 8, acc: 'half' }, pass: 50 },
+  const STAGES = [   // one new thing per stage where possible; T is the stage's time limit
+    { name: 'Moon practice', set: { push: 0, g: [1.5, 1.75], wind: 0, terrain: 'flat', padW: 26, scen: 4, T: 45 }, pass: 85 },
+    { name: 'Light worlds', set: { push: 0.5, g: [1.3, 1.9], wind: 0, terrain: 'hills', padW: 22, scen: 6, T: 45 }, pass: 80 },
+    { name: 'Light winds', set: { push: 0.5, g: [1.3, 1.9], wind: 0.5, terrain: 'hills', padW: 22, scen: 6, T: 55 }, pass: 75 },
+    { name: 'Full push', set: { push: 1, g: [1.3, 1.9], wind: 0.5, terrain: 'hills', padW: 22, scen: 6, T: 55 }, pass: 75 },
+    { name: 'A little heavier', set: { push: 1, g: [1.3, 3.0], wind: 0.5, terrain: 'hills', padW: 20, scen: 6, T: 55 }, pass: 70 },
+    { name: 'Mars weight', set: { push: 1, g: [1.3, 4.5], wind: 0.5, terrain: 'hills', padW: 20, scen: 6, T: 55 }, pass: 70 },
+    { name: 'Heavier still', set: { push: 1, g: [1.3, 6.5], wind: 0.5, terrain: 'hills', padW: 18, scen: 8, T: 55 }, pass: 65 },
+    { name: 'All gravities', set: { push: 1, g: [1.3, 9.81], wind: 0.5, terrain: 'hills', padW: 18, scen: 8, T: 55 }, pass: 65 },
+    { name: 'Rough ground', set: { push: 1, g: [1.3, 9.81], wind: 0.5, terrain: 'random', padW: 18, scen: 8, T: 55 }, pass: 60 },
+    { name: 'Full gusts', set: { push: 1, g: [1.3, 9.81], wind: 1, terrain: 'random', padW: 16, scen: 8, T: 55 }, pass: 60 },
+    { name: 'Precision', set: { push: 1, g: [1.3, 9.81], wind: 1, terrain: 'random', padW: 16, scen: 8, T: 55, acc: 'half' }, pass: 50 },
   ];
   const GOAL_DEFAULTS = { scen: 3, pop: 50, mutRate: 0.12, wFuel: 1, wSoft: 1, maxTime: 60 };
   const MKEYS = ['gRange', 'gravity', 'terrain', 'wind', 'windMax', 'padW', 'acc', 'pushMax'];
@@ -306,7 +309,7 @@
       const hi = Math.min(s.set.g[1], gHi), lo = Math.min(s.set.g[0], hi);
       const set = { gRange: [lo, hi], start: goal.start || 'random', pushMax: goal.start === 'center' ? 0 : (s.set.push != null ? s.set.push : 1), gravity: 'random', terrain: RANK.terrain[s.set.terrain] > RANK.terrain[goal.terrain] ? goal.terrain : s.set.terrain,
         wind: 'random', windMax: Math.min(s.set.wind, wMax), padW: Math.max(s.set.padW, goal.padW), acc: s.set.acc === 'half' ? Math.round(goal.acc / 2) : 0,
-        scen: s.set.scen, maxTime: Math.min(45, goal.maxTime) };   // good landings take under 45 s: shorter limits waste less time on hoverers
+        scen: s.set.scen, maxTime: Math.min(s.set.T || 45, goal.maxTime) };   // calm landings take under 45 s; with wind, allow more
       if (out.length && key(out[out.length - 1].set) === key(set)) continue;
       out.push({ name: s.name, set: Object.assign(set, base), pass: s.pass });
     }
