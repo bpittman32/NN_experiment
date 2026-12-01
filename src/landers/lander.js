@@ -23,7 +23,7 @@
 
   const DEFAULTS = {
     gravity: 'moon', terrain: 'hills', wind: 'light', padW: 16, acc: 0, fuel: 1, start: 'random', scen: 3,
-    rays: 5, windSensor: false, gravSensor: true, hidden: [12], act: 'tanh', memory: 0,
+    rays: 5, fan: 80, windSensor: false, gravSensor: true, hidden: [12], act: 'tanh', memory: 0,
     pop: 50, elite: 3, tour: 3, mutRate: 0.12, mutSize: 0.35, anneal: false, annealMin: 0.05, wFuel: 1, wSoft: 1,
     dt: 1 / 30, maxTime: 60, touch: 1, plan: 'land', wHover: 1, seed: 1, method: 'fixed', nAddNode: 0.05, nAddConn: 0.15, nSpecies: 6, nStale: 20, nInit: 'sparse'
   };
@@ -81,6 +81,10 @@
       let wx = padX + dir * off; if (wx < 25 || wx > W - 25) wx = padX - dir * off; wx = Math.max(25, Math.min(W - 25, wx));
       let gmax = -1e9; for (let x = wx - 12; x <= wx + 12; x += step) { const i = Math.max(0, Math.min(n - 1, Math.round(x / step))); gmax = Math.max(gmax, ground[i]); }
       way = { x: wx, y: Math.min(WORLD.H - 30, gmax + 16 + P() * 16) };
+      if (cfg.plan === 'hover') {   // hover missions: a point below and near the start, so the first job is just to stop and hold
+        const hx = Math.max(20, Math.min(W - 20, sx + (P() * 2 - 1) * 30)), i = Math.max(0, Math.min(n - 1, Math.round(hx / step)));
+        way = { x: hx, y: Math.max(ground[i] + 16, 108 - 20 - P() * 25) };
+      }
     }
     const wsign = R() < 0.5 ? -1 : 1;
     // the manager's physics shake-up: engine and turning strength vary a little per mission, and the sensors get a little noise (own random stream)
@@ -134,14 +138,16 @@
     const s = m.start;
     const plan = m.plan || 'land';
     return { x: s.x, y: s.y, vx: s.vx, vy: s.vy, a: s.a, w: 0, fuel: cfg.fuel * (cfg.fuelX || 1) * (plan === 'round' ? 1.6 : 1), t: 0,
-      phase: plan === 'land' ? 2 : 0, air: plan !== 'round', hold: 0, maxHold: 0, bestD: 1e9, gate: false, thr: 0, rot: 0, brain,
+      phase: plan === 'land' ? 2 : 0, air: plan !== 'round', hold: 0, maxHold: 0, nearT: 0, bestD: 1e9, gate: false, thr: 0, rot: 0, brain,
       state: 'flying', impact: 0, up: 0, mem: new Array(cfg.memory).fill(0), radar: null, lastIn: null, burn: 0 };
   }
   // what the pilot can sense: pad direction and height, own motion and attitude, fuel, a downward radar fan
+  // radar beam angle from straight down: spread evenly across the fan (total width in degrees, default 80°, so 40° either side)
+  function rayAng(cfg, r, n) { const h = (cfg.fan != null ? +cfg.fan : 80) / 2 * Math.PI / 180; return n === 1 ? 0 : -h + 2 * h * r / (n - 1); }
   function sense(m, s, cfg) {
     const rays = [], n = cfg.rays;
     for (let r = 0; r < n; r++) {
-      const ang = n === 1 ? 0 : -0.7 + 1.4 * r / (n - 1), dx = Math.sin(ang), dy = -Math.cos(ang);
+      const ang = rayAng(cfg, r, n), dx = Math.sin(ang), dy = -Math.cos(ang);
       let d = 120; for (let t = 2; t < 120; t += 2) { const px = s.x + dx * t, py = s.y + dy * t; if (py <= groundAt(m, px)) { d = t; break; } }
       rays.push(d);
     }
@@ -176,8 +182,8 @@
     if (Math.cos(s.a) > 0.8) s.up += dt;   // time spent roughly upright
     if (!s.air && s.y - m.padY > 4) s.air = true;
     if (s.phase < 2 && m.way) {   // fly to the hover point and hold still there for 3 s
-      const d = Math.hypot(s.x - m.way.x, s.y - m.way.y); s.bestD = Math.min(s.bestD, d);
-      if (d < 5 && Math.hypot(s.vx, s.vy) < 1.5) s.hold += dt; else s.hold = 0;
+      const d = Math.hypot(s.x - m.way.x, s.y - m.way.y); s.bestD = Math.min(s.bestD, d); if (d < 12) s.nearT += dt * (1 - d / 12) / (1 + Math.hypot(s.vx, s.vy) / 3);
+      if (d < 6 && Math.hypot(s.vx, s.vy) < 2) s.hold += dt; else s.hold = 0;
       s.maxHold = Math.max(s.maxHold, s.hold);
       if (s.hold >= 3) { if (m.plan === 'hover') { s.state = 'landed'; return; } s.phase = 2; }
     }
@@ -204,7 +210,7 @@
   // Score for one flight. Landing is worth far more than anything else; crashing close and slow beats crashing far and fast.
   function score(m, cfg, s) {
     const plan = m.plan || 'land', wh = cfg.wHover != null ? cfg.wHover : 1;
-    const pre = () => 300 * (1 - Math.min(1, s.bestD / 100)) + 300 * Math.min(1, s.maxHold / 3);   // getting to the hover point, then holding there
+    const pre = () => 250 * (1 - Math.min(1, s.bestD / 100)) + 200 * Math.min(1, s.nearT / 4) + 300 * Math.min(1, s.maxHold / 3);   // getting to the hover point, lingering slowly near it, then holding there
     const gate = () => s.gate ? (s.state === 'landed' ? 80 : s.state === 'crashed' ? 50 * Math.max(0, 1 - Math.abs(s.x - m.padX) / 120) ** 2 : 30) * wh : 0;
     if (plan === 'hover') return s.state === 'landed' ? 1000 + 100 * (1 - s.t / Math.max(1, cfg.maxTime)) : pre();
     if (plan === 'round') return s.phase < 2 ? pre() : 600 + 0.6 * (landScore(m, cfg, s) + gate());
@@ -314,7 +320,7 @@
       return rec;
     };
     ev.runGen = function () { let r = null; while (!r) { while (ev.flying()) ev.tick(); r = ev.endMission(); } return r; };
-    ev.export = () => ({ app: 'landerlab', v: 1, layers: L, hidden: cfg.hidden, act: cfg.act, memory: cfg.memory, rays: cfg.rays, windSensor: !!cfg.windSensor, gravSensor: !!cfg.gravSensor, gen: ev.gen,
+    ev.export = () => ({ app: 'landerlab', v: 1, layers: L, hidden: cfg.hidden, act: cfg.act, memory: cfg.memory, rays: cfg.rays, fan: cfg.fan, windSensor: !!cfg.windSensor, gravSensor: !!cfg.gravSensor, gen: ev.gen,
       w: Array.from(ev.best || ev.brains[0], v => +v.toFixed(4)) });
     ev.newGen();
     return ev;
@@ -498,7 +504,7 @@
       return rec;
     };
     ev.runGen = function () { let r = null; while (!r) { while (ev.flying()) ev.tick(); r = ev.endMission(); } return r; };
-    ev.export = () => ({ app: 'landerlab', v: 1, method: 'neat', memory: cfg.memory, rays: cfg.rays, windSensor: !!cfg.windSensor, gravSensor: !!cfg.gravSensor, gen: ev.gen,
+    ev.export = () => ({ app: 'landerlab', v: 1, method: 'neat', memory: cfg.memory, rays: cfg.rays, fan: cfg.fan, windSensor: !!cfg.windSensor, gravSensor: !!cfg.gravSensor, gen: ev.gen,
       genome: brainSnap(ev.best || ev.brains[0]) });
     ev.newGen();
     return ev;
@@ -564,8 +570,8 @@
   const WINDMAX = { off: 0, light: 0.5, gusty: 1, random: 1 };   // goal wind as a strength dial (light is about half of gusty)
   // gravity widens as a band (always keeping the easy end), wind strength rises in small steps
   const STAGES = [   // one new thing per stage where possible; T is the stage's time limit
-    { name: 'Hover practice', set: { push: 0, g: [1.5, 1.75], wind: 0, terrain: 'flat', padW: 26, scen: 4, T: 30, plan: 'hover' }, pass: 75 },
     { name: 'Moon practice', set: { push: 0, g: [1.5, 1.75], wind: 0, terrain: 'flat', padW: 26, scen: 4, T: 45 }, pass: 85 },
+    { name: 'Hover practice', set: { push: 0, g: [1.5, 1.75], wind: 0, terrain: 'flat', padW: 26, scen: 4, T: 30, plan: 'hover' }, pass: 75 },
     { name: 'Light worlds', set: { push: 0.5, g: [1.3, 1.9], wind: 0, terrain: 'hills', padW: 22, scen: 6, T: 45 }, pass: 80 },
     { name: 'Light winds', set: { push: 0.5, g: [1.3, 1.9], wind: 0.5, terrain: 'hills', padW: 22, scen: 6, T: 55 }, pass: 75 },
     { name: 'Full push', set: { push: 1, g: [1.3, 1.9], wind: 0.5, terrain: 'hills', padW: 22, scen: 6, T: 55 }, pass: 75 },
@@ -855,6 +861,6 @@
     return M;
   }
 
-  const api = { realCfg, AIR, landLimits, LANDING_STRICT, addMemory, widenLayer, benchDetail, LEVERS, NeatEvolver, compileNeat, brainSnap, cloneGenome, STAGE_NAMES: STAGES.map(s => s.name), missionSet, benchSet, nearestBody, insertInput, buildLadder, sensorsFor, Manager, rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, addGravityInput, pickKey, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
+  const api = { rayAng, realCfg, AIR, landLimits, LANDING_STRICT, addMemory, widenLayer, benchDetail, LEVERS, NeatEvolver, compileNeat, brainSnap, cloneGenome, STAGE_NAMES: STAGES.map(s => s.name), missionSet, benchSet, nearestBody, insertInput, buildLadder, sensorsFor, Manager, rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, addGravityInput, pickKey, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LL = api;
 })(typeof window !== 'undefined' ? window : globalThis);
