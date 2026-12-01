@@ -250,6 +250,7 @@ const SETS = [
   ['wind', 'Wind', 's', [['random', 'Random each mission'], ['off', 'Off'], ['light', 'Light'], ['gusty', 'Gusty']], 0, 0, null, 'mission', 'live'],
   ['padW', 'Pad width', 'r', 8, 30, 1, v => v + ' m', 'mission', 'live'],
   ['acc', 'Target accuracy', 'r', 0, 100, 5, v => +v === 0 ? 'Whole pad' : '±' + LL.targetTol(Object.assign({}, opts, { acc: +v })).toFixed(1) + ' m', 'mission', 'live'],
+  ['plan', 'Flight plan', 's', [['land', 'Land: come in from the sky and land on the pad'], ['hover', 'Hover: hold still at a marked point for 3 s'], ['round', 'Round trip: take off from the pad, hover at a point for 3 s, return and land']], 0, 0, null, 'mission', 'live'],
   ['touch', 'Touchdown', 's', [['1', 'Realistic: straight down, under 0.3 m/s sideways and 4° tilt'], ['0', 'Standard: under 1.5 m/s sideways and 14° tilt']], 0, 0, null, 'mission', 'live'],
   ['fuel', 'Fuel', 'r', 0.4, 2, 0.1, v => Math.round(v * 20) + ' s', 'mission', 'live'],
   ['start', 'Start', 's', [['random', 'Random place, drifting'], ['center', 'Middle, still']], 0, 0, null, 'mission', 'live'],
@@ -277,9 +278,12 @@ const SETS = [
   ['mutSize', 'Mutation size', 'r', 0.05, 1, 0.05, F2, 'train', 'live'],
   ['anneal', 'Shrink mutations over time', 'c', 0, 0, 0, null, 'train', 'live'],
   ['wFuel', 'Reward fuel left', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live'],
+  ['wHover', 'Reward a pause above the pad', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live'],
   ['wSoft', 'Reward soft landings', 'r', 0, 3, 0.1, v => (+v).toFixed(1), 'train', 'live']
 ];
 const HINT = {
+  plan: 'The brain senses where its target is: the hover point until the hover is done, then the pad. Round trips get 60 % more time and fuel.',
+  wHover: 'Extra score for pausing just above the pad, with the sideways drift gone, before the final drop: the way real landers come down.',
   touch: 'Every landing must also come down under 2.5 m/s. Realistic is much harder, especially in gusty wind on light worlds, where the engine is weak next to the wind. The manager tightens it gradually up its ladder.',
   tour: 'Each parent is the best of this many brains drawn at random. Higher: only strong brains breed (faster, but variety dies out). Lower: more variety.',
   method: 'NEAT (NeuroEvolution of Augmenting Topologies) evolves the shape of each brain as well as its weights: brains start with a few wires, and mutations add connections or split one with a new neuron. Similar brains form species that compete mostly among themselves, so new structures get time to tune up. Switching method starts from fresh brains. Mutation size and rate on the Training tab apply to both methods.',
@@ -999,6 +1003,14 @@ function draw() {
   c.globalCompositeOperation = 'source-over';
   const ref = mode === 'watch' ? watch : ev.ships[0];
   drawWind(m, ref ? ref.t : 0, W, dt);
+  // hover point: a pulsing ring, filling as the lead ship holds its hover
+  if (m.way && (!ref || ref.phase < 2)) {
+    const wx = SX(m.way.x), wy = SY(m.way.y), r = 5 * view.s, pulse = 0.5 + 0.5 * Math.sin(T * 3);
+    c.globalCompositeOperation = 'lighter'; blob(c, '90,200,255', wx, wy, r * 1.6, 0.18 + 0.15 * pulse); c.globalCompositeOperation = 'source-over';
+    c.lineWidth = 1.5 * d; c.strokeStyle = `rgba(140,215,255,${0.55 + 0.35 * pulse})`; c.setLineDash([4 * d, 4 * d]); c.beginPath(); c.arc(wx, wy, r, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+    if (ref && ref.hold > 0) { c.lineWidth = 3 * d; c.strokeStyle = '#7fe0ff'; c.beginPath(); c.arc(wx, wy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, ref.hold / 3)); c.stroke(); }
+    c.fillStyle = 'rgba(200,235,255,.9)'; c.beginPath(); c.arc(wx, wy, 1.4 * d, 0, Math.PI * 2); c.fill();
+  }
   // pad beacons and target beam
   const p0 = m.padX - m.padW / 2, p1 = p0 + m.padW;
   c.globalCompositeOperation = 'lighter';
@@ -1326,7 +1338,8 @@ function stepOnce() {
         last10.push(watch.state === 'landed'); if (last10.length > 10) last10.shift();
         booms.push({ x: watch.x, y: watch.y, kind: watch.state, lead: true });
         const what = { landed: 'Landed', missed: 'Landed on the pad but outside the target, ' + Math.abs(watch.x - wm.padX).toFixed(1) + ' m from centre', crashed: 'Crashed', offpad: 'Touched down off the pad', timeout: 'Ran out of time', lost: 'Flew off the screen' }[watch.state];
-        say(`${what}${watch.state === 'landed' || watch.state === 'crashed' ? ' at ' + watch.impact.toFixed(1) + ' m/s' : ''}. Watching: ${wStats.land} of ${wStats.n} landed.`);
+        const hv = wm.plan === 'hover' && watch.state === 'landed', early = wm.way && watch.phase < 2 && watch.state === 'offpad';
+        say(`${hv ? 'Held the hover' : early ? 'Came down before finishing the hover' : (wm.plan === 'round' && watch.phase < 2 && watch.state !== 'timeout' ? 'Before finishing the hover: ' + what.toLowerCase() : what)}${!hv && (watch.state === 'landed' || watch.state === 'crashed') ? ' at ' + watch.impact.toFixed(1) + ' m/s' : ''}. Watching: ${wStats.land} of ${wStats.n} ${wm.plan === 'hover' ? 'held' : 'landed'}.`);
       }
     } else if (++rest > 60) watch = null;
   }
@@ -1391,7 +1404,7 @@ let mgr = null, mlog = [];
 const MFIELDS = ['realB', 'realBest', 'championReal', 'stand', 'fitRecent', 'sigMode', 'bestM', 'championM', 'momentum', 'stage', 'gens', 'recent', 'tests', 'lastB', 'prevB', 'bestB', 'bestRoll', 'bestW', 'bestH', 'sinceB', 'fails', 'low', 'exp', 'lastLever', 'total', 'passed', 'championW', 'championB', 'championH', 'tuned', 'lev', 'expN'];
 const OWNKEYS = ['elite', 'tour', 'annealMin', 'nAddNode', 'nAddConn', 'nSpecies', 'nStale'];   // training settings only the manager's levers touch: yours come back when it stops
 function mgrSave() {
-  const st = { on: !!mgr, v: 4, log: mlog.slice(0, 80) };
+  const st = { on: !!mgr, v: 4, stageName: mgr ? mgr.ladder[mgr.stage].name : null, log: mlog.slice(0, 80) };
   if (mgr) { st.goal = mgr.goal; for (const k of MFIELDS) st[k] = mgr[k]; }
   try { localStorage.setItem(MKEY, JSON.stringify(st)); } catch (e) {}
 }
@@ -1401,7 +1414,9 @@ function mgrLoad() {
   if (st.on && st.goal) {
     mgr = LL.Manager(st.goal, passOv);
     if (st.v === 3 || st.v === 4) {
-      for (const k of MFIELDS) if (st[k] !== undefined) mgr[k] = st[k]; if (mgr.stage >= mgr.ladder.length) mgr.stage = mgr.ladder.length - 1;
+      for (const k of MFIELDS) if (st[k] !== undefined) mgr[k] = st[k];
+      if (st.stageName) { const i = mgr.ladder.findIndex(s => s.name === st.stageName); if (i >= 0) mgr.stage = i; } else if (st.stage != null && mgr.ladder[0].name === 'Hover practice') mgr.stage = Math.min(mgr.ladder.length - 1, st.stage + 1);   // the ladder gained a first rung
+      if (mgr.stage >= mgr.ladder.length) mgr.stage = mgr.ladder.length - 1;
       if (st.v === 3 && mgr.championW) {   // older saves scored the goal champion on the regular test: re-score it on fresh missions
         try {
           const top = mgr.ladder[mgr.ladder.length - 1].set, c = Object.assign({}, LL.DEFAULTS, opts, top, { focus: null }); c.hidden = opts.hidden.slice();
@@ -1418,10 +1433,11 @@ const TWORDS = { flat: 'flat ground', hills: 'hills', mountains: 'mountains', ra
 const condWords = g => `${g.gRange ? `Gravity ${g.gRange[0].toFixed(1)}–${g.gRange[1].toFixed(1)} m/s²` : g.gravity === 'random' ? 'Random world' : LL.GRAVITY[g.gravity].name}, ${TWORDS[g.terrain]}, ${g.windMax != null ? (g.windMax ? `wind up to ${Math.round(g.windMax * 100)} % of gusty` : 'no wind') : WWORDS[g.wind]}`;
 const pushWords = s => s.pushMax == null ? (s.start === 'center' ? 'starts still in the middle' : 'full starting drift') : s.pushMax === 0 ? 'starts still' : s.pushMax < 1 ? 'gentle starting drift' : 'full starting drift';
 const touchWords = k => { k = k == null ? 1 : +k; return k >= 1 ? 'realistic touchdown' : k <= 0 ? 'standard touchdown' : `touchdown ${Math.round(k * 100)} % of the way to realistic`; };
-const goalText = g => `${condWords(g)}, ${g.padW} m pad, accuracy ${g.acc}, ${touchWords(g.touch)}`;
+const PLANW = { land: 'landing', hover: 'hovering', round: 'round trips' };
+const goalText = g => `${PLANW[g.plan || 'land']}: ${condWords(g)}, ${g.padW} m pad, accuracy ${g.acc}, ${touchWords(g.touch)}`;
 function mgrApply(set) { Object.assign(opts, set); if (ev) Object.assign(ev.cfg, set); sync(); }
 function mgrStart(goal) {
-  goal = goal || { gravity: opts.gravity, terrain: opts.terrain, wind: opts.wind, padW: +opts.padW, acc: +opts.acc, touch: +opts.touch, scen: +opts.scen, start: opts.start,
+  goal = goal || { gravity: opts.gravity, terrain: opts.terrain, wind: opts.wind, padW: +opts.padW, acc: +opts.acc, touch: +opts.touch, plan: opts.plan, scen: +opts.scen, start: opts.start,
     pop: +opts.pop, mutRate: +opts.mutRate, wFuel: +opts.wFuel, wSoft: +opts.wSoft, maxTime: +opts.maxTime };
   if (!goal.mine) goal.mine = { gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, start: goal.start };
   if (!goal.own) { goal.own = {}; for (const k of OWNKEYS) goal.own[k] = +opts[k]; }   // your own Mission settings, given back when the manager stops
@@ -1449,7 +1465,7 @@ function mgrStart(goal) {
   mgrUI(); mgrSave(); save();
 }
 function mgrStop() {
-  const g = mgr.goal; mgr = null; const back = Object.assign({ gravity: g.gravity, terrain: g.terrain, wind: g.wind, padW: g.padW, acc: g.acc, touch: g.touch != null ? g.touch : 1, scen: g.scen, gRange: null, windMax: null, pushMax: null }, g.mine || {});
+  const g = mgr.goal; mgr = null; const back = Object.assign({ gravity: g.gravity, terrain: g.terrain, wind: g.wind, padW: g.padW, acc: g.acc, touch: g.touch != null ? g.touch : 1, plan: g.plan || 'land', scen: g.scen, gRange: null, windMax: null, pushMax: null }, g.mine || {});
   if (g.start) back.start = g.start;
   for (const k of ['pop', 'mutRate', 'wFuel', 'wSoft', 'maxTime']) if (g[k] != null) back[k] = g[k];
   Object.assign(back, g.own || {}, MGR_EXTRAS_OFF);
@@ -1480,7 +1496,7 @@ function goalUI() {
 }
 $('selGoal').onchange = e => {
   goalMode = e.target.value; try { localStorage.setItem(GKEY, goalMode); } catch (err) {}
-  if (mgr) { const g = mgr.goal; mgrApply(Object.assign({ touch: g.touch != null ? g.touch : 1, padW: g.padW, acc: g.acc, scen: g.scen, pop: g.pop, mutRate: g.mutRate, wFuel: g.wFuel, wSoft: g.wSoft, maxTime: g.maxTime, gRange: null, windMax: null, pushMax: null }, MGR_EXTRAS_OFF, g.own || {}, g.mine || { gravity: g.gravity, terrain: g.terrain, wind: g.wind })); mgr = null; mgrStart(); mgrSay(goalMode === 'all' ? 'Goal changed to everything: the ladder starts again.' : 'Goal changed to your Mission tab settings: the ladder starts again.'); }
+  if (mgr) { const g = mgr.goal; mgrApply(Object.assign({ touch: g.touch != null ? g.touch : 1, plan: g.plan || 'land', padW: g.padW, acc: g.acc, scen: g.scen, pop: g.pop, mutRate: g.mutRate, wFuel: g.wFuel, wSoft: g.wSoft, maxTime: g.maxTime, gRange: null, windMax: null, pushMax: null }, MGR_EXTRAS_OFF, g.own || {}, g.mine || { gravity: g.gravity, terrain: g.terrain, wind: g.wind })); mgr = null; mgrStart(); mgrSay(goalMode === 'all' ? 'Goal changed to everything: the ladder starts again.' : 'Goal changed to your Mission tab settings: the ladder starts again.'); }
   goalUI(); mgrUI();
 };
 function extrasText() {
@@ -1531,7 +1547,7 @@ function mgrUI() {
       ladderKey = lk;
       $('mgrLadder').innerHTML = mgr.ladder.map((s, i) => `<li class="${i < mgr.stage ? 'done' : i === mgr.stage ? 'cur' : ''}"><span class="ic">${i < mgr.stage ? '✓' : i === mgr.stage ? '▶' : '○'}</span><span><b>${s.name}</b>${s.pass != null
         ? ` · pass at <span class="pass${s.pass !== DEFPASS[s.name] ? ' changed' : ''}"><button data-pi="${i}" data-d="-5" aria-label="Lower the pass mark">−</button><b>${s.pass} %</b><button data-pi="${i}" data-d="5" aria-label="Raise the pass mark">+</button></span>`
-        : ' · keeps improving'}<br>${condWords(s.set)}, ${pushWords(s.set)}, ${s.set.padW} m pad, accuracy ${s.set.acc}, ${touchWords(s.set.touch)}, ${s.set.scen} missions per brain, ${s.set.maxTime || opts.maxTime} s limit, fuel and soft-landing rewards ${s.set.wFuel || s.set.wSoft ? 'on' : 'off'}</span></li>`).join('')
+        : ' · keeps improving'}<br>${condWords(s.set)}, ${pushWords(s.set)}, ${s.set.padW} m pad, accuracy ${s.set.acc}, ${touchWords(s.set.touch)}, ${PLANW[s.set.plan || 'land']}, ${s.set.scen} missions per brain, ${s.set.maxTime || opts.maxTime} s limit, fuel and soft-landing rewards ${s.set.wFuel || s.set.wSoft ? 'on' : 'off'}</span></li>`).join('')
         + `<li><span class="ic"></span><span><button id="bPassReset">Default pass marks</button></span></li>`;
       for (const btn of $('mgrLadder').querySelectorAll('button[data-pi]')) btn.onclick = () => {
         const s = mgr.ladder[+btn.dataset.pi]; s.pass = Math.max(10, Math.min(100, s.pass + +btn.dataset.d)); passOv[s.name] = s.pass;

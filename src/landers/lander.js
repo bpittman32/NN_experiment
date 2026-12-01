@@ -25,7 +25,7 @@
     gravity: 'moon', terrain: 'hills', wind: 'light', padW: 16, acc: 0, fuel: 1, start: 'random', scen: 3,
     rays: 5, windSensor: false, gravSensor: true, hidden: [12], act: 'tanh', memory: 0,
     pop: 50, elite: 3, tour: 3, mutRate: 0.12, mutSize: 0.35, anneal: false, annealMin: 0.05, wFuel: 1, wSoft: 1,
-    dt: 1 / 30, maxTime: 60, touch: 1, seed: 1, method: 'fixed', nAddNode: 0.05, nAddConn: 0.15, nSpecies: 6, nStale: 20, nInit: 'sparse'
+    dt: 1 / 30, maxTime: 60, touch: 1, plan: 'land', wHover: 1, seed: 1, method: 'fixed', nAddNode: 0.05, nAddConn: 0.15, nSpecies: 6, nStale: 20, nInit: 'sparse'
   };
   const LANDING = { vy: 2.5, vx: 1.5, ang: 0.25 };   // standard touchdown limits: m/s down, m/s sideways, radians of tilt
   const LANDING_STRICT = { vy: 2.5, vx: 0.3, ang: 0.07 };   // realistic: straight down, barely any sideways speed, under 4° of tilt
@@ -74,13 +74,21 @@
     // ease the ground into the pad so there are no cliffs
     for (let s = 1; s <= 4; s++) { const t = s / 5; if (i0 - s >= 0) ground[i0 - s] = padY * (1 - t) + ground[i0 - s] * t; if (i1 + s < n) ground[i1 + s] = padY * (1 - t) + ground[i1 + s] * t; }
     const sx = cfg.start === 'center' ? W / 2 : 20 + R() * (W - 40);
+    // hover point for the hover and round-trip plans (own random stream, so the rest of the mission is unchanged)
+    let way = null;
+    if (cfg.plan === 'hover' || cfg.plan === 'round') {
+      const P = rng((seed ^ 0x2545f491) >>> 0), dir = P() < 0.5 ? -1 : 1, off = 40 + P() * 80;
+      let wx = padX + dir * off; if (wx < 25 || wx > W - 25) wx = padX - dir * off; wx = Math.max(25, Math.min(W - 25, wx));
+      let gmax = -1e9; for (let x = wx - 12; x <= wx + 12; x += step) { const i = Math.max(0, Math.min(n - 1, Math.round(x / step))); gmax = Math.max(gmax, ground[i]); }
+      way = { x: wx, y: Math.min(WORLD.H - 30, gmax + 16 + P() * 16) };
+    }
     const wsign = R() < 0.5 ? -1 : 1;
     // the manager's physics shake-up: engine and turning strength vary a little per mission, and the sensors get a little noise (own random stream)
     let kT = 1, kR = 1, noise = 0;
     if (cfg.jitter > 0) { const J = rng((seed ^ 0x9e3779b9) >>> 0); kT = 1 + cfg.jitter * 1.5 * (2 * J() - 1); kR = 1 + cfg.jitter * 2 * (2 * J() - 1); noise = cfg.jitter * 0.4; }
     return {
-      seed, step, ground, padX, padW, padY, W, H: WORLD.H, body, g, terrain: terr, windKey, kT, kR, noise,
-      start: Object.assign({ x: sx, y: 108, vy: -2 }, startPush(cfg, R, slot)),
+      seed, step, ground, padX, padW, padY, W, H: WORLD.H, body, g, terrain: terr, windKey, kT, kR, noise, way, plan: cfg.plan || 'land',
+      start: cfg.plan === 'round' ? { x: padX, y: padY + 2, vx: 0, vy: 0, a: 0 } : Object.assign({ x: sx, y: 108, vy: -2 }, startPush(cfg, R, slot)),
       wind: { base: wsign * wind.base * (0.5 + 0.5 * R()), gust: wind.gust, ph: R() * 6 }
     };
   }
@@ -124,7 +132,9 @@
   // ---------- lander ----------
   function newShip(m, brain, cfg) {
     const s = m.start;
-    return { x: s.x, y: s.y, vx: s.vx, vy: s.vy, a: s.a, w: 0, fuel: cfg.fuel * (cfg.fuelX || 1), t: 0, thr: 0, rot: 0, brain,
+    const plan = m.plan || 'land';
+    return { x: s.x, y: s.y, vx: s.vx, vy: s.vy, a: s.a, w: 0, fuel: cfg.fuel * (cfg.fuelX || 1) * (plan === 'round' ? 1.6 : 1), t: 0,
+      phase: plan === 'land' ? 2 : 0, air: plan !== 'round', hold: 0, maxHold: 0, bestD: 1e9, gate: false, thr: 0, rot: 0, brain,
       state: 'flying', impact: 0, up: 0, mem: new Array(cfg.memory).fill(0), radar: null, lastIn: null, burn: 0 };
   }
   // what the pilot can sense: pad direction and height, own motion and attitude, fuel, a downward radar fan
@@ -136,7 +146,8 @@
       rays.push(d);
     }
     s.radar = rays;
-    const x = [(m.padX - s.x) / 100, (s.y - m.padY) / 100, s.vx / 20, s.vy / 20, Math.sin(s.a), Math.cos(s.a), s.w / 2, s.fuel / Math.max(0.01, cfg.fuel)];
+    const tx = s.phase < 2 && m.way ? m.way.x : m.padX, ty = s.phase < 2 && m.way ? m.way.y : m.padY;   // the target: the hover point until the hover is done, then the pad
+    const x = [(tx - s.x) / 100, (s.y - ty) / 100, s.vx / 20, s.vy / 20, Math.sin(s.a), Math.cos(s.a), s.w / 2, s.fuel / Math.max(0.01, cfg.fuel)];
     if (cfg.gravSensor) x.push(m.g / 10);
     for (const d of rays) x.push(d / 120);
     if (cfg.windSensor) x.push(windAt(m, s.t) / 10);
@@ -163,23 +174,43 @@
     s.vy += (Math.cos(s.a) * thr * Tmax - G) * dt;
     s.x += s.vx * dt; s.y += s.vy * dt; s.t += dt;
     if (Math.cos(s.a) > 0.8) s.up += dt;   // time spent roughly upright
+    if (!s.air && s.y - m.padY > 4) s.air = true;
+    if (s.phase < 2 && m.way) {   // fly to the hover point and hold still there for 3 s
+      const d = Math.hypot(s.x - m.way.x, s.y - m.way.y); s.bestD = Math.min(s.bestD, d);
+      if (d < 5 && Math.hypot(s.vx, s.vy) < 1.5) s.hold += dt; else s.hold = 0;
+      s.maxHold = Math.max(s.maxHold, s.hold);
+      if (s.hold >= 3) { if (m.plan === 'hover') { s.state = 'landed'; return; } s.phase = 2; }
+    }
+    if (s.phase === 2) { const alt = s.y - m.padY; if (alt > 2.5 && alt < 10 && Math.abs(s.x - m.padX) < m.padW / 2 && Math.abs(s.vx) < 0.5 && Math.abs(s.vy) < 1.5) s.gate = true; }   // paused above the pad before the final drop
     // touchdown: legs 2 m either side, 2 m below the centre (rotated with the ship)
     const c = Math.cos(s.a), sn = Math.sin(s.a);
     const legs = [[-2, -2], [2, -2]].map(([lx, ly]) => [s.x + lx * c - ly * sn, s.y + lx * sn + ly * c]);
     const touch = legs.some(([lx, ly]) => ly <= groundAt(m, lx)) || s.y - 0.5 <= groundAt(m, s.x);
-    if (touch) {
+    if (touch && !s.air) {   // still sitting on the pad before take-off
+      if (s.y < m.start.y) s.y = m.start.y; s.vy = Math.max(0, s.vy); s.vx = 0; s.w *= 0.5; s.a *= 0.9;
+      if (s.t > 8) s.state = 'timeout';
+    } else if (touch) {
       s.impact = Math.hypot(s.vx, s.vy);
       const lim = landLimits(cfg), tl = Math.abs(Math.atan2(sn, c));
       const soft = -s.vy < lim.vy && Math.abs(s.vx) < lim.vx && tl < lim.ang;
       s.touchQ = Math.min(1, lim.vy / Math.max(0.01, -s.vy)) * Math.min(1, lim.vx / Math.max(0.01, Math.abs(s.vx))) * Math.min(1, lim.ang / Math.max(0.001, tl));   // how close to a soft touchdown
       const onPad = legs.every(([lx]) => Math.abs(lx - m.padX) <= m.padW / 2);
       s.state = soft && onPad ? (Math.abs(s.x - m.padX) <= targetTol(cfg) ? 'landed' : 'missed') : soft ? 'offpad' : 'crashed';
+      if (s.phase < 2 && s.state !== 'crashed') s.state = 'offpad';   // came down before doing the hover
     } else if (s.x < 0 || s.x > m.W || s.y > m.H) s.state = 'lost';   // leaving the visible area counts as flying off
-    else if (s.t >= cfg.maxTime) s.state = 'timeout';
+    else if (s.t >= cfg.maxTime * (m.plan === 'round' ? 1.6 : 1)) s.state = 'timeout';
   }
 
   // Score for one flight. Landing is worth far more than anything else; crashing close and slow beats crashing far and fast.
   function score(m, cfg, s) {
+    const plan = m.plan || 'land', wh = cfg.wHover != null ? cfg.wHover : 1;
+    const pre = () => 300 * (1 - Math.min(1, s.bestD / 100)) + 300 * Math.min(1, s.maxHold / 3);   // getting to the hover point, then holding there
+    const gate = () => s.gate ? (s.state === 'landed' ? 80 : s.state === 'crashed' ? 50 * Math.max(0, 1 - Math.abs(s.x - m.padX) / 120) ** 2 : 30) * wh : 0;
+    if (plan === 'hover') return s.state === 'landed' ? 1000 + 100 * (1 - s.t / Math.max(1, cfg.maxTime)) : pre();
+    if (plan === 'round') return s.phase < 2 ? pre() : 600 + 0.6 * (landScore(m, cfg, s) + gate());
+    return landScore(m, cfg, s) + gate();
+  }
+  function landScore(m, cfg, s) {
     const d = Math.min(1, Math.abs(s.x - m.padX) / 120), tilt = Math.min(1, Math.abs(Math.atan2(Math.sin(s.a), Math.cos(s.a))));
     const near = 1 - d, slow = 1 / (1 + s.impact / 4);   // keeps rewarding every bit of slowing, even at high speed
     const upright = 150 * s.up / Math.max(1, s.t);           // tumbling end over end is not flying
@@ -195,6 +226,13 @@
 
   // ---------- hand-tuned autopilot (PID-style), for comparison ----------
   function autopilot(m, s, cfg) {
+    if (s.phase < 2 && m.way) {   // go to the hover point and hold there
+      const G = m.g, Tmax = 2.4 * G, dx = m.way.x - s.x, dy = m.way.y - s.y, clear = s.radar ? Math.min(...s.radar) : 100;
+      const vxT = Math.max(-6, Math.min(6, dx * 0.4)), aT = Math.max(-0.4, Math.min(0.4, -(vxT - s.vx) * 0.35));
+      const rot = Math.max(-1, Math.min(1, (aT - s.a) * 4 - s.w * 2.5));
+      const vyT = Math.max(-3, Math.min(3, dy * 0.6 + (clear < 12 ? (12 - clear) * 0.5 : 0)));
+      return [Math.max(0, Math.min(1, (G + (vyT - s.vy) * 1.8) / (Tmax * Math.max(0.3, Math.cos(s.a))))), rot];
+    }
     const G = m.g, Tmax = 2.4 * G, dx = m.padX - s.x, alt = s.y - m.padY;
     const clear = s.radar ? Math.min(...s.radar) : 100;                           // closest ground in the radar fan
     const vMax = Math.min(10, Math.sqrt(2 * 0.5 * G * 2.4 * 0.35 * Math.abs(dx)) + 0.5);
@@ -526,6 +564,7 @@
   const WINDMAX = { off: 0, light: 0.5, gusty: 1, random: 1 };   // goal wind as a strength dial (light is about half of gusty)
   // gravity widens as a band (always keeping the easy end), wind strength rises in small steps
   const STAGES = [   // one new thing per stage where possible; T is the stage's time limit
+    { name: 'Hover practice', set: { push: 0, g: [1.5, 1.75], wind: 0, terrain: 'flat', padW: 26, scen: 4, T: 30, plan: 'hover' }, pass: 75 },
     { name: 'Moon practice', set: { push: 0, g: [1.5, 1.75], wind: 0, terrain: 'flat', padW: 26, scen: 4, T: 45 }, pass: 85 },
     { name: 'Light worlds', set: { push: 0.5, g: [1.3, 1.9], wind: 0, terrain: 'hills', padW: 22, scen: 6, T: 45 }, pass: 80 },
     { name: 'Light winds', set: { push: 0.5, g: [1.3, 1.9], wind: 0.5, terrain: 'hills', padW: 22, scen: 6, T: 55 }, pass: 75 },
@@ -538,23 +577,25 @@
     { name: 'Full gusts', set: { push: 1, g: [1.3, 9.81], wind: 1, terrain: 'random', padW: 16, scen: 8, T: 55 }, pass: 60 },
     { name: 'Precision', set: { push: 1, g: [1.3, 9.81], wind: 1, terrain: 'random', padW: 16, scen: 8, T: 55, acc: 'half' }, pass: 50 },
   ];
-  const TOUCH_AT = { 'Moon practice': 0, 'Light worlds': 0.25, 'Light winds': 0.25, 'Full push': 0.5, 'A little heavier': 0.5, 'Mars weight': 0.75, 'Heavier still': 0.75 };   // touchdown strictness eases in; later stages use the goal's
-  const GOAL_DEFAULTS = { touch: 1, scen: 3, pop: 50, mutRate: 0.12, wFuel: 1, wSoft: 1, maxTime: 60 };
-  const MKEYS = ['gRange', 'gravity', 'terrain', 'wind', 'windMax', 'padW', 'acc', 'pushMax', 'touch'];
+  const ROUND_FROM = ['Full push', 'A little heavier', 'Mars weight', 'Heavier still', 'All gravities', 'Rough ground', 'Full gusts', 'Precision'];   // round-trip goals switch to round trips from 'Full push' on
+  const TOUCH_AT = { 'Hover practice': 0, 'Moon practice': 0, 'Light worlds': 0.25, 'Light winds': 0.25, 'Full push': 0.5, 'A little heavier': 0.5, 'Mars weight': 0.75, 'Heavier still': 0.75 };   // touchdown strictness eases in; later stages use the goal's
+  const GOAL_DEFAULTS = { plan: 'land', touch: 1, scen: 3, pop: 50, mutRate: 0.12, wFuel: 1, wSoft: 1, maxTime: 60 };
+  const MKEYS = ['gRange', 'gravity', 'terrain', 'wind', 'windMax', 'padW', 'acc', 'pushMax', 'touch', 'plan'];
   // the ladder never asks for more than the goal: each step is the easier of the stage and the goal
   function buildLadder(goal) {
     goal = Object.assign({}, GOAL_DEFAULTS, goal);
     const gHi = goal.gravity === 'random' ? 9.81 : GRAVITY[goal.gravity].g, wMax = WINDMAX[goal.wind];
     const base = { pop: goal.pop, mutRate: goal.mutRate, wFuel: 0, wSoft: 0 };   // fuel and soft-touchdown rewards wait for the polish stage
     const key = s => JSON.stringify(MKEYS.map(k => s[k]));
-    const gset = { gRange: null, pushMax: null, start: goal.start || 'random', gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, windMax: null, padW: goal.padW, acc: goal.acc, touch: +goal.touch, scen: goal.gravity === 'random' ? Math.max(8, goal.scen) : Math.max(4, goal.scen), maxTime: goal.maxTime };
+    const gset = { gRange: null, pushMax: null, start: goal.start || 'random', gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, windMax: null, padW: goal.padW, acc: goal.acc, touch: +goal.touch, plan: goal.plan, scen: goal.gravity === 'random' ? Math.max(8, goal.scen) : Math.max(4, goal.scen), maxTime: goal.maxTime };
     const out = [];
     for (const s of STAGES) {
       if (s.set.acc === 'half' && !(goal.acc > 0)) continue;
       const hi = Math.min(s.set.g[1], gHi), lo = Math.min(s.set.g[0], hi);
       const set = { gRange: [lo, hi], start: goal.start || 'random', pushMax: goal.start === 'center' ? 0 : (s.set.push != null ? s.set.push : 1), gravity: 'random', terrain: RANK.terrain[s.set.terrain] > RANK.terrain[goal.terrain] ? goal.terrain : s.set.terrain,
         wind: 'random', windMax: Math.min(s.set.wind, wMax), padW: Math.max(s.set.padW, goal.padW), acc: s.set.acc === 'half' ? Math.round(goal.acc / 2) : 0,
-        scen: s.set.scen, maxTime: Math.min(s.set.T || 45, goal.maxTime), touch: Math.min(TOUCH_AT[s.name] != null ? TOUCH_AT[s.name] : 1, +goal.touch) };   // calm landings take under 45 s; with wind, allow more
+        scen: s.set.scen, maxTime: Math.min(s.set.T || 45, goal.maxTime), touch: Math.min(TOUCH_AT[s.name] != null ? TOUCH_AT[s.name] : 1, +goal.touch),
+        plan: s.set.plan || (goal.plan === 'round' && ROUND_FROM.includes(s.name) ? 'round' : 'land') };   // calm landings take under 45 s; with wind, allow more
       if (out.length && key(out[out.length - 1].set) === key(set)) continue;
       out.push({ name: s.name, set: Object.assign(set, base), pass: s.pass });
     }
@@ -631,7 +672,7 @@
   // the realistic test: every world and ground, wind only where there is air, realistic touchdown, full starting drift; pad and accuracy from the goal
   function realCfg(c, goal) {
     return Object.assign({}, c, PLAIN, { gravity: 'random', terrain: 'random', wind: 'random', realWind: true, touch: 1, start: 'random', gRange: null, windMax: null, pushMax: null,
-      padW: goal && goal.padW != null ? goal.padW : c.padW, acc: goal && goal.acc != null ? goal.acc : c.acc, maxTime: goal && goal.maxTime ? goal.maxTime : c.maxTime });
+      plan: goal && goal.plan ? goal.plan : (c.plan || 'land'), padW: goal && goal.padW != null ? goal.padW : c.padW, acc: goal && goal.acc != null ? goal.acc : c.acc, maxTime: goal && goal.maxTime ? goal.maxTime : c.maxTime });
   }
   const BODY_NAME = b => GRAVITY[b] ? GRAVITY[b].name : b;
   function Manager(goal, passOv) {
