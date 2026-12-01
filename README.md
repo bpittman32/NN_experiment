@@ -26,9 +26,12 @@ A population of landers learns by evolution to touch down on a pad, sensing only
 - **Brain and training:** radar beams, optional wind sensor, layers, neuron type, memory; population, elites, mutation, rewards for fuel left and soft touchdowns.
 - Live telemetry against the landing limits, the leader's neurons, charts of landing rate and how flights ended.
 - **Full-screen view** of just the flight display, which keeps the screen on. A corner badge shows the time left in the flight and the landing rate over the last 10 flights. Each world has its own sky and ground: Earth seen from the Moon, Jupiter over Europa and Io (with Io's volcanic plume), Saturn through Titan's haze, soft layered hills and valley mist, rocks and craters, exhaust dust, explosions and touchdown effects.
-- **Manager** (switch on or off): a coach that runs training for you. Gravity widens as a band from around the Moon's up to Earth's, wind strength and the starting push rise in small steps, every generation flies an even spread of the current range, and every 10 generations the best brain flies 64 set missions: that test decides when to move up (pass marks adjustable per stage), polish, shake things up (bigger population, more mutation) or restore the best brain. Fuel and soft-landing rewards wait for a final polish stage. In a side-by-side test from scratch it reached 90 % on fully random worlds, ground and wind, against 62 % for the first version and 83 % for the autopilot. Every decision is logged.
+- **Touchdown:** realistic by default (straight down: under 2.5 m/s falling, 0.3 m/s sideways and 4° tilt), or the standard looser limits.
+- **Training methods:** fixed-shape brains, or NEAT, where brains grow their own neurons and wiring.
+- **Manager** (switch on or off): a coach that runs training for you, aiming at everything random or at your Mission settings. It climbs a ladder of stages (gravity widening as a band, wind, starting push and touchdown strictness rising in small steps, with review missions from earlier stages), and every 10 generations tests the best brain on 128 set missions to decide when to move up. When progress stalls it runs a trial of one change (missions per brain, population, mutation rate and size, elites, parent pickiness, a bigger brain or a memory neuron, reward weights, weak-spot practice, replaying failed missions, a narrower practice pad, small random changes to the physics, less fuel and time, scoring on steadiness, a tune-up around the champion, separate groups, or NEAT's growth, species and patience), keeps it if the tests rise and undoes it if not, and keeps score of what works. Goal champions are re-scored on fresh missions so their scores aren't flattered. From scratch, 20 minutes reached about 93 % on fresh fully random missions (standard touchdown). Every decision is logged.
+- **Realistic test:** every world and ground, wind only on worlds with air, realistic touchdown. Run it any time with a breakdown by world, wind and ground; the manager also shows it alongside its own test, so you can train harder than real use and see how it carries over.
 - A mini chart of how flights ended shows in full screen.
-- **Compare** flies your best brain and a hand-written PID-style autopilot on the same missions. Claude's world-tour pilot (random world, terrain and wind) lands about 88 % against the autopilot's 83 %.
+- **Compare** flies your best brain and a hand-written PID-style autopilot on the same missions. Under standard touchdown, Claude's world-tour pilot (random world, terrain and wind) lands about 88 % against the autopilot's 95 %; under realistic touchdown the autopilot lands about 61 %.
 
 Every settings tab has a two-tap reset to defaults. Each experiment saves its progress in the browser on each device. Copy a brain to move it between devices.
 
@@ -37,3 +40,13 @@ Every settings tab has a two-tap reset to defaults. Each experiment saves its pr
 - `src/race/`: Race Lab simulation (`sim.js`), page source and build script, headless trainers and experiments, pretrained drivers.
 - `src/mines/`: Mine Lab engine and learners (`ms.js`), page source and build script, training scripts, Claude's trained brain.
 - `src/landers/`: Lander Lab physics, evolution and autopilot (`lander.js`), page source and build script, training script, Claude's three pilots.
+
+## Arena Lab (`arena/`)
+
+A squad of ships learns tactics with **NEAT** (NeuroEvolution of Augmenting Topologies): each brain starts with a few wires, and mutations add connections or split them with new neurons, so the networks grow as they learn. Similar brains form species that compete mostly among themselves, which protects new structures while they tune up.
+
+- The whole population flies together each round against roaming sentry turrets, collecting energy orbs.
+- **Goals** sliders set what the squad is rewarded for: collecting, fighting, staying safe, sticking together.
+- Four arenas, adjustable sentries, orbs and round length; NEAT settings (population, target species, mutation rates, crossover, stagnation).
+- **Brain** tab: the leader's network drawn live, with every species listed. **Charts**: species over time, score, what the squad does, brain size.
+- Full screen with keep-screen-on, and progress saved on the device.

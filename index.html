@@ -38,7 +38,7 @@ a.card:focus-visible{outline:3px solid #ffd21f;outline-offset:3px}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .tags span{font-size:13px;color:var(--mute);border:1px solid var(--edge);border-radius:999px;padding:2px 10px}
 .go{margin-top:auto;padding-top:10px;font-weight:600}
-.race .go{color:#ffd21f}.mine .go{color:#ff6a5e}.lander .go{color:#ffcf4a}
+.race .go{color:#ffd21f}.mine .go{color:#ff6a5e}.lander .go{color:#ffcf4a}.arena .go{color:#ff5ad9}
 .foot{margin-top:26px;font-size:14px;color:var(--mute)}
 .foot a{color:var(--mute)}
 @media(prefers-reduced-motion:reduce){a.card{transition:none}}
@@ -47,7 +47,7 @@ a.card:focus-visible{outline:3px solid #ffd21f;outline-offset:3px}
 <body>
 <div class="wrap">
   <h1>Neural network experiments</h1>
-  <p class="lead">Small neural networks learning to drive, sweep mines and land on the Moon, live in your browser. Each experiment saves its progress on this device.</p>
+  <p class="lead">Small neural networks learning to drive, sweep mines, land on other worlds and fight as a squad, live in your browser. Each experiment saves its progress on this device.</p>
   <div class="cards">
     <a class="card race" href="race/">
       <span class="pic"><svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -99,6 +99,32 @@ a.card:focus-visible{outline:3px solid #ffd21f;outline-offset:3px}
         <p>A swarm of landers learns to touch down on eight worlds by evolution, then takes on a hand-tuned autopilot.</p>
         <span class="tags"><span>Evolution</span><span>8 worlds</span><span>Wind and terrain</span><span>Beats the autopilot on random worlds</span></span>
         <span class="go">Open Lander Lab →</span>
+      </span>
+    </a>
+    <a class="card arena" href="arena/">
+      <span class="pic"><svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs><radialGradient id="afl" cx="50%" cy="50%" r="70%"><stop offset="0" stop-color="#15234a"/><stop offset="1" stop-color="#060a19"/></radialGradient>
+        <radialGradient id="aorb"><stop offset="0" stop-color="#fff3c0"/><stop offset=".35" stop-color="#ffd34a" stop-opacity=".8"/><stop offset="1" stop-color="#ffd34a" stop-opacity="0"/></radialGradient>
+        <radialGradient id="ared"><stop offset="0" stop-color="#ff6a5a" stop-opacity=".7"/><stop offset="1" stop-color="#ff3b3b" stop-opacity="0"/></radialGradient></defs>
+        <rect width="400" height="220" fill="#03050b"/><rect x="10" y="10" width="380" height="200" rx="12" fill="url(#afl)" stroke="#47e6ff" stroke-width="1.5"/>
+        <g stroke="#47e6ff" stroke-opacity=".08"><path d="M50 10V210M90 10V210M130 10V210M170 10V210M210 10V210M250 10V210M290 10V210M330 10V210M370 10V210M10 50H390M10 90H390M10 130H390M10 170H390"/></g>
+        <circle cx="200" cy="110" r="24" fill="#22305a" stroke="#78f0ff" stroke-width="1.5"/><circle cx="110" cy="62" r="15" fill="#22305a" stroke="#78f0ff" stroke-width="1.2"/><circle cx="300" cy="160" r="15" fill="#22305a" stroke="#78f0ff" stroke-width="1.2"/>
+        <rect x="285" y="45" width="60" height="16" rx="3" fill="#26355f" stroke="#ff8ae6" stroke-width="1.2"/>
+        <circle cx="330" cy="105" r="26" fill="url(#ared)"/><path d="M330 93l10.4 6v12l-10.4 6-10.4-6v-12z" fill="#34141c" stroke="#ff5a5a" stroke-width="1.5"/><line x1="330" y1="105" x2="312" y2="98" stroke="#41495e" stroke-width="4"/>
+        <g><circle cx="150" cy="160" r="12" fill="url(#aorb)"/><circle cx="250" cy="60" r="12" fill="url(#aorb)"/><circle cx="60" cy="150" r="12" fill="url(#aorb)"/></g>
+        <line x1="268" y1="114" x2="300" y2="108" stroke="#aaf4ff" stroke-width="2.5" stroke-linecap="round"/><line x1="312" y1="99" x2="282" y2="86" stroke="#ff7a5a" stroke-width="2.5" stroke-linecap="round"/>
+        <g stroke-linecap="round" stroke-width="3" opacity=".35"><line x1="225" y1="124" x2="250" y2="120" stroke="#47e6ff"/><line x1="140" y1="104" x2="160" y2="120" stroke="#ff5ad9"/><line x1="60" y1="100" x2="80" y2="85" stroke="#7dff7a"/></g>
+        <g transform="translate(262 116) rotate(-12)"><path d="M10 0L-7 6-3.5 0-7-6Z" fill="#47e6ff" stroke="#c8f8ff"/></g>
+        <g transform="translate(130 96) rotate(40)"><path d="M10 0L-7 6-3.5 0-7-6Z" fill="#ff5ad9" stroke="#ffc8f2"/></g>
+        <g transform="translate(88 78) rotate(-35)"><path d="M10 0L-7 6-3.5 0-7-6Z" fill="#7dff7a" stroke="#d8ffd6"/></g>
+        <g transform="translate(180 170) rotate(160)"><path d="M10 0L-7 6-3.5 0-7-6Z" fill="#47e6ff" stroke="#c8f8ff"/></g>
+        <circle cx="262" cy="116" r="15" fill="none" stroke="#ffd34a" stroke-dasharray="4 3"/>
+      </svg></span>
+      <span class="body">
+        <h2>Arena Lab</h2>
+        <p>A squad of NEAT brains evolves tactics against sentry turrets, growing its own wiring as it learns. You choose what it's rewarded for.</p>
+        <span class="tags"><span>NEAT</span><span>Growing networks</span><span>Species</span><span>4 arenas</span></span>
+        <span class="go">Open Arena Lab →</span>
       </span>
     </a>
   </div>
