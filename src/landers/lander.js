@@ -80,8 +80,8 @@
       const P = rng((seed ^ 0x2545f491) >>> 0), dir = P() < 0.5 ? -1 : 1, off = 40 + P() * 80;
       let wx = padX + dir * off; if (wx < 25 || wx > W - 25) wx = padX - dir * off; wx = Math.max(25, Math.min(W - 25, wx));
       let gmax = -1e9; for (let x = wx - 12; x <= wx + 12; x += step) { const i = Math.max(0, Math.min(n - 1, Math.round(x / step))); gmax = Math.max(gmax, ground[i]); }
-      way = { x: wx, y: Math.min(WORLD.H - 30, gmax + 16 + P() * 16) };
-      if (cfg.plan === 'hover' && cfg.from === 'pad' && cfg.hoverAt === 'pad') way = { x: padX, y: padY + 12 };   // take off and hold 12 m above the pad
+      way = { x: wx, y: Math.min(WORLD.H - 30, gmax + (cfg.plan === 'hover' && cfg.hoverH ? cfg.hoverH : 16 + P() * 16)) };
+      if (cfg.plan === 'hover' && cfg.from === 'pad' && cfg.hoverAt === 'pad') way = { x: padX, y: padY + (cfg.hoverH || 12) };   // take off and hold above the pad
       else if (cfg.plan === 'hover' && cfg.from !== 'pad') {   // hover missions from the sky: a point below and near the start, so the first job is just to stop and hold
         const hx = Math.max(20, Math.min(W - 20, sx + (P() * 2 - 1) * 30)), i = Math.max(0, Math.min(n - 1, Math.round(hx / step)));
         way = { x: hx, y: Math.max(ground[i] + 16, 108 - 20 - P() * 25) };
@@ -139,7 +139,7 @@
     const s = m.start;
     const plan = m.plan || 'land';
     return { x: s.x, y: s.y, vx: s.vx, vy: s.vy, a: s.a, w: 0, fuel: cfg.fuel * (cfg.fuelX || 1) * (plan === 'round' ? 1.6 : 1), t: 0,
-      phase: plan === 'land' ? 2 : 0, air: !m.start.onPad, hold: 0, maxHold: 0, nearT: 0, bestD: 1e9, gate: false, thr: 0, rot: 0, brain,
+      phase: plan === 'land' ? 2 : 0, air: !m.start.onPad, inT: 0, qT: 0, wStart: null, hold: 0, maxHold: 0, nearT: 0, bestD: 1e9, gate: false, thr: 0, rot: 0, brain,
       state: 'flying', impact: 0, up: 0, mem: new Array(cfg.memory).fill(0), radar: null, lastIn: null, burn: 0 };
   }
   // what the pilot can sense: pad direction and height, own motion and attitude, fuel, a downward radar fan
@@ -181,14 +181,24 @@
     s.vy += (Math.cos(s.a) * thr * Tmax - G) * dt;
     s.x += s.vx * dt; s.y += s.vy * dt; s.t += dt;
     if (Math.cos(s.a) > 0.8) s.up += dt;   // time spent roughly upright
-    if (!s.air && s.y - m.padY > 4) s.air = true;
+    if (!s.air && s.y - m.start.y > 1) s.air = true;   // lifted off the pad
     if (s.phase < 2 && m.way) {   // fly to the hover point and hold still there for 3 s
       const d = Math.hypot(s.x - m.way.x, s.y - m.way.y); s.bestD = Math.min(s.bestD, d); if (d < 12 && s.air) s.nearT += dt * (1 - d / 12) / (1 + Math.hypot(s.vx, s.vy) / 3) * Math.max(0, Math.cos(s.a)) ** 4;   // only counts while upright
       const tilt = Math.abs(Math.atan2(Math.sin(s.a), Math.cos(s.a)));
       // a real hover: close to the point, nearly still, upright (under 10° of tilt) and not spinning
       if (s.air && d < (cfg.holdR || 4) && Math.hypot(s.vx, s.vy) < (cfg.holdV || 1) && tilt < (cfg.holdTilt || 0.17) && Math.abs(s.w) < 0.5) s.hold += dt; else s.hold = 0;
       s.maxHold = Math.max(s.maxHold, s.hold);
-      if (s.hold >= 3) { if (m.plan === 'hover') { s.state = 'landed'; return; } s.phase = 2; }
+      if (m.plan === 'hover') {
+        // a hover flight: the clock starts the first time it is in the window, then every moment inside scores,
+        // more for being closer, stiller and more level. Held = in the window at least 80 % of the time.
+        const R = cfg.holdR || 4, V = cfg.holdV || 1, Tl = cfg.holdTilt || 0.17, W = cfg.holdFor || 15, v = Math.hypot(s.vx, s.vy);
+        const inWin = s.air && d < R && v < V && tilt < Tl && Math.abs(s.w) < 0.5;
+        if (inWin && s.wStart == null) s.wStart = s.t;
+        if (s.wStart != null) {
+          if (inWin) { s.inT += dt; s.qT += dt * (0.4 + 0.6 * ((1 - d / R) + (1 - v / V) + (1 - tilt / Tl)) / 3); }
+          if (s.t - s.wStart >= W) { s.state = s.inT >= 0.8 * W ? 'held' : 'drift'; return; }
+        }
+      } else if (s.hold >= 3) s.phase = 2;
     }
     if (s.phase === 2) { const alt = s.y - m.padY; if (alt > 2.5 && alt < 10 && Math.abs(s.x - m.padX) < m.padW / 2 && Math.abs(s.vx) < 0.5 && Math.abs(s.vy) < 1.5) s.gate = true; }   // paused above the pad before the final drop
     // touchdown: legs 2 m either side, 2 m below the centre (rotated with the ship)
@@ -215,7 +225,10 @@
     const plan = m.plan || 'land', wh = cfg.wHover != null ? cfg.wHover : 1;
     const pre = () => 250 * (1 - Math.min(1, s.bestD / 100)) + 200 * Math.min(1, s.nearT / 4) + 300 * Math.min(1, s.maxHold / 3);   // getting to the hover point, lingering slowly near it, then holding there
     const gate = () => s.gate ? (s.state === 'landed' ? 80 : s.state === 'crashed' ? 50 * Math.max(0, 1 - Math.abs(s.x - m.padX) / 120) ** 2 : 30) * wh : 0;
-    if (plan === 'hover') return s.state === 'landed' ? 1000 + 100 * (1 - s.t / Math.max(1, cfg.maxTime)) : pre();
+    if (plan === 'hover') {   // getting there, then every second held in the window, weighted by how steady it was
+      const W = cfg.holdFor || 15, reach = 200 * (1 - Math.min(1, s.bestD / 100)) + 100 * Math.min(1, s.nearT / 4);
+      return s.wStart == null ? reach : 300 + 500 * Math.min(1, s.inT / W) + 400 * Math.min(1, s.qT / W) - (s.state === 'crashed' ? 150 : 0);
+    }
     if (plan === 'round') return s.phase < 2 ? pre() : 600 + 0.6 * (landScore(m, cfg, s) + gate());
     return landScore(m, cfg, s) + gate();
   }
@@ -283,7 +296,7 @@
     if (saved && saved.w) ev.best = Float64Array.from(saved.w);
     ev.newGen = function () {
       ev.missions = missionSet(cfg, cfg.scen, R);
-      ev.k = 0; ev.tot = new Float64Array(cfg.pop); ev.sq = new Float64Array(cfg.pop); ev.ok = new Int32Array(cfg.pop); ev.fM = 0; ev.stats = { landed: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
+      ev.k = 0; ev.tot = new Float64Array(cfg.pop); ev.sq = new Float64Array(cfg.pop); ev.ok = new Int32Array(cfg.pop); ev.fM = 0; ev.stats = { landed: 0, held: 0, drift: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
       ev.startMission();
     };
     ev.startMission = function () { ev.m = ev.missions[ev.k]; ev.ships = ev.brains.map(b => newShip(ev.m, b, cfg)); };
@@ -294,7 +307,7 @@
       ev.ships.forEach((s, i) => {
         const sc = score(ev.m, cfg, s); ev.tot[i] += sc; ev.sq[i] += sc * sc;
         const st = ev.stats; st[s.state]++; st.n++;
-        if (!ev.m.rev) { st.fN = (st.fN || 0) + 1; if (s.state === 'landed') { st.fOk = (st.fOk || 0) + 1; ev.ok[i]++; } }
+        if (!ev.m.rev) { st.fN = (st.fN || 0) + 1; if (s.state === 'landed' || s.state === 'held') { st.fOk = (st.fOk || 0) + 1; ev.ok[i]++; } }
         if (s.state === 'landed') { st.impact += s.impact; st.fuel += s.fuel / Math.max(0.01, cfg.fuel); }
       });
       if (!ev.m.rev) ev.fM++;
@@ -305,7 +318,7 @@
     ev.breed = function () {
       const n = cfg.pop, order = Array.from(ev.tot.keys()).sort((a, b) => ev.tot[b] - ev.tot[a]), st = ev.stats;
       const rec = { gen: ev.gen, best: ev.tot[order[0]] / cfg.scen, avg: ev.tot.reduce((s, v) => s + v, 0) / n / cfg.scen,
-        landPct: 100 * st.landed / st.n, missPct: 100 * st.missed / st.n, crashPct: 100 * st.crashed / st.n, offPct: 100 * st.offpad / st.n, timePct: 100 * (st.timeout + st.lost) / st.n,
+        landPct: 100 * st.landed / st.n, heldPct: 100 * st.held / st.n, driftPct: 100 * st.drift / st.n, missPct: 100 * st.missed / st.n, crashPct: 100 * st.crashed / st.n, offPct: 100 * st.offpad / st.n, timePct: 100 * (st.timeout + st.lost) / st.n,
         impact: st.landed ? st.impact / st.landed : null, fuel: st.landed ? 100 * st.fuel / st.landed : null, mut: ev.mutNow,
         cond: { gravity: cfg.gravity, terrain: cfg.terrain, wind: cfg.wind }, ...succ(ev, st) };
       ev.hist.push(rec); if (ev.hist.length > 5000) ev.hist.splice(0, ev.hist.length - 5000);
@@ -484,14 +497,14 @@
     if (N.champ) ev.best = compileNeat(N.champ, nI);
     ev.newGen = function () {
       ev.missions = missionSet(cfg, cfg.scen, R);
-      ev.k = 0; ev.tot = new Float64Array(ev.brains.length); ev.sq = new Float64Array(ev.brains.length); ev.ok = new Int32Array(ev.brains.length); ev.fM = 0; ev.stats = { landed: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
+      ev.k = 0; ev.tot = new Float64Array(ev.brains.length); ev.sq = new Float64Array(ev.brains.length); ev.ok = new Int32Array(ev.brains.length); ev.fM = 0; ev.stats = { landed: 0, held: 0, drift: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
       ev.startMission();
     };
     ev.startMission = function () { ev.m = ev.missions[ev.k]; ev.ships = ev.brains.map(b => newShip(ev.m, b, cfg)); };
     ev.flying = () => ev.ships.reduce((n, s) => n + (s.state === 'flying' ? 1 : 0), 0);
     ev.tick = function () { for (const s of ev.ships) step(ev.m, cfg, s, null); };
     ev.endMission = function () {
-      ev.ships.forEach((s, i) => { const sc = score(ev.m, cfg, s); ev.tot[i] += sc; ev.sq[i] += sc * sc; const st = ev.stats; st[s.state]++; st.n++; if (!ev.m.rev) { st.fN = (st.fN || 0) + 1; if (s.state === 'landed') { st.fOk = (st.fOk || 0) + 1; ev.ok[i]++; } } if (s.state === 'landed') { st.impact += s.impact; st.fuel += s.fuel / Math.max(0.01, cfg.fuel); } });
+      ev.ships.forEach((s, i) => { const sc = score(ev.m, cfg, s); ev.tot[i] += sc; ev.sq[i] += sc * sc; const st = ev.stats; st[s.state]++; st.n++; if (!ev.m.rev) { st.fN = (st.fN || 0) + 1; if (s.state === 'landed' || s.state === 'held') { st.fOk = (st.fOk || 0) + 1; ev.ok[i]++; } } if (s.state === 'landed') { st.impact += s.impact; st.fuel += s.fuel / Math.max(0.01, cfg.fuel); } });
       if (!ev.m.rev) ev.fM++;
       ev.k++;
       if (ev.k < cfg.scen) { ev.startMission(); return null; }
@@ -502,7 +515,7 @@
       const fit = steadyFit(ev.tot, ev.sq, cfg); N.genomes.forEach((g, i) => { g.fit = fit[i]; });
       const champ = N.genomes[bi];
       const rec = { gen: ev.gen, best: ev.tot[bi] / cfg.scen, avg: ev.tot.reduce((s, v) => s + v, 0) / n / cfg.scen,
-        landPct: 100 * st.landed / st.n, missPct: 100 * st.missed / st.n, crashPct: 100 * st.crashed / st.n, offPct: 100 * st.offpad / st.n, timePct: 100 * (st.timeout + st.lost) / st.n,
+        landPct: 100 * st.landed / st.n, heldPct: 100 * st.held / st.n, driftPct: 100 * st.drift / st.n, missPct: 100 * st.missed / st.n, crashPct: 100 * st.crashed / st.n, offPct: 100 * st.offpad / st.n, timePct: 100 * (st.timeout + st.lost) / st.n,
         impact: st.landed ? st.impact / st.landed : null, fuel: st.landed ? 100 * st.fuel / st.landed : null, mut: ev.mutNow,
         cond: { gravity: cfg.gravity, terrain: cfg.terrain, wind: cfg.wind }, ...succ(ev, st),
         nSpecies: N.species.length, hidden: champ.nodes.filter(x => x.t === 'h').length, conns: champ.conns.filter(c => c.on).length,
@@ -559,13 +572,13 @@
   }
   function bench(cfgIn, pilot, n, seed) {
     const cfg = Object.assign({}, DEFAULTS, cfgIn), R = rng(seed), L = layersFor(cfg);
-    const out = { landed: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n };
+    const out = { landed: 0, held: 0, drift: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n };
     for (let k = 0; k < n; k++) {
       const m = makeMission(cfg, Math.floor(R() * 1e9)), s = newShip(m, pilot === 'auto' ? null : pilot, cfg);
       while (s.state === 'flying') step(m, cfg, s, L, pilot === 'auto' ? autopilot : null);
       out[s.state]++; if (s.state === 'landed') { out.impact += s.impact; out.fuel += s.fuel / cfg.fuel; }
     }
-    out.landPct = 100 * out.landed / n; out.avgImpact = out.landed ? out.impact / out.landed : null; out.avgFuel = out.landed ? 100 * out.fuel / out.landed : null;
+    out.landPct = 100 * (out.landed + out.held) / n;   // a held hover counts as a success out.avgImpact = out.landed ? out.impact / out.landed : null; out.avgFuel = out.landed ? 100 * out.fuel / out.landed : null;
     return out;
   }
 
@@ -999,8 +1012,8 @@
   // Every step already passed keeps coming back in the practice mix, so nothing is forgotten.
   // ============================================================================================================
   const SKILLS = {
-    hoverPad: { name: 'Hover over the pad', plan: 'hover', from: 'pad', hoverAt: 'pad', T: 25 },
-    hoverTarget: { name: 'Hover at a target', plan: 'hover', from: 'pad', hoverAt: 'target', T: 40 },
+    hoverPad: { name: 'Hover over the pad', plan: 'hover', from: 'pad', hoverAt: 'pad', T: 45, heights: [3, 6, 12, 24] },
+    hoverTarget: { name: 'Hover at a target', plan: 'hover', from: 'pad', hoverAt: 'target', T: 60, heights: [6, 12, 24] },
     round: { name: 'Hover, then land', plan: 'round', T: 60 },
   };
   const COACH_DEFAULTS = { plan: 'round', gravity: 'random', terrain: 'random', wind: 'random', padW: 16, acc: 0, touch: 1, pass: 75, finalPass: 90 };
@@ -1018,7 +1031,7 @@
       let cond = { gRange: [1.62, 1.62], terrain: 'flat', windMax: 0 };   // exactly the Moon
       const push = (what, extra) => {
         const set = Object.assign({ plan: S.plan, from: S.from || null, hoverAt: S.hoverAt || null, gravity: 'random', wind: 'random', start: 'random', pushMax: 0, acc: 0,
-          padW: 30, touch: 0, holdR: 4, holdV: 1, holdTilt: 0.17, wCenter: landing ? 1 : 0, wFuel: 0, wSoft: 0, maxTime: S.T }, cond, extra || {});
+          padW: 30, touch: 0, holdR: 4, holdV: 1, holdTilt: 0.17, holdFor: 15, hoverH: S.heights ? S.heights[0] : null, heights: S.heights || null, wCenter: landing ? 1 : 0, wFuel: 0, wSoft: 0, maxTime: S.T }, cond, extra || {});
         set.scen = Math.min(8, 4 + (set.terrain !== 'flat' ? 1 : 0) + (set.windMax > 0 ? 1 : 0) + (set.gRange[1] > 1.75 ? 2 : 0));
         out.push({ skill: sk, name: `${S.name}: ${what}`, set });
       };
@@ -1049,19 +1062,21 @@
     const goal = Object.assign({}, COACH_DEFAULTS, goalIn), steps = coachSteps(goal);
     const C = Object.assign({ goal, step: 0, gens: 0, streak: 0, rates: [], fits: [], rem: null, remI: 0, total: 0, paused: false, passOv: {}, done: false }, saved || {});
     C.goal = goal; C.steps = steps; if (C.step >= steps.length) C.step = steps.length - 1;
-    const MK = ['gRange', 'gravity', 'terrain', 'wind', 'windMax', 'padW', 'acc', 'pushMax', 'touch', 'plan', 'from', 'hoverAt', 'holdR', 'holdV', 'holdTilt', 'start', 'maxTime'];
+    const MK = ['gRange', 'gravity', 'terrain', 'wind', 'windMax', 'padW', 'acc', 'pushMax', 'touch', 'plan', 'from', 'hoverAt', 'holdR', 'holdV', 'holdTilt', 'holdFor', 'start', 'maxTime'];
     const mk = x => { const o = {}; for (const k of MK) if (x[k] !== undefined) o[k] = x[k]; return o; };
     const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+    C.raiseAt = () => C.passOv.raise != null ? C.passOv.raise : 45;
     C.passFor = i => steps[i].final ? (C.passOv.final != null ? C.passOv.final : goal.finalPass) : (C.passOv.step != null ? C.passOv.step : goal.pass);
     C.review = i => {   // every step passed so far, the most recent ones a little more often
-      const prev = steps.slice(0, i).map(x => mk(x.set)), recent = prev.slice(-3);
+      const prev = steps.slice(0, i).map(x => Object.assign(mk(x.set), x.set.heights ? { hoverH: x.set.heights[x.set.heights.length - 1] } : {})), recent = prev.slice(-3);
       return { sets: prev.concat(recent, recent), next: null };
     };
     C.settings = function (i) {   // what to fly on step i
-      return Object.assign({}, steps[i].set, { review: C.review(i), reviewP: i === 0 ? 0 : (C.rem && C.rem.id === 'practice' ? 0.5 : 0.3), focus: null, replay: null, jitter: 0, steady: 0, islands: 1, local: false, fuelX: 1 });
+      const st = steps[i].set, H = st.heights ? st.heights[Math.min(C.hIdx || 0, st.heights.length - 1)] : null;
+      return Object.assign({}, st, H ? { hoverH: H } : {}, { review: C.review(i), reviewP: i === 0 ? 0 : (C.rem && C.rem.id === 'practice' ? 0.5 : 0.3), focus: null, replay: null, jitter: 0, steady: 0, islands: 1, local: false, fuelX: 1 });
     };
     C.enter = function (i, say) {
-      C.step = i; C.gens = 0; C.streak = 0; C.rates = []; C.fits = []; C.perf = []; C.rem = null; C.remI = 0; C.steady = 1;
+      C.step = i; C.hIdx = 0; C.hStreak = 0; C.gens = 0; C.streak = 0; C.rates = []; C.fits = []; C.perf = []; C.rem = null; C.remI = 0; C.steady = 1;
       if (say) say(`Step ${i + 1} of ${steps.length}: “${steps[i].name}”. Passes when ${C.passFor(i)} % of all ships succeed${steps[i].final ? ' and the best ship succeeds on every mission' : ''}, 10 generations in a row.`);
       const st = C.settings(i); if (C.base) Object.assign(st, C.base); return st;
     };
@@ -1072,7 +1087,17 @@
       const act = { log: [] }, say = t => act.log.push(t), S = steps[C.step];
       C.gens++; C.total++;
       const rate = rec.frontPct || 0; C.rates.push(rate); C.fits.push(rec.best || 0); if (C.rates.length > 400) { C.rates.shift(); C.fits.shift(); }
-      const pass = C.passFor(C.step), ok = rate >= pass && (!S.final || rec.bestPerfect);
+      const pass = C.passFor(C.step), H = S.set.heights, atTop = !H || (C.hIdx || 0) >= H.length - 1;
+      // hovering: once 45 % of all ships hold it for 10 generations in a row, the hover point doubles in height
+      if (!atTop) {
+        C.hStreak = rate >= C.raiseAt() ? (C.hStreak || 0) + 1 : 0;
+        if (C.hStreak >= 10) {
+          C.hIdx = (C.hIdx || 0) + 1; C.hStreak = 0; C.streak = 0; C.rates = []; C.fits = []; C.perf = []; C.gens = 0;
+          say(`${C.raiseAt()} % of ships held the hover 10 generations in a row: the hover point goes up to ${H[C.hIdx]} m.`);
+          act.set = Object.assign(C.settings(C.step), C.base || {}); return act;
+        }
+      }
+      const ok = atTop && rate >= pass && (!S.final || rec.bestPerfect);
       C.streak = ok ? C.streak + 1 : 0;
       if (C.streak >= 10) {
         if (S.final) { if (!C.done) say(`Goal reached: ${rate.toFixed(0)} % of all ships succeeding and the best ship perfect, 10 generations in a row.`); C.done = true; C.streak = 0; return act; }
@@ -1122,7 +1147,7 @@
       return act;
     };
     C.undo = function () { const u = C.rem ? C.rem.undo : {}; return Object.keys(u).length ? { tune: Object.assign({}, u) } : {}; };
-    C.save = () => ({ perf: C.perf, base: C.base, steady: C.steady, step: C.step, gens: C.gens, streak: C.streak, rates: C.rates.slice(-200), fits: C.fits.slice(-200), rem: C.rem, remI: C.remI, total: C.total, paused: C.paused, passOv: C.passOv, done: C.done });
+    C.save = () => ({ hIdx: C.hIdx, hStreak: C.hStreak, perf: C.perf, base: C.base, steady: C.steady, step: C.step, gens: C.gens, streak: C.streak, rates: C.rates.slice(-200), fits: C.fits.slice(-200), rem: C.rem, remI: C.remI, total: C.total, paused: C.paused, passOv: C.passOv, done: C.done });
     return C;
   }
 

@@ -153,7 +153,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
       <div class="stage" id="stage">
         <canvas id="cv"></canvas>
         <div class="fsbar"><button id="bFsWake" class="fsonly">Keep screen on</button><button id="bFull" aria-label="Full screen">⛶ Full screen</button></div>
-        <div class="hud"><div><span id="hGen">0</span><small>generation</small></div><div><span id="hMis">1/3</span><small>mission</small></div><div><span id="hFly">0</span><small>flying</small></div><div><span id="hLand">0</span><small>landed</small></div><div><span id="hMode">Evolving</span><small id="hCond">Moon</small></div></div>
+        <div class="hud"><div><span id="hGen">0</span><small>generation</small></div><div><span id="hMis">1/3</span><small>mission</small></div><div><span id="hFly">0</span><small>flying</small></div><div><span id="hLand">0</span><small>succeeded</small></div><div><span id="hMode">Evolving</span><small id="hCond">Moon</small></div></div>
       </div>
       <div class="ctl">
         <button id="bPlay" class="on play">Pause</button>
@@ -198,7 +198,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
         <h3>Steps</h3><ol class="ladder" id="mgrLadder"></ol>
         <h3>What it has done</h3><div class="mlog" id="mgrLog"><p>Nothing yet.</p></div>
         <details class="adv"><summary>How the coach works</summary>
-          <p class="note">Every flight starts with the ship sitting on the pad. The coach teaches three skills in order: take off and hover over the pad; take off and hover at a target; take off, hover at the target, then come back and land. Each skill starts on the Moon (flat ground, no wind), then rougher ground, then wind in four small steps, then heavier worlds in four steps. Then it goes back to the Moon for the next skill. Landing ends with the pad shrinking from 30 m to yours, a stricter touchdown and, if you set one, the target zone. Each step changes one thing.</p>
+          <p class="note">Every flight starts with the ship sitting on the pad. A hover counts while the ship is within 4 m of the point, under 1 m/s, under 10° of tilt and not spinning; once it first gets there a 15 s clock runs, every moment in the window scores (more for steadier), and it is “held” if it spent at least 80 % of the 15 s there. The hover point starts low (3 m over the pad, 6 m at a target) and doubles in height each time 45 % of all ships hold it 10 generations in a row. The coach teaches three skills in order: take off and hover over the pad; take off and hover at a target; take off, hover at the target, then come back and land. Each skill starts on the Moon (flat ground, no wind), then rougher ground, then wind in four small steps, then heavier worlds in four steps. Then it goes back to the Moon for the next skill. Landing ends with the pad shrinking from 30 m to yours, a stricter touchdown and, if you set one, the target zone. Each step changes one thing.</p>
           <p class="note">A step is passed when at least the pass mark of all the ships in a generation succeed on its missions, 10 generations in a row. The final goal (everything at once) needs 90 % of all ships and the best ship succeeding on every mission, 10 generations in a row. Both marks can be changed above. Every step already passed keeps coming back as 30 % of the missions, so nothing is forgotten. As the population gets close to the pass mark, the coach makes mutations gentler, so most ships end up carrying what works.</p>
           <p class="note">If a step shows no real progress for 100 generations, it tries one remedy at a time for 100 generations: more practice on the steps already passed, a bigger brain, a bigger population, more missions per brain, then bigger mutations for a while. A remedy that helps is kept; one that doesn't is undone (a brain it has grown keeps its size). A brand-new population always starts at generation 0.</p>
         </details>
@@ -208,7 +208,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 
       <section class="tab panel" id="t_charts" role="tabpanel">
         <div class="stats">
-          <div><div class="num" id="sLand">–</div><div class="lab">landed, last generation</div></div>
+          <div><div class="num" id="sLand">–</div><div class="lab">succeeded (landed or held), last generation</div></div>
           <div><div class="num" id="sBest">–</div><div class="lab">best landing rate yet</div></div>
           <div><div class="num" id="sSoft">–</div><div class="lab">avg touchdown speed</div></div>
         </div>
@@ -959,7 +959,7 @@ function drawWind(m, t, W, dt) {
 }
 // bottom-left badge: time left in this flight, and how many of the last 10 flights landed
 // full screen only: a small framed chart of how every flight ended over recent generations
-const MINI = [['landPct', '#3ddc84', 'Landed'], ['missPct', '#ffcf4a', 'Off target'], ['offPct', '#5fd4ff', 'Off pad'], ['timePct', '#8a93a8', 'Timeout'], ['crashPct', '#ff6b4a', 'Crashed']];
+const MINI = [['landPct', '#3ddc84', 'Landed'], ['heldPct', '#4fe3c1', 'Held hover'], ['driftPct', '#b28cff', 'Lost hover'], ['missPct', '#ffcf4a', 'Off target'], ['offPct', '#5fd4ff', 'Off pad'], ['timePct', '#8a93a8', 'Timeout'], ['crashPct', '#ff6b4a', 'Crashed']];
 function drawMiniEnds() {
   const st = $('stage');
   if (!st.classList.contains('full') || !ev) return;
@@ -1039,10 +1039,11 @@ function draw() {
   drawWind(m, ref ? ref.t : 0, W, dt);
   // hover point: a pulsing ring, filling as the lead ship holds its hover
   if (m.way && (!ref || ref.phase < 2)) {
-    const wx = SX(m.way.x), wy = SY(m.way.y), r = 5 * view.s, pulse = 0.5 + 0.5 * Math.sin(T * 3);
+    const wx = SX(m.way.x), wy = SY(m.way.y), r = (ev.cfg.holdR || 4) * view.s, pulse = 0.5 + 0.5 * Math.sin(T * 3);
     c.globalCompositeOperation = 'lighter'; blob(c, '90,200,255', wx, wy, r * 1.6, 0.18 + 0.15 * pulse); c.globalCompositeOperation = 'source-over';
     c.lineWidth = 1.5 * d; c.strokeStyle = `rgba(140,215,255,${0.55 + 0.35 * pulse})`; c.setLineDash([4 * d, 4 * d]); c.beginPath(); c.arc(wx, wy, r, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
-    if (ref && ref.hold > 0) { c.lineWidth = 3 * d; c.strokeStyle = '#7fe0ff'; c.beginPath(); c.arc(wx, wy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, ref.hold / 3)); c.stroke(); }
+    const fill = ref ? (m.plan === 'hover' ? (ref.inT || 0) / (ev.cfg.holdFor || 15) : ref.hold / 3) : 0;   // the ring fills as it holds
+    if (fill > 0) { c.lineWidth = 3 * d; c.strokeStyle = '#7fe0ff'; c.beginPath(); c.arc(wx, wy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, fill)); c.stroke(); }
     c.fillStyle = 'rgba(200,235,255,.9)'; c.beginPath(); c.arc(wx, wy, 1.4 * d, 0, Math.PI * 2); c.fill();
   }
   // pad beacons and target beam
@@ -1067,7 +1068,7 @@ function draw() {
     for (let i = 0; i < n - 1; i += step) { c.strokeStyle = `rgba(255,207,74,${0.04 + 0.5 * Math.pow(i / n, 1.5)})`; c.beginPath(); for (let j = i; j <= Math.min(n - 1, i + step); j++) (j === i ? c.lineTo : c.lineTo).call(c, SX(trail[j][0]), SY(trail[j][1])); c.stroke(); }
   }
   let lead = null; const flying = [];
-  if (mode === 'evolve') ev.ships.forEach((s, i) => { if (i === 0) lead = s; else if (s.state === 'flying' || s.state === 'landed' || s.state === 'missed') flying.push(s); });
+  if (mode === 'evolve') ev.ships.forEach((s, i) => { if (i === 0) lead = s; else if (s.state === 'flying' || s.state === 'landed' || s.state === 'missed' || s.state === 'held') flying.push(s); });
   else lead = watch;
   for (const s of flying) shadowUnder(s, m, 0.5);
   if (lead && lead.state !== 'crashed') shadowUnder(lead, m, 1);
@@ -1077,7 +1078,7 @@ function draw() {
     if (alt < 40) { c.globalCompositeOperation = 'lighter'; c.save(); c.translate(SX(lead.x), SY(gy)); c.scale(1, 0.35); blob(c, W.air ? '255,150,70' : '140,170,255', 0, 0, (16 - alt * 0.25) * k, lead.thr * (1 - alt / 40) * 0.7); c.restore(); c.globalCompositeOperation = 'source-over'; }
   }
   for (const s of flying) {
-    drawShip(s, s.state === 'landed' ? '#3ddc84' : s.state === 'missed' ? '#ffcf4a' : '#5fd4ff', s.state === 'flying' ? 0.6 : 0.85, false, W);
+    drawShip(s, s.state === 'landed' || s.state === 'held' ? '#3ddc84' : s.state === 'missed' ? '#ffcf4a' : '#5fd4ff', s.state === 'flying' ? 0.6 : 0.85, false, W);
     if (s.state === 'flying' && s.thr > 0.3 && Math.random() < 0.25) { const gy = vgAt(m, s.x); if (s.y - gy < 14) P('dot', s.x, gy + 0.3, rr(-14, 14), rr(0.5, 2.5), rr(0.7, 1.3), 0.8, rr(2.5, 4.5), dustCol(W), 0.22, 0, W.air ? 2.5 : 0.3, W.air ? 0.05 : 1, { bounce: 0 }); }
   }
   if (lead && lead.state === 'flying' && lead.thr > 0.04) exhaust(lead, W, m, 1 + Math.round(lead.thr * 3));
@@ -1094,7 +1095,7 @@ function draw() {
       c.globalCompositeOperation = 'lighter'; const pl = 0.6 + 0.4 * Math.sin(T * 10);
       hits.forEach(([x, y]) => blob(c, '255,207,74', x, y, (3 + 2 * pl) * d, 0.8)); c.globalCompositeOperation = 'source-over';
     }
-    const col = lead.state === 'landed' ? '#3ddc84' : lead.state === 'crashed' ? '#ff6b4a' : lead.state === 'missed' ? '#ffcf4a' : '#ffcf4a';
+    const col = lead.state === 'landed' || lead.state === 'held' ? '#3ddc84' : lead.state === 'crashed' ? '#ff6b4a' : lead.state === 'missed' ? '#ffcf4a' : '#ffcf4a';
     if (lead.state === 'flying') { c.globalCompositeOperation = 'lighter'; blob(c, '255,207,74', SX(lead.x), SY(lead.y), 5.5 * k, 0.12); c.globalCompositeOperation = 'source-over'; }
     drawShip(lead, col, lead.state === 'crashed' ? 0.5 : 1, true, W);
   }
@@ -1193,8 +1194,8 @@ function drawNN(s) {
 // ---------- charts ----------
 const CHARTS = {
   land: { title: 'Landed, % of all flights', min: 0, max: 100, series: [['landPct', 'Landed', '#3ddc84', 2.5]] },
-  ends: { title: 'How every flight ended, %', min: 0, max: 100, stack: true, series: [['landPct', 'Landed', '#3ddc84'], ['missPct', 'On pad, off target', '#ffcf4a'], ['offPct', 'Soft, off the pad', '#5fd4ff'], ['timePct', 'Ran out of time or flew off screen', '#8a93a8'], ['crashPct', 'Crashed', '#ff6b4a']] },
-  score: { title: 'Score per flight (landing is worth 1,000+)', series: [['best', 'Best brain', '#ffcf4a', 2.5], ['avg', 'Average', '#5fd4ff', 1.5]] },
+  ends: { title: 'How every flight ended, %', min: 0, max: 100, stack: true, series: [['landPct', 'Landed', '#3ddc84'], ['heldPct', 'Held hover', '#4fe3c1'], ['driftPct', 'Lost hover', '#b28cff'], ['missPct', 'On pad, off target', '#ffcf4a'], ['offPct', 'Soft, off the pad', '#5fd4ff'], ['timePct', 'Ran out of time or flew off screen', '#8a93a8'], ['crashPct', 'Crashed', '#ff6b4a']] },
+  score: { title: 'Score per flight (a landing is worth 1,000+, a perfectly held hover 1,200)', series: [['best', 'Best brain', '#ffcf4a', 2.5], ['avg', 'Average', '#5fd4ff', 1.5]] },
   soft: { title: 'Touchdown speed of landings, m/s', min: 0, series: [['impact', 'Touchdown speed', '#ff9f5a', 2]] },
   fuel: { title: 'Fuel left after landing, %', min: 0, max: 100, series: [['fuel', 'Fuel left', '#3ddc84', 2]] },
   mut: { title: 'Mutation size used each generation', min: 0, series: [['mut', 'Mutation size', '#c38bff', 2]] },
@@ -1245,8 +1246,9 @@ function drawOne(key) {
 }
 function stats() {
   const h = ev.hist, last = h[h.length - 1];
-  $('sLand').textContent = last ? Math.round(last.landPct) + '%' : '–';
-  let best = 0; for (let i = 0; i < h.length; i++) best = Math.max(best, h[i].landPct); $('sBest').textContent = h.length ? Math.round(best) + '%' : '–';
+  const ok = r => (r.landPct || 0) + (r.heldPct || 0);
+  $('sLand').textContent = last ? Math.round(ok(last)) + '%' : '–';
+  let best = 0; for (let i = 0; i < h.length; i++) best = Math.max(best, ok(h[i])); $('sBest').textContent = h.length ? Math.round(best) + '%' : '–';
   const soft = h.slice(-10).filter(r => r.impact != null); $('sSoft').textContent = soft.length ? (soft.reduce((a, r) => a + r.impact, 0) / soft.length).toFixed(1) + ' m/s' : '–';
 }
 
@@ -1364,7 +1366,7 @@ function stepOnce() {
   if (mode === 'evolve') {
     if (rest > 0) { rest--; return; }
     if (ev.flying() === 0) {
-      last10.push(ev.ships[0].state === 'landed'); if (last10.length > 10) last10.shift();
+      last10.push(ev.ships[0].state === 'landed' || ev.ships[0].state === 'held'); if (last10.length > 10) last10.shift();
       const r = ev.endMission(); booms = []; trail = [];
       if (r) { fitPop(); if (mgr && !mgr.paused) mgrStep(r); journalTick(r); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
       rest = speed === 'max' ? 0 : 20; return;
@@ -1379,12 +1381,12 @@ function stepOnce() {
     if (watch.state === 'flying') {
       LL.step(wm, wcfg, watch, wL); trail.push([watch.x, watch.y]); if (trail.length > 900) trail.shift();
       if (watch.state !== 'flying') {
-        wStats.n++; if (watch.state === 'landed') wStats.land++;
-        last10.push(watch.state === 'landed'); if (last10.length > 10) last10.shift();
+        wStats.n++; if (watch.state === 'landed' || watch.state === 'held') wStats.land++;
+        last10.push(watch.state === 'landed' || watch.state === 'held'); if (last10.length > 10) last10.shift();
         booms.push({ x: watch.x, y: watch.y, kind: watch.state, lead: true });
         const what = { landed: 'Landed', missed: 'Landed on the pad but outside the target, ' + Math.abs(watch.x - wm.padX).toFixed(1) + ' m from centre', crashed: 'Crashed', offpad: 'Touched down off the pad', timeout: 'Ran out of time', lost: 'Flew off the screen' }[watch.state];
-        const hv = wm.plan === 'hover' && watch.state === 'landed', early = wm.way && watch.phase < 2 && watch.state === 'offpad';
-        say(`${hv ? 'Held the hover' : early ? 'Came down before finishing the hover' : (wm.plan === 'round' && watch.phase < 2 && watch.state !== 'timeout' ? 'Before finishing the hover: ' + what.toLowerCase() : what)}${!hv && (watch.state === 'landed' || watch.state === 'crashed') ? ' at ' + watch.impact.toFixed(1) + ' m/s' : ''}. Watching: ${wStats.land} of ${wStats.n} ${wm.plan === 'hover' ? 'held' : 'landed'}.`);
+        const hv = watch.state === 'held', early = wm.way && watch.phase < 2 && watch.state === 'offpad';
+        say(`${watch.state === 'drift' ? `Lost the hover: in the window ${watch.inT.toFixed(1)} of ${(wcfg.holdFor || 15)} s (needs 80 %)` : hv ? `Held the hover: ${watch.inT.toFixed(1)} of ${(wcfg.holdFor || 15)} s in the window` : early ? 'Came down before finishing the hover' : (wm.plan === 'round' && watch.phase < 2 && watch.state !== 'timeout' ? 'Before finishing the hover: ' + what.toLowerCase() : what)}${!hv && (watch.state === 'landed' || watch.state === 'crashed') ? ' at ' + watch.impact.toFixed(1) + ' m/s' : ''}. Watching: ${wStats.land} of ${wStats.n} ${wm.plan === 'hover' ? 'held' : 'landed'}.`);
       }
     } else if (++rest > 60) watch = null;
   }
@@ -1401,7 +1403,7 @@ function frame(now) {
   if (++frameN % 10 === 0) {
     $('hGen').textContent = ev.gen; $('hMis').textContent = mode === 'watch' ? 'new' : (ev.k + 1) + '/' + ev.cfg.scen;
     $('hFly').textContent = mode === 'watch' ? (watch && watch.state === 'flying' ? 1 : 0) : ev.flying();
-    $('hLand').textContent = mode === 'watch' ? wStats.land + '/' + wStats.n : ev.ships.filter(s => s.state === 'landed').length;
+    $('hLand').textContent = mode === 'watch' ? wStats.land + '/' + wStats.n : ev.ships.filter(s => s.state === 'landed' || s.state === 'held').length;
   }
   requestAnimationFrame(frame);
 }
@@ -1461,7 +1463,7 @@ function mgrSave() {
   try { localStorage.setItem(MKEY, JSON.stringify(st)); } catch (e) {}
 }
 function coachObj(goal, saved) {
-  const C = LL.Coach(goal, saved); C.passOv = { step: passMarks.step, final: passMarks.final };
+  const C = LL.Coach(goal, saved); C.passOv = { step: passMarks.step, final: passMarks.final, raise: passMarks.raise != null ? passMarks.raise : 45 };
   C.ladder = C.steps; Object.defineProperty(C, 'stage', { get: () => C.step });
   return C;
 }
@@ -1582,7 +1584,7 @@ function journalTick(r) {
     mut: +ev.mutNow.toFixed(3), rate: +c.mutRate, pop: c.pop, scen: c.scen, review: c.reviewP || 0, method: ev.neatMode ? 'neat' : 'fixed', memory: c.memory || 0,
     brain: ev.neatMode ? { species: r.nSpecies, hidden: r.hidden, conns: r.conns, addNode: c.nAddNode, addConn: c.nAddConn } : (c.hidden || []).join('·'),
     plan: c.plan, from: c.from, hoverAt: c.hoverAt, terrain: c.terrain, windMax: c.windMax, gRange: c.gRange, pad: c.padW, touch: c.touch };
-  if (C) Object.assign(row, { step: C.step + 1, stepName: C.steps[C.step].name, pass: C.passFor(C.step), streak: C.streak, gensOnStep: C.gens, remedy: C.rem ? C.rem.id : null, steady: C.steady != null ? +C.steady.toFixed(2) : null, paused: !!C.paused });
+  if (C) Object.assign(row, { hoverH: c.plan === 'hover' ? c.hoverH : null, held: r.heldPct != null ? +r.heldPct.toFixed(1) : null, step: C.step + 1, stepName: C.steps[C.step].name, pass: C.passFor(C.step), streak: C.streak, gensOnStep: C.gens, remedy: C.rem ? C.rem.id : null, steady: C.steady != null ? +C.steady.toFixed(2) : null, paused: !!C.paused });
   journal.push(row); if (journal.length > 3000) journal.splice(0, journal.length - 3000);
   try { localStorage.setItem(JKEY, JSON.stringify(journal)); } catch (e) { journal.splice(0, 500); }
 }
@@ -1622,11 +1624,11 @@ function mgrUI() {
   else {
     const C = mgr, S = C.steps[C.step], r = ev.hist.length ? ev.hist[ev.hist.length - 1] : null, pass = C.passFor(C.step);
     const R = C.rem ? { practice: 'more practice on passed steps', grow: 'a bigger brain', pop: 'a bigger population', scen: 'more missions per brain', shake: 'bigger mutations' }[C.rem.id] : null;
-    $('mgrStatus').innerHTML = `<div class="mstage"><span>Step ${C.step + 1} of ${C.steps.length}${C.done ? ' · goal reached' : ''}</span><b>${S.name}</b><small>${stepWords(S)}</small></div>
+    $('mgrStatus').innerHTML = `<div class="mstage"><span>Step ${C.step + 1} of ${C.steps.length}${C.done ? ' · goal reached' : ''}</span><b>${S.name}</b><small>${stepWords(S)}${S.set.heights ? ` · hover height ${S.set.heights[C.hIdx || 0]} m (${(C.hIdx || 0) + 1} of ${S.set.heights.length}: ${S.set.heights.join(', ')} m)` : ''}</small></div>
       <div class="mstat">
       <div><span>Ships succeeding, last generation</span><b>${r && r.frontPct != null ? r.frontPct.toFixed(0) + ' %' : '–'}</b></div>
-      <div><span>Needed</span><b>${pass} %${S.final ? ' + best ship perfect' : ''}</b></div>
-      <div><span>In a row</span><b>${C.streak} of 10</b></div>
+      <div><span>Needed</span><b>${S.set.heights && (C.hIdx || 0) < S.set.heights.length - 1 ? `${C.raiseAt()} % to climb, ${pass} % at ${S.set.heights[S.set.heights.length - 1]} m to pass` : pass + ' %'}${S.final ? ' + best ship perfect' : ''}</b></div>
+      <div><span>In a row</span><b>${S.set.heights && (C.hIdx || 0) < S.set.heights.length - 1 ? `${C.hStreak || 0} of 10 at ${C.raiseAt()} %+ to go higher` : `${C.streak} of 10`}</b></div>
       <div><span>Best ship</span><b>${r && r.fM ? `${r.bestOk} of ${r.fM} missions` : '–'}</b></div>
       <div><span>Generations on this step</span><b>${C.gens}</b></div>
       <div><span>Average, last 20</span><b>${C.rates.length ? (C.rates.slice(-20).reduce((a, b) => a + b, 0) / Math.min(20, C.rates.length)).toFixed(0) + ' %' : '–'}</b></div>
@@ -1637,14 +1639,15 @@ function mgrUI() {
       </div>`;
     if (!$('passBox').innerHTML) {
       $('passBox').innerHTML = `<div class="pass">Pass mark for each step <button data-pk="step" data-d="-5">−</button><b id="pmStep"></b><button data-pk="step" data-d="5">+</button></div>
-        <div class="pass">Final goal <button data-pk="final" data-d="-5">−</button><b id="pmFinal"></b><button data-pk="final" data-d="5">+</button></div>`;
+        <div class="pass">Final goal <button data-pk="final" data-d="-5">−</button><b id="pmFinal"></b><button data-pk="final" data-d="5">+</button></div>
+        <div class="pass">Raise the hover at <button data-pk="raise" data-d="-5">−</button><b id="pmRaise"></b><button data-pk="raise" data-d="5">+</button></div>`;
       for (const btn of $('passBox').querySelectorAll('button')) btn.onclick = () => {
-        const k = btn.dataset.pk; passMarks[k] = Math.max(10, Math.min(100, passMarks[k] + +btn.dataset.d));
+        const k = btn.dataset.pk; passMarks[k] = Math.max(10, Math.min(100, (passMarks[k] != null ? passMarks[k] : 45) + +btn.dataset.d));
         if (mgr) mgr.passOv[k] = passMarks[k]; try { localStorage.setItem(PKEY, JSON.stringify(passMarks)); } catch (e) {}
-        mgrSay(`${k === 'step' ? 'Pass mark for each step' : 'Final goal'} set to ${passMarks[k]} %.`); mgrUI(); mgrSave();
+        mgrSay(`${k === 'step' ? 'Pass mark for each step' : k === 'raise' ? 'Raise-the-hover mark' : 'Final goal'} set to ${passMarks[k]} %.`); mgrUI(); mgrSave();
       };
     }
-    $('pmStep').textContent = passMarks.step + ' %'; $('pmFinal').textContent = passMarks.final + ' %';
+    $('pmStep').textContent = passMarks.step + ' %'; $('pmFinal').textContent = passMarks.final + ' %'; $('pmRaise').textContent = (passMarks.raise || 45) + ' %';
     const lk = C.step + '|' + C.steps.length;
     if (lk !== ladderKey) {
       ladderKey = lk; let lastSkill = '';
