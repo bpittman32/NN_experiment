@@ -1240,7 +1240,7 @@ function build(saved) {
   if (saved && saved.w && saved.w.neat) saved = Object.assign({}, saved, { w: LL.brainSnap(saved.w) });   // a live NEAT brain: keep its genome
   if (opts.method === 'neat') { if (saved && isWeights(saved.w)) saved = Object.assign({}, saved, { w: null }); ev = LL.NeatEvolver(Object.assign({}, opts), saved); }
   else { if (saved && saved.w && !isWeights(saved.w)) saved = Object.assign({}, saved, { w: null }); ev = LL.Evolver(Object.assign({}, opts), saved); }
-  booms = []; trail = []; watch = null; bg = null;
+  if (mode !== 'watch') { booms = []; trail = []; watch = null; } bg = null;   // a watched flight finishes with the brain it started with
 }
 const sameSenses = (a, b) => a.rays === +b.rays && !!a.gravSensor === !!b.gravSensor && !!a.windSensor === !!b.windSensor && a.memory === +b.memory;
 // population size can change between generations: rebuild the population around the champion
@@ -2154,7 +2154,7 @@ $('bLoad').onclick = () => { try { loadBrain(JSON.parse($('taBrain').value.trim(
 // ---------- controls ----------
 function setMode(m) {
   mode = m; for (const x of $('modeSeg').children) x.classList.toggle('on', x.dataset.m === m);
-  $('hMode').textContent = m === 'watch' ? 'Watching' : mgr ? 'Managed' : 'Evolving'; watch = null; trail = []; booms = []; wStats = { n: 0, land: 0 }; last10 = []; bg = null;
+  $('hMode').textContent = m === 'watch' ? 'Watching · training on' : mgr ? 'Managed' : 'Evolving'; watch = null; trail = []; booms = []; wStats = { n: 0, land: 0 }; last10 = []; bg = null;
 }
 $('modeSeg').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
 $('bPlay').onclick = () => { running = !running; $('bPlay').textContent = running ? 'Pause' : 'Run'; $('bPlay').classList.toggle('on', running); };
@@ -2216,6 +2216,14 @@ document.addEventListener('fullscreenchange', fsUI); document.addEventListener('
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && stageEl.classList.contains('fake')) exitFull(); });
 
 // ---------- loop ----------
+let wcfg = null, wL = null;
+// training without drawing: keeps evolving while you watch the best brain
+function evoStep() {
+  if (ev.flying() === 0) {
+    const r = ev.endMission();
+    if (r) { fitPop(); if (mgr) mgrStep(r); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
+  } else ev.tick();
+}
 function stepOnce() {
   if (mode === 'evolve') {
     if (rest > 0) { rest--; return; }
@@ -2230,9 +2238,10 @@ function stepOnce() {
     ev.ships.forEach((s, i) => { if (before[i] === 'flying' && s.state !== 'flying') booms.push({ x: s.x, y: s.y, kind: s.state, lead: i === 0 }); });
     const L = ev.ships[0]; if (L.state === 'flying') { trail.push([L.x, L.y]); if (trail.length > 900) trail.shift(); }
   } else {
-    if (!watch) { wm = LL.makeMission(ev.cfg, (Math.random() * 1e9) | 0); watch = LL.newShip(wm, ev.best || ev.brains[0], ev.cfg); trail = []; bg = null; rest = 0; }
+    // each watched flight takes the newest champion; its brain shape and settings are kept for the whole flight, since training carries on underneath
+    if (!watch) { wcfg = Object.assign({}, ev.cfg); wL = ev.L; wm = LL.makeMission(wcfg, (Math.random() * 1e9) | 0); watch = LL.newShip(wm, ev.best || ev.brains[0], wcfg); trail = []; bg = null; rest = 0; }
     if (watch.state === 'flying') {
-      LL.step(wm, ev.cfg, watch, ev.L); trail.push([watch.x, watch.y]); if (trail.length > 900) trail.shift();
+      LL.step(wm, wcfg, watch, wL); trail.push([watch.x, watch.y]); if (trail.length > 900) trail.shift();
       if (watch.state !== 'flying') {
         wStats.n++; if (watch.state === 'landed') wStats.land++;
         last10.push(watch.state === 'landed'); if (last10.length > 10) last10.shift();
@@ -2250,6 +2259,7 @@ function frame(now) {
   if (running) {
     if (speed === 'max') { const t0 = performance.now(), budget = 14; while (performance.now() - t0 < budget) stepOnce(); }   // training gets at least two thirds of each frame
     else { acc += dt * 30 * +speed; let n = 0; while (acc >= 1 && n++ < 2000) { acc--; stepOnce(); } }
+    if (mode === 'watch') { const t0 = performance.now(); while (performance.now() - t0 < 10) evoStep(); }   // watching: training carries on in the background
   }
   if (!(running && speed === 'max') || now - lastPaint > 66) { const td = performance.now(); draw(); lastPaint = td; drawMs = drawMs * 0.9 + (performance.now() - td) * 0.1; }   // at Max the picture updates about 15 times a second so training gets the time
   if (++frameN % 10 === 0) {
