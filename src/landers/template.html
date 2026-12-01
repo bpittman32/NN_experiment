@@ -1440,7 +1440,7 @@ let passOv = {}; try { passOv = JSON.parse(localStorage.getItem(PKEY) || '{}') |
 const DEFPASS = {}; LL.buildLadder({ gravity: 'random', terrain: 'random', wind: 'random', padW: 16, acc: 50 }).forEach(s => { if (s.pass != null) DEFPASS[s.name] = s.pass; });
 let ladderKey = '';
 let mgr = null, mlog = [];
-const MFIELDS = ['block', 'kept', 'realB', 'realBest', 'championReal', 'stand', 'fitRecent', 'sigMode', 'bestM', 'championM', 'momentum', 'stage', 'gens', 'recent', 'tests', 'lastB', 'prevB', 'bestB', 'bestRoll', 'bestW', 'bestH', 'sinceB', 'fails', 'low', 'exp', 'lastLever', 'total', 'passed', 'championW', 'championB', 'championH', 'tuned', 'lev', 'expN'];
+const MFIELDS = ['popHist', 'trend', 'block', 'kept', 'realB', 'realBest', 'championReal', 'stand', 'fitRecent', 'sigMode', 'bestM', 'championM', 'momentum', 'stage', 'gens', 'recent', 'tests', 'lastB', 'prevB', 'bestB', 'bestRoll', 'bestW', 'bestH', 'sinceB', 'fails', 'low', 'exp', 'lastLever', 'total', 'passed', 'championW', 'championB', 'championH', 'tuned', 'lev', 'expN'];
 const OWNKEYS = ['elite', 'tour', 'annealMin', 'nAddNode', 'nAddConn', 'nSpecies', 'nStale'];   // training settings only the manager's levers touch: yours come back when it stops
 // the manager's experience: every trial it has run, kept between runs so its network keeps learning
 const LKEY = 'landerlab.mgrlearn';
@@ -1631,7 +1631,7 @@ function mgrUI() {
       <div><span>Whole population, last 10 gens</span><b>${pa == null ? '–' : pa.toFixed(0) + ' %'}</b></div>
       <div><span>Generations on this stage</span><b>${mgr.gens}</b></div>
       <div><span>${mgr.sigMode === 'score' ? 'No landings yet: flight score' : 'Last 3 tests averaged'}</span><b>${mgr.tests && mgr.tests.length ? mgr.roll().toFixed(0) + (mgr.sigMode === 'score' ? '' : ' %') : '–'}</b></div>
-      <div class="wide"><span>${mgr.exp ? `Trying ${LL.LEVERS[mgr.exp.id].say}` : 'Trying'}</span><b>${mgr.exp ? `test ${mgr.exp.tests.length} of 4 (started at ${mgr.exp.base.toFixed(0)}${mgr.sigMode === 'score' ? '' : ' %'})` : `nothing: ${mgr.sinceB * 10} of 40 generations without progress`}</b></div>
+      <div class="wide"><span>${mgr.exp ? `Trying ${LL.LEVERS[mgr.exp.id].say}` : 'Trying'}</span><b>${mgr.exp ? `test ${mgr.exp.tests.length} of 4 (started at ${mgr.exp.base.toFixed(0)}${mgr.sigMode === 'score' ? '' : ' %'})` : `nothing: ${mgr.sinceB * 10} of 40 generations without progress${mgr.trend ? ` (trend: tests ${mgr.trend.t >= 0 ? '+' : ''}${mgr.trend.t.toFixed(1)}, population ${mgr.trend.p >= 0 ? '+' : ''}${mgr.trend.p.toFixed(1)} per 10 gens)` : ''}`}</b></div>
       <div><span>Population · elites · pickiness</span><b>${opts.pop} · ${opts.method === 'neat' ? '– · –' : opts.elite + ' · ' + (opts.tour || 3)}</b></div>
       <div><span>Mutation rate · size (floor)</span><b>${(+opts.mutRate).toFixed(2)} · ${ev.mutNow.toFixed(2)} (${(+opts.annealMin).toFixed(2)})</b></div>
       <div><span>Missions per brain · time limit</span><b>${opts.scen} · ${opts.maxTime} s</b></div>

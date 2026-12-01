@@ -724,7 +724,7 @@
     const M = { goal, ladder, stage: 0, total: 0, passed: [], championW: null, championB: -1, championH: null, tuned: {}, lev: {}, expN: 0, block: {}, kept: null };
     M.learner = Learner(learnHist);
     M.enterStage = function (i) {
-      Object.assign(M, { kept: null, stage: i, gens: 0, recent: [], fitRecent: [], sigMode: M.sigMode || 'score', tests: [], lastB: null, prevB: null, bestB: -1, bestRoll: -1, bestW: null, bestH: null, sinceB: 0, fails: 0, low: 0, exp: null, lastLever: null });
+      Object.assign(M, { kept: null, popHist: [], trend: null, stage: i, gens: 0, recent: [], fitRecent: [], sigMode: M.sigMode || 'score', tests: [], lastB: null, prevB: null, bestB: -1, bestRoll: -1, bestW: null, bestH: null, sinceB: 0, fails: 0, low: 0, exp: null, lastLever: null });
       const set = M.ladder[i].set, mk = st => { const o = {}; for (const k of MKEYS.concat(['pushMax', 'start'])) if (st[k] !== undefined) o[k] = st[k]; return o; };
       const nx = M.ladder[i + 1], review = { sets: M.ladder.slice(Math.max(0, i - 3), i).map(st => mk(st.set)), next: nx && M.ladder[i].pass != null ? mk(nx.set) : null };
       M.stand = M.stand || {};
@@ -735,6 +735,8 @@
     M.popAvg = () => M.recent.length ? M.recent.reduce((a, b) => a + b, 0) / M.recent.length : null;
     M.avg = () => M.lastB;
     const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    // least-squares slope of a series, in points per test (per 10 generations)
+    const slope = a => { const n = a.length; if (n < 3) return 0; const mx = (n - 1) / 2, my = mean(a); let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (i - mx) * (a[i] - my); sxx += (i - mx) ** 2; } return sxy / sxx; };
     M.roll = () => M.tests.length ? mean(M.tests.slice(-3)) : null;
     // pick the next lever: the best record so far, with a nudge toward ones not tried much
     // a snapshot of the situation, for the learner
@@ -789,7 +791,13 @@
       }
       // progress is judged on the average of the last three tests, so one lucky test doesn't count
       const roll = M.roll();
-      if (M.tests.length >= 3 && roll >= M.bestRoll + 2) { M.bestRoll = roll; M.sinceB = 0; } else M.sinceB++;
+      // the population's own progress, measured the same way: its landing rate (or flight score before any landings) over the last 10 generations
+      M.popHist = M.popHist || []; M.popHist.push(M.sigMode === 'land' ? M.popAvg() : mean(M.fitRecent) / 10); if (M.popHist.length > 30) M.popHist.shift();
+      // progress: a new high in the 3-test average, or a rising trend in the tests or in the population (fitted over the last 80 generations)
+      const tSlope = slope(M.tests.slice(-8)), pSlope = slope(M.popHist.slice(-8)), nearPass = S.pass != null && roll >= S.pass - 6;
+      M.trend = { t: tSlope, p: pSlope };
+      const climbing = (M.tests.length >= 5 && tSlope > (nearPass ? 0.05 : 0.2)) || (M.popHist.length >= 5 && pSlope > (nearPass ? 0.1 : 0.3));
+      if (M.tests.length >= 3 && roll >= M.bestRoll + 2) { M.bestRoll = roll; M.sinceB = 0; } else if (climbing) M.sinceB = 0; else M.sinceB++;
       const restoreBest = () => { if (M.bestW && M.bestB >= 5) { act.restoreW = M.bestW; if (M.bestH && M.bestH.join() !== (shape || []).join()) act.shape = M.bestH; if (M.bestM != null && M.bestM !== (c.memory || 0)) act.memory = M.bestM; } };
       // move up: passed twice in a row, or clearly passed once
       const passed = S.pass != null && (b >= S.pass + 6 || (b >= S.pass && M.prevB != null && M.prevB >= S.pass - 4));
