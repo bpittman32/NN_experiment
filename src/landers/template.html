@@ -78,6 +78,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 #bMgr{width:100%;min-height:52px;font-size:17px;font-weight:700}
 #bMgr.on{background:var(--ok);color:#0b1020;border-color:var(--ok)}
 .realbox{margin-top:12px;padding:10px 12px;border:1px solid var(--edge);border-radius:10px;background:rgba(120,200,255,.05)} .realbox>b{display:block} .realbox>span{font-size:12px;color:var(--mute)} #realOut{font-size:13px;line-height:1.5;margin-top:6px}
+.turbo.on{background:#ffcf4a;color:#0b1020;border-color:#ffcf4a}
 .mstage{display:grid;gap:2px;margin:6px 0 10px} .mstage>span{font-size:12px;color:var(--mute)} .mstage>b{font-size:17px} .mstage>small{font-size:12.5px;color:var(--mute)}
 .passbox{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0;font-size:14px} .ladder li.lhead{margin-top:10px} .ladder li.lhead b{font-size:14px;color:var(--acc,#ffcf4a)}
 .mstat{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
@@ -157,7 +158,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
       </div>
       <div class="ctl">
         <button id="bPlay" class="on play">Pause</button>
-        <div class="seg" id="speed" role="group" aria-label="Speed"><button data-s="1" class="on">1×</button><button data-s="4">4×</button><button data-s="16">16×</button><button data-s="max">Max</button></div>
+        <div class="seg" id="speed" role="group" aria-label="Speed"><button data-s="1" class="on">1×</button><button data-s="4">4×</button><button data-s="16">16×</button><button data-s="max">Max</button></div><button id="bTurbo" class="turbo" title="Train in the background on several CPU cores">Turbo</button>
         <div class="seg" id="modeSeg" role="group" aria-label="Mode"><button data-m="evolve" class="on">Evolve</button><button data-m="watch">Watch best</button></div>
       </div>
       <div class="msgbar"><span id="msg">Every lander starts with a random brain. Most will crash at first.</span><button id="bApplyTop" class="pending" hidden>Apply brain changes</button></div>
@@ -1294,7 +1295,7 @@ function setMode(m) {
   $('hMode').textContent = m === 'watch' ? 'Watching · training on' : mgr ? 'Managed' : 'Evolving'; watch = null; trail = []; booms = []; wStats = { n: 0, land: 0 }; last10 = []; bg = null;
 }
 $('modeSeg').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
-$('bPlay').onclick = () => { running = !running; $('bPlay').textContent = running ? 'Pause' : 'Run'; $('bPlay').classList.toggle('on', running); };
+$('bPlay').onclick = () => { running = !running; $('bPlay').textContent = running ? 'Pause' : 'Run'; $('bPlay').classList.toggle('on', running); if (running && turbo) turboLoop(); };
 $('speed').onclick = e => { const b = e.target.closest('button'); if (!b) return; speed = b.dataset.s; for (const x of $('speed').children) x.classList.toggle('on', x === b); };
 let tab = 'setup'; try { tab = localStorage.getItem('landerlab.tab') || 'setup'; } catch (e) {}
 if (['mission', 'brain', 'train'].includes(tab)) tab = 'setup'; else if (tab === 'manager') tab = 'coach';
@@ -1392,18 +1393,88 @@ function stepOnce() {
   }
 }
 let lastT = performance.now(), acc = 0, frameN = 0, drawMs = 10, lastPaint = 0;
+// ---------- Turbo: the population is flown by background workers, one per spare CPU core ----------
+// Each worker flies a slice of the ships through the generation's missions; the page puts the scores together and breeds as usual.
+// The results are exactly the same as flying them here. It keeps going when the tab is hidden, and the flight view becomes a status panel.
+const LL_SRC = /*LLSRC*/;
+const NCORES = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
+let turbo = false, pool = null, turboBusy = false, turboT = [], lastTurboSave = 0, turboErr = null;
+try { turbo = localStorage.getItem('landerlab.turbo') === '1'; } catch (e) {}
+function makePool() {
+  if (pool) return pool;
+  const src = LL_SRC + `
+;onmessage = e => { const d = e.data, L = LL.layersFor(d.cfg);
+  const pilots = d.kind === 'neat' ? d.brains.map(g => LL.compileNeat(g, d.nI)) : d.brains;
+  const r = LL.evalChunk(d.cfg, L, pilots, d.missions); r.i0 = d.i0; postMessage(r); };`;
+  const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+  pool = Array.from({ length: NCORES }, () => new Worker(url));
+  return pool;
+}
+function evalGen(e) {
+  const P = makePool(), n = e.brains.length, k = Math.min(P.length, n), per = Math.ceil(n / k), cfg = JSON.parse(JSON.stringify(e.cfg));
+  return Promise.all(P.slice(0, k).map((w, j) => new Promise((res, rej) => {
+    const i0 = j * per, i1 = Math.min(n, i0 + per); if (i0 >= i1) return res(null);
+    const sl = e.slice(i0, i1);
+    w.onmessage = m => res(m.data); w.onerror = err => rej(new Error(err.message || 'worker failed'));
+    w.postMessage({ cfg, kind: sl.kind, nI: sl.nI, brains: sl.brains, missions: e.missions, i0 });
+  }))).then(a => a.filter(Boolean));
+}
+function afterGen(r) {
+  fitPop(); if (mgr && !mgr.paused) mgrStep(r); journalTick(r); stats(); annealNote();
+  if (!turbo || Date.now() - lastTurboSave > 10000) { save(); lastTurboSave = Date.now(); }   // saving a big population every generation would slow Turbo down
+  if (tab === 'charts') drawCharts();
+}
+async function turboLoop() {
+  if (turboBusy) return; turboBusy = true; turboErr = null;
+  try {
+    while (turbo && running) {
+      const e = ev, tok = e.token;
+      const parts = await evalGen(e);
+      if (!turbo) break;
+      if (ev !== e || e.token !== tok) continue;   // the settings changed while it was flying: fly that generation again
+      const r = LL.applyEval(e, parts);
+      afterGen(r);
+      turboT.push(performance.now()); if (turboT.length > 20) turboT.shift();
+    }
+  } catch (err) { turboErr = err.message; turbo = false; say('Turbo stopped: ' + err.message + '. Training carries on without it.'); turboUI(); }
+  turboBusy = false; save();
+}
+function turboUI() {
+  $('bTurbo').classList.toggle('on', turbo); $('bTurbo').textContent = turbo ? `Turbo on · ${NCORES} core${NCORES > 1 ? 's' : ''}` : 'Turbo';
+  try { localStorage.setItem('landerlab.turbo', turbo ? '1' : '0'); } catch (e) {}
+}
+$('bTurbo').onclick = () => {
+  turbo = !turbo; turboUI(); bg = null;
+  if (turbo) { say(`Turbo on: ${NCORES > 1 ? NCORES + ' background workers fly' : 'a background worker flies'} the population; the flight view shows progress instead (Watch best still shows flights).`); turboLoop(); }
+  else { save(); say('Turbo off: training and the flight view are back on this page.'); ev.newGen(); }
+};
+// while Turbo trains, the flight view is a simple status panel, redrawn a few times a second
+function drawTurbo() {
+  const c = cv.getContext('2d'), W = cv.width, H = cv.height, d = Math.max(1, W / 700);
+  c.fillStyle = '#070b16'; c.fillRect(0, 0, W, H);
+  const gpm = turboT.length > 1 ? 60000 * (turboT.length - 1) / (turboT[turboT.length - 1] - turboT[0]) : 0, r = ev.hist[ev.hist.length - 1];
+  const lines = [[`Turbo: training on ${NCORES} core${NCORES > 1 ? 's' : ''}`, 22, '#ffcf4a'], [`Generation ${ev.gen}${gpm ? ` · ${gpm >= 10 ? gpm.toFixed(0) : gpm.toFixed(1)} generations a minute` : ' · starting'}`, 16, '#e8ecf5']];
+  if (r) lines.push([`Last generation: ${(r.frontPct != null ? r.frontPct : r.landPct).toFixed(0)} % of ships succeeded · best ship ${r.fM ? r.bestOk + ' of ' + r.fM : '–'}`, 15, '#9aa3b8']);
+  if (mgr) lines.push([`Coach: step ${mgr.step + 1} of ${mgr.steps.length}, ${mgr.steps[mgr.step].name}${mgr.paused ? ' (paused)' : ''}`, 14, '#9aa3b8']);
+  if (!running) lines.push(['Paused', 15, '#ff9a6b']);
+  lines.push(['Tap Watch best to see the champion fly, or Turbo to switch it off.', 13, '#6f7890']);
+  let y = H / 2 - lines.length * 14 * d;
+  for (const [t, sz, col] of lines) { c.font = `${sz * d}px system-ui, sans-serif`; c.fillStyle = col; c.textAlign = 'center'; c.fillText(t, W / 2, y); y += sz * d * 1.7; }
+}
 function frame(now) {
   const dt = Math.min(0.25, (now - lastT) / 1000); lastT = now;
-  if (running) {
+  const turboView = turbo && mode === 'evolve';
+  if (running && !turboView) {   // with Turbo, the workers do the training; only a watched flight is stepped here
     if (speed === 'max') { const t0 = performance.now(), budget = 14; while (performance.now() - t0 < budget) stepOnce(); }   // training gets at least two thirds of each frame
     else { acc += dt * 30 * +speed; let n = 0; while (acc >= 1 && n++ < 2000) { acc--; stepOnce(); } }
-    if (mode === 'watch') { const t0 = performance.now(); while (performance.now() - t0 < 10) evoStep(); }   // watching: training carries on in the background
+    if (mode === 'watch' && !turbo) { const t0 = performance.now(); while (performance.now() - t0 < 10) evoStep(); }   // watching: training carries on in the background
   }
-  if (!(running && speed === 'max') || now - lastPaint > 66) { const td = performance.now(); draw(); lastPaint = td; drawMs = drawMs * 0.9 + (performance.now() - td) * 0.1; }   // at Max the picture updates about 15 times a second so training gets the time
+  if (turboView) { if (now - lastPaint > 250) { drawTurbo(); lastPaint = now; } }
+  else if (!(running && speed === 'max') || now - lastPaint > 66) { const td = performance.now(); draw(); lastPaint = td; drawMs = drawMs * 0.9 + (performance.now() - td) * 0.1; }   // at Max the picture updates about 15 times a second so training gets the time
   if (++frameN % 10 === 0) {
-    $('hGen').textContent = ev.gen; $('hMis').textContent = mode === 'watch' ? 'new' : (ev.k + 1) + '/' + ev.cfg.scen;
-    $('hFly').textContent = mode === 'watch' ? (watch && watch.state === 'flying' ? 1 : 0) : ev.flying();
-    $('hLand').textContent = mode === 'watch' ? wStats.land + '/' + wStats.n : ev.ships.filter(s => s.state === 'landed' || s.state === 'held').length;
+    $('hGen').textContent = ev.gen; $('hMis').textContent = mode === 'watch' ? 'new' : turbo ? '–' : (ev.k + 1) + '/' + ev.cfg.scen;
+    $('hFly').textContent = mode === 'watch' ? (watch && watch.state === 'flying' ? 1 : 0) : turbo ? '–' : ev.flying();
+    $('hLand').textContent = mode === 'watch' ? wStats.land + '/' + wStats.n : turbo ? (ev.hist.length ? Math.round(ev.hist[ev.hist.length - 1].frontPct || 0) + '%' : '–') : ev.ships.filter(s => s.state === 'landed' || s.state === 'held').length;
   }
   requestAnimationFrame(frame);
 }
@@ -1672,6 +1743,7 @@ $('bReal').onclick = () => {
   }, 30);
 };
 if (!restore()) build(null);
+turboUI(); if (turbo) setTimeout(turboLoop, 300);
 mgrLoad();
 sync(); fit(); buildCharts(); showTab(tab); stats(); mgrUI();
 requestAnimationFrame(frame);

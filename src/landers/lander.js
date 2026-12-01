@@ -278,6 +278,29 @@
     let bestOk = 0; for (const v of ev.ok) bestOk = Math.max(bestOk, v);
     return { failHeldS: st.fhN ? st.fhT / st.fhN : null, frontPct: st.fN ? 100 * (st.fOk || 0) / st.fN : 100 * st.landed / Math.max(1, st.n), bestOk, fM: ev.fM, bestPerfect: ev.fM > 0 && bestOk === ev.fM };
   }
+  // fly a slice of the population through a generation's missions, one ship at a time (used by the background workers;
+  // ships never meet, so this gives exactly the same results as flying them all together)
+  function newStats() { return { landed: 0, held: 0, drift: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0, fN: 0, fOk: 0, fhT: 0, fhN: 0 }; }
+  function evalChunk(cfg, L, pilots, missions) {
+    const n = pilots.length, tot = new Float64Array(n), sq = new Float64Array(n), ok = new Int32Array(n), st = newStats();
+    for (const m of missions) for (let i = 0; i < n; i++) {
+      const s = newShip(m, pilots[i], cfg); while (s.state === 'flying') step(m, cfg, s, L);
+      const sc = score(m, cfg, s); tot[i] += sc; sq[i] += sc * sc; st[s.state]++; st.n++;
+      if (!m.rev) { if (m.plan === 'hover' && s.state !== 'held') { st.fhT += s.inT || 0; st.fhN++; } st.fN++; if (s.state === 'landed' || s.state === 'held') { st.fOk++; ok[i]++; } }
+      if (s.state === 'landed') { st.impact += s.impact; st.fuel += s.fuel / Math.max(0.01, cfg.fuel); }
+    }
+    return { tot, sq, ok, st };
+  }
+  // put the workers' results together and breed the next generation
+  function applyEval(ev, parts) {
+    const n = ev.brains.length; ev.tot = new Float64Array(n); ev.sq = new Float64Array(n); ev.ok = new Int32Array(n); ev.stats = newStats();
+    for (const p of parts) {
+      ev.tot.set(p.tot, p.i0); ev.sq.set(p.sq, p.i0); ev.ok.set(p.ok, p.i0);
+      for (const k in p.st) ev.stats[k] += p.st[k];
+    }
+    ev.fM = ev.missions.filter(m => !m.rev).length; ev.k = ev.cfg.scen;
+    return ev.breed();
+  }
   function steadyFit(tot, sq, cfg) {
     const n = cfg.scen, k = cfg.steady || 0, f = new Float64Array(tot.length);
     for (let i = 0; i < tot.length; i++) { const mu = tot[i] / n; f[i] = k > 0 && sq ? mu - k * Math.sqrt(Math.max(0, sq[i] / n - mu * mu)) : mu; }
@@ -295,6 +318,7 @@
     });
     if (saved && saved.w) ev.best = Float64Array.from(saved.w);
     ev.newGen = function () {
+      ev.token = (ev.token || 0) + 1;
       ev.missions = missionSet(cfg, cfg.scen, R);
       ev.k = 0; ev.tot = new Float64Array(cfg.pop); ev.sq = new Float64Array(cfg.pop); ev.ok = new Int32Array(cfg.pop); ev.fM = 0; ev.stats = { landed: 0, held: 0, drift: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
       ev.startMission();
@@ -343,6 +367,7 @@
       return rec;
     };
     ev.runGen = function () { let r = null; while (!r) { while (ev.flying()) ev.tick(); r = ev.endMission(); } return r; };
+    ev.slice = (i0, i1) => ({ kind: 'w', brains: ev.brains.slice(i0, i1).map(b => Float64Array.from(b)) });
     ev.export = () => ({ app: 'landerlab', v: 1, layers: L, hidden: cfg.hidden, act: cfg.act, memory: cfg.memory, rays: cfg.rays, fan: cfg.fan, windSensor: !!cfg.windSensor, gravSensor: !!cfg.gravSensor, gen: ev.gen,
       w: Array.from(ev.best || ev.brains[0], v => +v.toFixed(4)) });
     ev.newGen();
@@ -496,6 +521,7 @@
     compileAll();
     if (N.champ) ev.best = compileNeat(N.champ, nI);
     ev.newGen = function () {
+      ev.token = (ev.token || 0) + 1;
       ev.missions = missionSet(cfg, cfg.scen, R);
       ev.k = 0; ev.tot = new Float64Array(ev.brains.length); ev.sq = new Float64Array(ev.brains.length); ev.ok = new Int32Array(ev.brains.length); ev.fM = 0; ev.stats = { landed: 0, held: 0, drift: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
       ev.startMission();
@@ -528,6 +554,7 @@
       return rec;
     };
     ev.runGen = function () { let r = null; while (!r) { while (ev.flying()) ev.tick(); r = ev.endMission(); } return r; };
+    ev.slice = (i0, i1) => ({ kind: 'neat', nI, brains: N.genomes.slice(i0, i1).map(g => ({ nodes: g.nodes, conns: g.conns })) });
     ev.export = () => ({ app: 'landerlab', v: 1, method: 'neat', memory: cfg.memory, rays: cfg.rays, fan: cfg.fan, windSensor: !!cfg.windSensor, gravSensor: !!cfg.gravSensor, gen: ev.gen,
       genome: brainSnap(ev.best || ev.brains[0]) });
     ev.newGen();
@@ -1152,6 +1179,6 @@
     return C;
   }
 
-  const api = { Coach, coachSteps, SKILLS, Learner, FEAT_N, rayAng, realCfg, AIR, landLimits, LANDING_STRICT, addMemory, widenLayer, benchDetail, LEVERS, NeatEvolver, compileNeat, brainSnap, cloneGenome, STAGE_NAMES: STAGES.map(s => s.name), missionSet, benchSet, nearestBody, insertInput, buildLadder, sensorsFor, Manager, rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, addGravityInput, pickKey, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
+  const api = { evalChunk, applyEval, Coach, coachSteps, SKILLS, Learner, FEAT_N, rayAng, realCfg, AIR, landLimits, LANDING_STRICT, addMemory, widenLayer, benchDetail, LEVERS, NeatEvolver, compileNeat, brainSnap, cloneGenome, STAGE_NAMES: STAGES.map(s => s.name), missionSet, benchSet, nearestBody, insertInput, buildLadder, sensorsFor, Manager, rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, addGravityInput, pickKey, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LL = api;
 })(typeof window !== 'undefined' ? window : globalThis);
