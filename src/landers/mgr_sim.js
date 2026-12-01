@@ -1,7 +1,7 @@
 // headless managed run: node mgr_sim.js '<goal json>' maxGens seed
 const L = require('./lander.js'), fs = require('fs');
 const goal = JSON.parse(process.argv[2]), G = +process.argv[3], seed = +(process.argv[4] || 1);
-const M = L.Manager(Object.assign({ pop: 50, mutRate: 0.12, wFuel: 1, wSoft: 1, maxTime: 60 }, goal)), sn = L.sensorsFor(M.ladder);
+const M = L.Manager(Object.assign({ pop: 50, mutRate: 0.12, wFuel: 1, wSoft: 1, maxTime: 60 }, goal), null, process.env.LEARN && fs.existsSync(process.env.LEARN) ? JSON.parse(fs.readFileSync(process.env.LEARN)).hist : []), sn = L.sensorsFor(M.ladder);
 let cfg = Object.assign({}, L.DEFAULTS, JSON.parse(process.env.EXTRA || '{}'), { nLayers: 1, n1: 12, n2: 8, n3: 6, act: 'tanh', rays: 5, memory: 0, pop: 50, elite: 3, mutRate: 0.12, mutSize: 0.35, gravSensor: sn.grav, windSensor: sn.wind, anneal: true, seed }, M.enterStage(0));
 cfg.hidden = [cfg.n1, cfg.n2, cfg.n3].slice(0, cfg.nLayers); Object.assign(cfg, JSON.parse(process.env.EXTRA || '{}'));
 const MK = (c, sv) => c.method === 'neat' ? L.NeatEvolver(c, sv) : L.Evolver(c, sv);
@@ -27,3 +27,4 @@ if (M.championH) ev.cfg.hidden = M.championH.slice(); if (M.championM != null) e
 const fin = M.championW ? (M.championW.conns ? L.compileNeat(M.championW, L.nIn(ev.cfg)) : Float64Array.from(M.championW)) : ev.best, b = L.bench(Object.assign({}, ev.cfg), fin, 300, 99), a = L.bench(Object.assign({}, ev.cfg), 'auto', 300, 99);
 console.log(`final at stage ${M.ladder[M.stage].name}: brain ${b.landPct.toFixed(1)}% vs autopilot ${a.landPct.toFixed(1)}% on ${JSON.stringify(ev.cfg.gravity)}/${ev.cfg.terrain}/${ev.cfg.wind}`);
 fs.writeFileSync(process.env.OUT || 'mgr_out.json', JSON.stringify(Object.assign(ev.export(), M.championW ? (M.championW.conns ? { genome: M.championW } : { w: Array.from(M.championW) }) : {})));
+if (process.env.LEARN) { require('fs').writeFileSync(process.env.LEARN, JSON.stringify({ v: 1, hist: M.learner.hist })); console.log('experience saved:', M.learner.hist.length, 'trials'); }

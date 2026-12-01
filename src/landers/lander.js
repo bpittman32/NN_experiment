@@ -681,13 +681,50 @@
       plan: goal && goal.plan ? goal.plan : (c.plan || 'land'), padW: goal && goal.padW != null ? goal.padW : c.padW, acc: goal && goal.acc != null ? goal.acc : c.acc, maxTime: goal && goal.maxTime ? goal.maxTime : c.maxTime });
   }
   const BODY_NAME = b => GRAVITY[b] ? GRAVITY[b].name : b;
-  function Manager(goal, passOv) {
+  // pairs of changes that undo each other: after one is kept, its opposite waits a few trials
+  const OPP = { scenUp: 'scenDown', scenDown: 'scenUp', popUp: 'popDown', popDown: 'popUp', rateUp: 'rateDown', rateDown: 'rateUp', finer: 'bolder', bolder: 'finer',
+    eliteUp: 'eliteDown', eliteDown: 'eliteUp', pickier: 'looser', looser: 'pickier', lessReward: 'moreReward', moreReward: 'lessReward', reviewOff: 'reviewOn', reviewOn: 'reviewOff',
+    jitterUp: 'jitterDown', jitterDown: 'jitterUp', steadyUp: 'steadyDown', steadyDown: 'steadyUp', tuneup: 'explore', explore: 'tuneup', islandsUp: 'islandsDown', islandsDown: 'islandsUp' };
+  const LEVER_IDS = Object.keys(LEVERS), FEAT_N = 23;
+  // the manager's own small neural network: from a snapshot of the situation and a change, predict how many points the tests will move.
+  // It learns from every trial it has ever run (kept in the browser between runs), so it gets better the more it is used.
+  function Learner(hist) {
+    // a shared hidden layer reads the situation; each change has its own output on top of it, so "this helps when that" is easy to learn
+    const NL = LEVER_IDS.length, H = 10, R = rng(77);
+    const W1 = Float64Array.from({ length: H * (FEAT_N + 1) }, () => R.gauss() * 0.3), V = Float64Array.from({ length: NL * (H + 1) }, () => R.gauss() * 0.05), h = new Float64Array(H);
+    const me = { hist: (hist || []).filter(x => x && x.f && x.f.length === FEAT_N && LEVER_IDS.includes(x.id)).slice(-2000) };
+    me.past = me.hist.length;
+    const fwd = (f, li) => {
+      const v = li * (H + 1); let o = V[v + H];
+      for (let j = 0; j < H; j++) { const r = j * (FEAT_N + 1); let a = W1[r + FEAT_N]; for (let i = 0; i < FEAT_N; i++) a += W1[r + i] * f[i]; h[j] = Math.tanh(a); o += V[v + j] * h[j]; }
+      return o;
+    };
+    me.predict = (f, id) => fwd(f, LEVER_IDS.indexOf(id)) * 10;   // in test points
+    me.train = n => {
+      const N = me.hist.length; if (!N) return; const lr = 0.05;
+      for (let k = 0; k < n; k++) {
+        const x = me.hist[N > 64 && R() < 0.5 ? N - 1 - Math.floor(R() * 64) : Math.floor(R() * N)], li = LEVER_IDS.indexOf(x.id), v = li * (H + 1);   // half the time from the most recent trials
+        const err = fwd(x.f, li) - Math.max(-15, Math.min(15, x.g)) / 10;
+        for (let j = 0; j < H; j++) {
+          const gh = err * V[v + j] * (1 - h[j] * h[j]), r = j * (FEAT_N + 1); V[v + j] -= lr * err * h[j];
+          W1[r + FEAT_N] -= lr * 0.3 * gh; for (let i = 0; i < FEAT_N; i++) W1[r + i] -= lr * 0.3 * gh * x.f[i];
+        }
+        V[v + H] -= lr * err;
+      }
+    };
+    me.add = (f, id, g) => { me.hist.push({ f: f.map(v => +v.toFixed(3)), id, g: +g.toFixed(2) }); if (me.hist.length > 2000) me.hist.shift(); me.train(600); me.dirty = true; };
+    me.count = id => { let n = 0; for (const x of me.hist) if (x.id === id) n++; return n; };
+    me.train(Math.min(40000, me.hist.length * 80));
+    return me;
+  }
+  function Manager(goal, passOv, learnHist) {
     goal = Object.assign({}, GOAL_DEFAULTS, goal);
     const ladder = buildLadder(goal);
     if (passOv) for (const s of ladder) if (s.pass != null && passOv[s.name] != null) s.pass = passOv[s.name];
-    const M = { goal, ladder, stage: 0, total: 0, passed: [], championW: null, championB: -1, championH: null, tuned: {}, lev: {}, expN: 0 };
+    const M = { goal, ladder, stage: 0, total: 0, passed: [], championW: null, championB: -1, championH: null, tuned: {}, lev: {}, expN: 0, block: {}, kept: null };
+    M.learner = Learner(learnHist);
     M.enterStage = function (i) {
-      Object.assign(M, { stage: i, gens: 0, recent: [], fitRecent: [], sigMode: M.sigMode || 'score', tests: [], lastB: null, prevB: null, bestB: -1, bestRoll: -1, bestW: null, bestH: null, sinceB: 0, fails: 0, low: 0, exp: null, lastLever: null });
+      Object.assign(M, { kept: null, stage: i, gens: 0, recent: [], fitRecent: [], sigMode: M.sigMode || 'score', tests: [], lastB: null, prevB: null, bestB: -1, bestRoll: -1, bestW: null, bestH: null, sinceB: 0, fails: 0, low: 0, exp: null, lastLever: null });
       const set = M.ladder[i].set, mk = st => { const o = {}; for (const k of MKEYS.concat(['pushMax', 'start'])) if (st[k] !== undefined) o[k] = st[k]; return o; };
       const nx = M.ladder[i + 1], review = { sets: M.ladder.slice(Math.max(0, i - 3), i).map(st => mk(st.set)), next: nx && M.ladder[i].pass != null ? mk(nx.set) : null };
       M.stand = M.stand || {};
@@ -700,12 +737,28 @@
     const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
     M.roll = () => M.tests.length ? mean(M.tests.slice(-3)) : null;
     // pick the next lever: the best record so far, with a nudge toward ones not tried much
+    // a snapshot of the situation, for the learner
+    M.feat = function (c, S, mutNow) {
+      const t = M.tests.slice(-6), r = M.roll() || 0, slope = t.length >= 4 ? (mean(t.slice(-3)) - mean(t.slice(0, Math.min(3, t.length - 3)))) / 10 : 0, land = M.sigMode === 'land';
+      return [M.stage / Math.max(1, M.ladder.length - 1), S.pass == null ? 1 : 0, land ? r / 100 : 0, land ? 0 : 1, Math.max(-1, Math.min(1, slope)), land && S.pass != null ? Math.max(-1, Math.min(1, (r - S.pass) / 50)) : 0,
+        Math.max(-2, Math.min(2, Math.log(Math.max(0.005, mutNow) / 0.1))), Math.log(c.pop / 50), c.scen / 12, c.mutRate * 5, c.method === 'neat' ? 1 : 0, c.plan === 'round' ? 1 : 0, c.plan === 'hover' ? 1 : 0,
+        +c.touch || 0, (c.memory || 0) / 2, c.local ? 1 : 0, (c.islands || 1) / 4, c.focus ? 1 : 0, c.replay ? 1 : 0, (c.jitter || 0) * 7, (c.steady || 0) / 1.5, Math.min(1, M.fails / 8), Math.min(1, M.gens / 1000)];
+    };
+    // how much the tests bounce from noise alone: the bar a trial must clear
+    M.noise = function () {
+      const t = M.tests.slice(-10); if (t.length < 5) return 2.5;
+      let d = 0; for (let i = 1; i < t.length; i++) d += (t[i] - t[i - 1]) ** 2;
+      const sd = Math.sqrt(d / (t.length - 1) / 2);   // spread of one test
+      return Math.max(2.5, Math.min(8, 1.4 * sd * Math.sqrt(2 / 3)));   // 1.4 × the spread of the difference between two 3-test averages
+    };
     M.pick = function (c, S, mutNow) {
-      const tot = Object.values(M.lev).reduce((n, l) => n + l.tries, 0);
-      let best = null, bs = -1;
+      const f = M.feat(c, S, mutNow), Ln = M.learner, n = Ln.hist.length, w = Math.min(1, n / 60), tot = Object.values(M.lev).reduce((k, l) => k + l.tries, 0) + n;
+      let best = null, bs = -1e9;
       for (const id in LEVERS) {
-        if (id === M.lastLever || !LEVERS[id].ok(c, S, mutNow, M)) continue;
-        const l = M.lev[id] || { tries: 0, wins: 0 }, sc = (id === M.momentum ? 0.6 : 0) + (l.wins + 0.5) / (l.tries + 1) + 0.5 * Math.sqrt(Math.log(tot + 2) / (l.tries + 1)) + Math.random() * 0.05;
+        if (id === M.lastLever || (M.block[id] || 0) > M.expN || !LEVERS[id].ok(c, S, mutNow, M)) continue;
+        const l = M.lev[id] || { tries: 0, wins: 0 }, prior = ((l.wins + 0.5) / (l.tries + 1) - 0.5) * 6;   // this run's scoreboard, in rough test points
+        const est = (1 - w) * prior + w * Ln.predict(f, id), cnt = l.tries + Ln.count(id);
+        const sc = est + 2.5 * Math.sqrt(Math.log(tot + 2) / (cnt + 1)) + (id === M.momentum ? 1.5 : 0) + Math.random() * 0.4;
         if (sc > bs) { bs = sc; best = id; }
       }
       return best;
@@ -764,12 +817,27 @@
         }
         if (M.lev.replay && M.lev.replay.wins > 0 && !(M.exp && M.exp.id === 'replay')) act.tune = Object.assign(act.tune || {}, { replay: M.failBank(c, S, best, 0.2) });   // refresh the failed-mission bank
       }
+      // a change kept recently: watch 4 more tests, and undo it if the gain has gone (it was luck)
+      if (M.kept && !M.exp) {
+        const k = M.kept; k.tests.push(sig);
+        if (k.tests.length >= 4) {
+          const m4 = mean(k.tests); M.kept = null;
+          if (m4 < k.base + 0.5) {
+            const undo = Object.assign({}, k.undo); delete undo.focus; delete undo.replay;
+            for (const key in undo) if (!NOTUNE.includes(key)) { if (undo[key] == null) delete M.tuned[key]; else M.tuned[key] = undo[key]; }
+            act.tune = Object.assign(act.tune || {}, undo); M.block[OPP[k.id]] = 0;
+            const l = M.lev[k.id]; if (l) l.wins = Math.max(0, l.wins - 1);
+            if (k.f) M.learner.add(k.f, k.id, m4 - k.base);
+            say(`Took back ${LEVERS[k.id].say}: the gain didn't last (${k.base.toFixed(0)} → ${m4.toFixed(0)}${M.sigMode === 'land' ? ' %' : ''} over the next 40 generations).`);
+          }
+        }
+      }
       // a trial under way: judge it once it has had TRIAL tests
       if (M.exp) {
         M.exp.tests.push(sig);
         const early = M.exp.tests.length >= 2 && mean(M.exp.tests) < M.exp.base - 8;   // clearly worse: stop now rather than waste 20 more generations
         if (early || M.exp.tests.length >= TRIAL) {
-          const after = early ? mean(M.exp.tests) : mean(M.exp.tests.slice(1)), win = !early && after >= M.exp.base + 2.5;
+          const after = early ? mean(M.exp.tests) : mean(M.exp.tests.slice(1)), win = !early && after >= M.exp.base + (M.exp.thr || 2.5);
           M.endExp(win, act, c, say, false, after);
           if (!win && after < M.bestRoll - 3) { restoreBest(); act.mutNow = Math.max(mutNow, 0.1); }
           M.sinceB = 0;
@@ -835,16 +903,20 @@
         if (M.bestW && M.bestW.length === best.length) M.bestW = addMemory(Lc, M.bestW).w; else M.bestW = cv.w;
         M.bestM = act.memory; e.note = ` (${c.memory} → ${act.memory})`;
       }
-      if (tune) { for (const k in tune) undo[k] = c[k] === undefined ? null : c[k]; act.tune = tune; }
+      if (tune) { for (const k in tune) undo[k] = c[k] === undefined ? null : c[k]; act.tune = Object.assign(act.tune || {}, tune); }
       if (L.restore) restoreBest();
       if (L.mut) act.mutNow = L.mut(mutNow, Object.assign({}, c, tune));
+      e.f = M.feat(c, S, mutNow); e.thr = M.noise();
       M.exp = e; M.expN++;
       const desc = tune ? Object.keys(tune).filter(k => k !== 'focus' && k !== 'replay').map(k => `${k} ${c[k]} → ${tune[k]}`).join(', ') : '';
       say(`No clear progress for 40 generations (${M.sigMode === 'land' ? `tests averaging ${roll.toFixed(0)} %` : `no landings yet; flight score ${roll.toFixed(0)}`}). Trying ${L.say}${e.note}${desc ? ` [${desc}]` : ''} for ${TRIAL * TEST_EVERY} generations.`);
     };
     M.endExp = function (win, act, c, say, quiet, after) {
       const e = M.exp, L = LEVERS[e.id], l = M.lev[e.id] = M.lev[e.id] || { tries: 0, wins: 0 };
-      l.tries++; if (win) l.wins++; M.exp = null; M.lastLever = win ? null : e.id; M.momentum = win && e.id !== 'grow' ? e.id : null;   // a change that helped is tried again in the same direction
+      l.tries++; if (win) l.wins++; M.exp = null; M.lastLever = win ? null : e.id;
+      if (after != null && e.f && !quiet) M.learner.add(e.f, e.id, after - e.base);   // the learner remembers what this change did here
+      if (win && OPP[e.id]) M.block[OPP[e.id]] = M.expN + 3;   // don't undo it straight away by trying its opposite
+      if (win && !quiet && Object.keys(e.undo).some(k => k !== 'focus' && k !== 'replay')) M.kept = { id: e.id, undo: Object.assign({}, e.undo), base: e.base, f: e.f, tests: [] }; M.momentum = win && e.id !== 'grow' ? e.id : null;   // a change that helped is tried again in the same direction
       if (e.id === 'focus') act.tune = Object.assign(act.tune || {}, { focus: win && c.focus ? Object.assign({}, c.focus, { p: 0.2 }) : null });
       if (e.id === 'replay') act.tune = Object.assign(act.tune || {}, { replay: win && c.replay ? Object.assign({}, c.replay, { p: 0.2 }) : null });   // after a win it stays on, refreshed every 50 generations   // after a win it stays on as a lighter standing practice
       if (win) {
@@ -861,6 +933,6 @@
     return M;
   }
 
-  const api = { rayAng, realCfg, AIR, landLimits, LANDING_STRICT, addMemory, widenLayer, benchDetail, LEVERS, NeatEvolver, compileNeat, brainSnap, cloneGenome, STAGE_NAMES: STAGES.map(s => s.name), missionSet, benchSet, nearestBody, insertInput, buildLadder, sensorsFor, Manager, rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, addGravityInput, pickKey, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
+  const api = { Learner, FEAT_N, rayAng, realCfg, AIR, landLimits, LANDING_STRICT, addMemory, widenLayer, benchDetail, LEVERS, NeatEvolver, compileNeat, brainSnap, cloneGenome, STAGE_NAMES: STAGES.map(s => s.name), missionSet, benchSet, nearestBody, insertInput, buildLadder, sensorsFor, Manager, rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, addGravityInput, pickKey, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LL = api;
 })(typeof window !== 'undefined' ? window : globalThis);

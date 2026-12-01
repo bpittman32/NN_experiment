@@ -192,9 +192,11 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
         <div id="mgrStatus"></div>
         <h3>Ladder</h3><ol class="ladder" id="mgrLadder"></ol>
         <h3>What it has done</h3><div class="mlog" id="mgrLog"><p>Nothing yet.</p></div>
+        <div class="realbox"><b>The manager's experience</b><span id="learnTxt">Every trial it runs is remembered here, in this browser, and a small neural network learns from them which change tends to help in which situation. It carries over to every new run.</span>
+          <div class="bar"><button id="bLearnOut">Export experience</button><button id="bLearnIn">Import</button><button id="bLearnClear" class="danger">Forget experience</button></div><input type="file" id="fLearn" accept=".json,application/json" hidden></div>
         <details class="adv"><summary>How the manager works</summary>
         <p class="note">The manager runs training for you, like a coach. It moves the landers up a ladder of harder missions until they reach the goal above: everything (every world, random ground and wind), or your Mission tab settings. Gravity widens a little at a time, the wind and the starting push are turned up in small steps, and each stage's pass mark can be changed with the − and + buttons. Every 10 generations the best brain flies 128 set missions; that test decides when to move up.</p>
-        <p class="note">When the tests stop rising for 40 generations it runs a trial: it changes one thing (missions per brain, population, how often and how big the mutations are, how many brains are kept unchanged, how picky parent choice is, a bigger brain or a memory neuron, the weight of the fuel and soft-landing rewards, NEAT's growth, species and patience, extra practice on the kind of mission the champion fails most, replaying the exact missions it failed, a narrower practice pad, small random changes to the physics, less fuel and time, scoring on steadiness, a careful tune-up around the champion, or splitting the population into groups), watches the next 40 generations (20 if it's clearly worse), keeps the change if the tests rose and undoes it if not. A change that helped is tried again first, and once weak-spot practice has helped it stays on at a lighter dose, re-aimed every 50 generations (the same goes for replaying failed missions). Practice also mixes in review missions from earlier stages and a preview of the next one, and the champion's test is always flown in plain goal conditions, so no practice extra can flatter it. It keeps score, so the changes that have helped get tried again first, and what it learns carries over to the next stage. It also brings back the best brain if the landing rate collapses, steps back a stage if one is hopeless, and adds the gravity and wind sensors if needed. When you switch it off your own settings come back (a brain it has grown keeps its extra neurons).</p>
+        <p class="note">When the tests stop rising for 40 generations it runs a trial: it changes one thing (missions per brain, population, how often and how big the mutations are, how many brains are kept unchanged, how picky parent choice is, a bigger brain or a memory neuron, the weight of the fuel and soft-landing rewards, NEAT's growth, species and patience, extra practice on the kind of mission the champion fails most, replaying the exact missions it failed, a narrower practice pad, small random changes to the physics, less fuel and time, scoring on steadiness, a careful tune-up around the champion, or splitting the population into groups), watches the next 40 generations (20 if it's clearly worse), and keeps the change only if the tests rose by more than their usual noise; a kept change is watched for another 40 generations and taken back if the gain fades, and its opposite isn't tried straight after. Which change to try is picked by a small neural network that learns from every trial the manager has ever run in this browser (see its experience below). A change that helped is tried again first, and once weak-spot practice has helped it stays on at a lighter dose, re-aimed every 50 generations (the same goes for replaying failed missions). Practice also mixes in review missions from earlier stages and a preview of the next one, and the champion's test is always flown in plain goal conditions, so no practice extra can flatter it. It keeps score, so the changes that have helped get tried again first, and what it learns carries over to the next stage. It also brings back the best brain if the landing rate collapses, steps back a stage if one is hopeless, and adds the gravity and wind sensors if needed. When you switch it off your own settings come back (a brain it has grown keeps its extra neurons).</p>
         </details>
         <div class="realbox"><b>Realistic test</b><span>Every world and ground, wind only on worlds with air (Venus, Earth, Mars, Titan), realistic touchdown and the full starting drift, with your pad and accuracy. Train harder than this and use it to see how the brain would do in real use.</span>
           <div class="bar"><button id="bReal">Run the realistic test on the current best brain (256 missions)</button></div><div id="realOut"></div></div>
@@ -1438,9 +1440,34 @@ let passOv = {}; try { passOv = JSON.parse(localStorage.getItem(PKEY) || '{}') |
 const DEFPASS = {}; LL.buildLadder({ gravity: 'random', terrain: 'random', wind: 'random', padW: 16, acc: 50 }).forEach(s => { if (s.pass != null) DEFPASS[s.name] = s.pass; });
 let ladderKey = '';
 let mgr = null, mlog = [];
-const MFIELDS = ['realB', 'realBest', 'championReal', 'stand', 'fitRecent', 'sigMode', 'bestM', 'championM', 'momentum', 'stage', 'gens', 'recent', 'tests', 'lastB', 'prevB', 'bestB', 'bestRoll', 'bestW', 'bestH', 'sinceB', 'fails', 'low', 'exp', 'lastLever', 'total', 'passed', 'championW', 'championB', 'championH', 'tuned', 'lev', 'expN'];
+const MFIELDS = ['block', 'kept', 'realB', 'realBest', 'championReal', 'stand', 'fitRecent', 'sigMode', 'bestM', 'championM', 'momentum', 'stage', 'gens', 'recent', 'tests', 'lastB', 'prevB', 'bestB', 'bestRoll', 'bestW', 'bestH', 'sinceB', 'fails', 'low', 'exp', 'lastLever', 'total', 'passed', 'championW', 'championB', 'championH', 'tuned', 'lev', 'expN'];
 const OWNKEYS = ['elite', 'tour', 'annealMin', 'nAddNode', 'nAddConn', 'nSpecies', 'nStale'];   // training settings only the manager's levers touch: yours come back when it stops
+// the manager's experience: every trial it has run, kept between runs so its network keeps learning
+const LKEY = 'landerlab.mgrlearn';
+function learnLoad() { try { const o = JSON.parse(localStorage.getItem(LKEY) || 'null'); return o && o.hist || []; } catch (e) { return []; } }
+function learnSave() { if (!mgr || !mgr.learner.dirty) return; try { localStorage.setItem(LKEY, JSON.stringify({ v: 1, hist: mgr.learner.hist })); mgr.learner.dirty = false; } catch (e) {} }
+$('bLearnOut').onclick = () => {
+  const hist = mgr ? mgr.learner.hist : learnLoad();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 1, hist })], { type: 'application/json' }));
+  a.download = `lander-manager-experience-${hist.length}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$('bLearnIn').onclick = () => $('fLearn').click();
+$('fLearn').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  try {
+    const o = JSON.parse(await f.text()), add = (o.hist || []).filter(x => x && x.f && x.id);
+    const merged = learnLoad().concat(add).slice(-2000); localStorage.setItem(LKEY, JSON.stringify({ v: 1, hist: merged }));
+    if (mgr) { const L2 = LL.Learner(merged); mgr.learner = L2; }
+    mgrSay(`Imported ${add.length} trials of experience (${merged.length} in all).`); mgrUI();
+  } catch (err) { mgrSay('That file isn’t a manager experience file.'); }
+};
+$('bLearnClear').onclick = () => {
+  if (!$('bLearnClear').dataset.armed) { $('bLearnClear').dataset.armed = 1; $('bLearnClear').textContent = 'Tap again to forget all experience'; setTimeout(() => { delete $('bLearnClear').dataset.armed; $('bLearnClear').textContent = 'Forget experience'; }, 3000); return; }
+  delete $('bLearnClear').dataset.armed; $('bLearnClear').textContent = 'Forget experience';
+  try { localStorage.removeItem(LKEY); } catch (e) {} if (mgr) mgr.learner = LL.Learner([]); mgrSay('Experience cleared: the manager starts learning from scratch.'); mgrUI();
+};
 function mgrSave() {
+  learnSave();
   const st = { on: !!mgr, v: 4, stageName: mgr ? mgr.ladder[mgr.stage].name : null, log: mlog.slice(0, 80) };
   if (mgr) { st.goal = mgr.goal; for (const k of MFIELDS) st[k] = mgr[k]; }
   try { localStorage.setItem(MKEY, JSON.stringify(st)); } catch (e) {}
@@ -1449,7 +1476,7 @@ function mgrLoad() {
   let st = null; try { st = JSON.parse(localStorage.getItem(MKEY) || 'null'); } catch (e) {}
   if (!st) return; mlog = st.log || [];
   if (st.on && st.goal) {
-    mgr = LL.Manager(st.goal, passOv);
+    mgr = LL.Manager(st.goal, passOv, learnLoad());
     if (st.v === 3 || st.v === 4) {
       for (const k of MFIELDS) if (st[k] !== undefined) mgr[k] = st[k];
       if (st.stageName) { const i = mgr.ladder.findIndex(s => s.name === st.stageName); if (i >= 0) mgr.stage = i; } else if (st.stage != null && st.stage >= 1 && mgr.ladder[1] && mgr.ladder[1].name === 'Hover practice') mgr.stage = Math.min(mgr.ladder.length - 1, st.stage + 1);   // the ladder gained a first rung
@@ -1479,7 +1506,7 @@ function mgrStart(goal) {
   if (!goal.mine) goal.mine = { gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, start: goal.start };
   if (!goal.own) { goal.own = {}; for (const k of OWNKEYS) goal.own[k] = +opts[k]; }   // your own Mission settings, given back when the manager stops
   if (goalMode === 'all') Object.assign(goal, { gravity: 'random', terrain: 'random', wind: 'random', start: 'random' });   // the manager's own target: master everything
-  mgr = LL.Manager(goal, passOv);
+  mgr = LL.Manager(goal, passOv, learnLoad());
   // add any sensors the goal needs, without disturbing what the trained brain already does
   const sn = LL.sensorsFor(mgr.ladder), added = [];
   hiddenFromOpts();
@@ -1582,6 +1609,13 @@ function extrasText() {
   return out.join(' · ');
 }
 qReady = true;
+function topBets() {
+  try {
+    const S = mgr.ladder[mgr.stage], c = Object.assign({}, ev.cfg, { hidden: opts.hidden }), f = mgr.feat(c, S, ev.mutNow);
+    return Object.keys(LL.LEVERS).filter(id => LL.LEVERS[id].ok(c, S, ev.mutNow, mgr)).map(id => [id, mgr.learner.predict(f, id)]).sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([id, g]) => `${LEVERS_SHORT[id] || id} ${g >= 0 ? '+' : ''}${g.toFixed(1)}`).join(' · ');
+  } catch (e) { return '–'; }
+}
 function mgrUI() {
   const on = !!mgr; goalUI();
   $('coachOff').hidden = on;
@@ -1602,6 +1636,7 @@ function mgrUI() {
       <div><span>Mutation rate · size (floor)</span><b>${(+opts.mutRate).toFixed(2)} · ${ev.mutNow.toFixed(2)} (${(+opts.annealMin).toFixed(2)})</b></div>
       <div><span>Missions per brain · time limit</span><b>${opts.scen} · ${opts.maxTime} s</b></div>
       <div><span>${opts.method === 'neat' ? 'NEAT growth · species' : 'Brain (hidden neurons)'}</span><b>${opts.method === 'neat' ? `${(+opts.nAddNode).toFixed(2)} · ${opts.nSpecies}` : opts.hidden.join(' · ') + (opts.memory ? ` + ${opts.memory} memory` : '')}</b></div>
+      <div class="wide"><span>Experience</span><b class="levs">${mgr.learner.hist.length} trials (${mgr.learner.past} from earlier runs)${mgr.learner.hist.length >= 20 ? ' · its network’s current best bets: ' + topBets() : ''}</b></div>
       <div class="wide"><span>Realistic test, same 128 missions every 10 generations (shown only: the manager doesn't use it)</span><b>${mgr.realB == null ? '–' : mgr.realB.toFixed(0) + ' %'}${mgr.realBest != null ? ` <small style="font-size:12px;color:var(--mute)">best ${mgr.realBest.toFixed(0)} %${mgr.championReal != null ? ` · goal champion ${mgr.championReal.toFixed(0)} %` : ''}</small>` : ''}</b></div>
       <div class="wide"><span>Practice extras on now</span><b class="levs">${extrasText() || 'none'}</b></div>
       <div><span>Rewards: fuel · soft</span><b>${+opts.wFuel || +opts.wSoft ? (+opts.wFuel).toFixed(1) + ' · ' + (+opts.wSoft).toFixed(1) : 'off'}</b></div>
