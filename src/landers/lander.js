@@ -276,7 +276,7 @@
   // success on the step's own missions (review missions left out): share of all ships' flights, and the best single ship
   function succ(ev, st) {
     let bestOk = 0; for (const v of ev.ok) bestOk = Math.max(bestOk, v);
-    return { frontPct: st.fN ? 100 * (st.fOk || 0) / st.fN : 100 * st.landed / Math.max(1, st.n), bestOk, fM: ev.fM, bestPerfect: ev.fM > 0 && bestOk === ev.fM };
+    return { failHeldS: st.fhN ? st.fhT / st.fhN : null, frontPct: st.fN ? 100 * (st.fOk || 0) / st.fN : 100 * st.landed / Math.max(1, st.n), bestOk, fM: ev.fM, bestPerfect: ev.fM > 0 && bestOk === ev.fM };
   }
   function steadyFit(tot, sq, cfg) {
     const n = cfg.scen, k = cfg.steady || 0, f = new Float64Array(tot.length);
@@ -307,7 +307,7 @@
       ev.ships.forEach((s, i) => {
         const sc = score(ev.m, cfg, s); ev.tot[i] += sc; ev.sq[i] += sc * sc;
         const st = ev.stats; st[s.state]++; st.n++;
-        if (!ev.m.rev) { st.fN = (st.fN || 0) + 1; if (s.state === 'landed' || s.state === 'held') { st.fOk = (st.fOk || 0) + 1; ev.ok[i]++; } }
+        if (!ev.m.rev) { if (ev.m.plan === 'hover' && s.state !== 'held') { st.fhT = (st.fhT || 0) + (s.inT || 0); st.fhN = (st.fhN || 0) + 1; } st.fN = (st.fN || 0) + 1; if (s.state === 'landed' || s.state === 'held') { st.fOk = (st.fOk || 0) + 1; ev.ok[i]++; } }
         if (s.state === 'landed') { st.impact += s.impact; st.fuel += s.fuel / Math.max(0.01, cfg.fuel); }
       });
       if (!ev.m.rev) ev.fM++;
@@ -504,7 +504,7 @@
     ev.flying = () => ev.ships.reduce((n, s) => n + (s.state === 'flying' ? 1 : 0), 0);
     ev.tick = function () { for (const s of ev.ships) step(ev.m, cfg, s, null); };
     ev.endMission = function () {
-      ev.ships.forEach((s, i) => { const sc = score(ev.m, cfg, s); ev.tot[i] += sc; ev.sq[i] += sc * sc; const st = ev.stats; st[s.state]++; st.n++; if (!ev.m.rev) { st.fN = (st.fN || 0) + 1; if (s.state === 'landed' || s.state === 'held') { st.fOk = (st.fOk || 0) + 1; ev.ok[i]++; } } if (s.state === 'landed') { st.impact += s.impact; st.fuel += s.fuel / Math.max(0.01, cfg.fuel); } });
+      ev.ships.forEach((s, i) => { const sc = score(ev.m, cfg, s); ev.tot[i] += sc; ev.sq[i] += sc * sc; const st = ev.stats; st[s.state]++; st.n++; if (!ev.m.rev) { if (ev.m.plan === 'hover' && s.state !== 'held') { st.fhT = (st.fhT || 0) + (s.inT || 0); st.fhN = (st.fhN || 0) + 1; } st.fN = (st.fN || 0) + 1; if (s.state === 'landed' || s.state === 'held') { st.fOk = (st.fOk || 0) + 1; ev.ok[i]++; } } if (s.state === 'landed') { st.impact += s.impact; st.fuel += s.fuel / Math.max(0.01, cfg.fuel); } });
       if (!ev.m.rev) ev.fM++;
       ev.k++;
       if (ev.k < cfg.scen) { ev.startMission(); return null; }
@@ -1085,7 +1085,7 @@
     // one finished generation
     C.step1 = function (rec, cfg, mutNow) {
       const act = { log: [] }, say = t => act.log.push(t), S = steps[C.step];
-      C.gens++; C.total++;
+      C.gens++; C.total++; if (C.rem) C.rem.n = (C.rem.n || 0) + 1;   // a remedy counts its own generations
       const rate = rec.frontPct || 0; C.rates.push(rate); C.fits.push(rec.best || 0); if (C.rates.length > 400) { C.rates.shift(); C.fits.shift(); }
       const pass = C.passFor(C.step), H = S.set.heights, atTop = !H || (C.hIdx || 0) >= H.length - 1;
       // hovering: once 45 % of all ships hold it for 10 generations in a row, the hover point doubles in height
@@ -1093,8 +1093,9 @@
         C.hStreak = rate >= C.raiseAt() ? (C.hStreak || 0) + 1 : 0;
         if (C.hStreak >= 10) {
           C.hIdx = (C.hIdx || 0) + 1; C.hStreak = 0; C.streak = 0; C.rates = []; C.fits = []; C.perf = []; C.gens = 0;
+          if (C.rem) { const R = REMEDIES.find(r => r.id === C.rem.id); say(`The hover point is going up, so ${R.say} ends here${C.rem.id === 'grow' ? ' (the brain keeps its size)' : ''}.`); Object.assign(act, C.undo()); C.rem = null; }
           say(`${C.raiseAt()} % of ships held the hover 10 generations in a row: the hover point goes up to ${H[C.hIdx]} m.`);
-          act.set = Object.assign(C.settings(C.step), C.base || {}); return act;
+          act.set = Object.assign(C.settings(C.step), C.base || {}, act.tune || {}); delete act.tune; return act;
         }
       }
       const ok = atTop && rate >= pass && (!S.final || rec.bestPerfect);
@@ -1122,7 +1123,7 @@
       }
       // a remedy under way: after 100 generations keep it if things improved, otherwise undo it
       if (C.rem) {
-        if (C.gens - C.rem.at >= 100) {
+        if ((C.rem.n || 0) >= 100) {
           const now = C.level(30), gain = now - C.rem.base, R = REMEDIES.find(r => r.id === C.rem.id);
           if (gain >= 3) { say(`Kept ${R.say}: success went from ${C.rem.base.toFixed(0)} to ${now.toFixed(0)} %.`); C.rem = null; }
           else { say(`${R.say[0].toUpperCase() + R.say.slice(1)} didn't help (${C.rem.base.toFixed(0)} → ${now.toFixed(0)} %)${C.rem.id === 'grow' ? '; the brain keeps its new size' : ', so it is undone'}.`); Object.assign(act, C.undo()); C.rem = null; }

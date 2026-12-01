@@ -1584,6 +1584,8 @@ function journalTick(r) {
     mut: +ev.mutNow.toFixed(3), rate: +c.mutRate, pop: c.pop, scen: c.scen, review: c.reviewP || 0, method: ev.neatMode ? 'neat' : 'fixed', memory: c.memory || 0,
     brain: ev.neatMode ? { species: r.nSpecies, hidden: r.hidden, conns: r.conns, addNode: c.nAddNode, addConn: c.nAddConn } : (c.hidden || []).join('·'),
     plan: c.plan, from: c.from, hoverAt: c.hoverAt, terrain: c.terrain, windMax: c.windMax, gRange: c.gRange, pad: c.padW, touch: c.touch };
+  // how the ships that didn't succeed went: %, of all flights
+  Object.assign(row, { drift: r.driftPct != null ? +r.driftPct.toFixed(1) : null, crashed: r.crashPct != null ? +r.crashPct.toFixed(1) : null, timeout: r.timePct != null ? +r.timePct.toFixed(1) : null, offpad: r.offPct != null ? +r.offPct.toFixed(1) : null, failHeldS: r.failHeldS != null ? +r.failHeldS.toFixed(1) : null });
   if (C) Object.assign(row, { hoverH: c.plan === 'hover' ? c.hoverH : null, held: r.heldPct != null ? +r.heldPct.toFixed(1) : null, step: C.step + 1, stepName: C.steps[C.step].name, pass: C.passFor(C.step), streak: C.streak, gensOnStep: C.gens, remedy: C.rem ? C.rem.id : null, steady: C.steady != null ? +C.steady.toFixed(2) : null, paused: !!C.paused });
   journal.push(row); if (journal.length > 3000) journal.splice(0, journal.length - 3000);
   try { localStorage.setItem(JKEY, JSON.stringify(journal)); } catch (e) { journal.splice(0, 500); }
@@ -1632,7 +1634,7 @@ function mgrUI() {
       <div><span>Best ship</span><b>${r && r.fM ? `${r.bestOk} of ${r.fM} missions` : '–'}</b></div>
       <div><span>Generations on this step</span><b>${C.gens}</b></div>
       <div><span>Average, last 20</span><b>${C.rates.length ? (C.rates.slice(-20).reduce((a, b) => a + b, 0) / Math.min(20, C.rates.length)).toFixed(0) + ' %' : '–'}</b></div>
-      <div class="wide"><span>Now</span><b class="levs">${R ? `trying ${R} (${Math.max(0, 100 - (C.gens - C.rem.at))} generations left)` : C.gens < 120 ? 'learning the step' : 'learning; it steps in after 100 generations without real progress'}${C.steady != null && C.steady < 0.99 ? ` · gentler mutations (${Math.round(C.steady * 100)} % of normal), since it is close` : ''}</b></div>
+      <div class="wide"><span>Now</span><b class="levs">${R ? `trying ${R} (${Math.max(0, 100 - (C.rem.n || 0))} generations left)` : C.gens < 120 ? 'learning the step' : 'learning; it steps in after 100 generations without real progress'}${C.steady != null && C.steady < 0.99 ? ` · gentler mutations (${Math.round(C.steady * 100)} % of normal), since it is close` : ''}</b></div>
       <div><span>Practice mix</span><b>${Math.round((ev.cfg.reviewP || 0) * 100)} % review</b></div>
       <div><span>Population · missions</span><b>${ev.cfg.pop} · ${ev.cfg.scen}</b></div>
       <div class="wide"><span>Brain</span><b class="levs">${ev.neatMode ? (r && r.nSpecies ? `NEAT: ${r.nSpecies} species; best ship has ${r.hidden} hidden neurons and ${r.conns} connections` : 'NEAT') : `fixed shape: ${opts.hidden.join(' · ')} hidden neurons${opts.memory ? ` + ${opts.memory} memory` : ''}`}</b></div>
