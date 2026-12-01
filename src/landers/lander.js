@@ -81,7 +81,8 @@
       let wx = padX + dir * off; if (wx < 25 || wx > W - 25) wx = padX - dir * off; wx = Math.max(25, Math.min(W - 25, wx));
       let gmax = -1e9; for (let x = wx - 12; x <= wx + 12; x += step) { const i = Math.max(0, Math.min(n - 1, Math.round(x / step))); gmax = Math.max(gmax, ground[i]); }
       way = { x: wx, y: Math.min(WORLD.H - 30, gmax + 16 + P() * 16) };
-      if (cfg.plan === 'hover') {   // hover missions: a point below and near the start, so the first job is just to stop and hold
+      if (cfg.plan === 'hover' && cfg.from === 'pad' && cfg.hoverAt === 'pad') way = { x: padX, y: padY + 12 };   // take off and hold 12 m above the pad
+      else if (cfg.plan === 'hover' && cfg.from !== 'pad') {   // hover missions from the sky: a point below and near the start, so the first job is just to stop and hold
         const hx = Math.max(20, Math.min(W - 20, sx + (P() * 2 - 1) * 30)), i = Math.max(0, Math.min(n - 1, Math.round(hx / step)));
         way = { x: hx, y: Math.max(ground[i] + 16, 108 - 20 - P() * 25) };
       }
@@ -92,7 +93,7 @@
     if (cfg.jitter > 0) { const J = rng((seed ^ 0x9e3779b9) >>> 0); kT = 1 + cfg.jitter * 1.5 * (2 * J() - 1); kR = 1 + cfg.jitter * 2 * (2 * J() - 1); noise = cfg.jitter * 0.4; }
     return {
       seed, step, ground, padX, padW, padY, W, H: WORLD.H, body, g, terrain: terr, windKey, kT, kR, noise, way, plan: cfg.plan || 'land',
-      start: cfg.plan === 'round' ? { x: padX, y: padY + 2, vx: 0, vy: 0, a: 0 } : Object.assign({ x: sx, y: 108, vy: -2 }, startPush(cfg, R, slot)),
+      start: cfg.plan === 'round' || (cfg.plan === 'hover' && cfg.from === 'pad') ? { x: padX, y: padY + 2, vx: 0, vy: 0, a: 0, onPad: true } : Object.assign({ x: sx, y: 108, vy: -2 }, startPush(cfg, R, slot)),
       wind: { base: wsign * wind.base * (0.5 + 0.5 * R()), gust: wind.gust, ph: R() * 6 }
     };
   }
@@ -138,7 +139,7 @@
     const s = m.start;
     const plan = m.plan || 'land';
     return { x: s.x, y: s.y, vx: s.vx, vy: s.vy, a: s.a, w: 0, fuel: cfg.fuel * (cfg.fuelX || 1) * (plan === 'round' ? 1.6 : 1), t: 0,
-      phase: plan === 'land' ? 2 : 0, air: plan !== 'round', hold: 0, maxHold: 0, nearT: 0, bestD: 1e9, gate: false, thr: 0, rot: 0, brain,
+      phase: plan === 'land' ? 2 : 0, air: !m.start.onPad, hold: 0, maxHold: 0, nearT: 0, bestD: 1e9, gate: false, thr: 0, rot: 0, brain,
       state: 'flying', impact: 0, up: 0, mem: new Array(cfg.memory).fill(0), radar: null, lastIn: null, burn: 0 };
   }
   // what the pilot can sense: pad direction and height, own motion and attitude, fuel, a downward radar fan
@@ -182,8 +183,10 @@
     if (Math.cos(s.a) > 0.8) s.up += dt;   // time spent roughly upright
     if (!s.air && s.y - m.padY > 4) s.air = true;
     if (s.phase < 2 && m.way) {   // fly to the hover point and hold still there for 3 s
-      const d = Math.hypot(s.x - m.way.x, s.y - m.way.y); s.bestD = Math.min(s.bestD, d); if (d < 12) s.nearT += dt * (1 - d / 12) / (1 + Math.hypot(s.vx, s.vy) / 3);
-      if (d < 6 && Math.hypot(s.vx, s.vy) < 2) s.hold += dt; else s.hold = 0;
+      const d = Math.hypot(s.x - m.way.x, s.y - m.way.y); s.bestD = Math.min(s.bestD, d); if (d < 12 && s.air) s.nearT += dt * (1 - d / 12) / (1 + Math.hypot(s.vx, s.vy) / 3) * Math.max(0, Math.cos(s.a)) ** 4;   // only counts while upright
+      const tilt = Math.abs(Math.atan2(Math.sin(s.a), Math.cos(s.a)));
+      // a real hover: close to the point, nearly still, upright (under 10° of tilt) and not spinning
+      if (s.air && d < (cfg.holdR || 4) && Math.hypot(s.vx, s.vy) < (cfg.holdV || 1) && tilt < (cfg.holdTilt || 0.17) && Math.abs(s.w) < 0.5) s.hold += dt; else s.hold = 0;
       s.maxHold = Math.max(s.maxHold, s.hold);
       if (s.hold >= 3) { if (m.plan === 'hover') { s.state = 'landed'; return; } s.phase = 2; }
     }
@@ -221,7 +224,7 @@
     const near = 1 - d, slow = 1 / (1 + s.impact / 4);   // keeps rewarding every bit of slowing, even at high speed
     const upright = 150 * s.up / Math.max(1, s.t);           // tumbling end over end is not flying
     switch (s.state) {
-      case 'landed': return 1000 + 300 * cfg.wFuel * (s.fuel / Math.max(0.01, cfg.fuel)) - 60 * cfg.wSoft * s.impact;
+      case 'landed': return 1000 + 300 * cfg.wFuel * (s.fuel / Math.max(0.01, cfg.fuel)) - 60 * cfg.wSoft * s.impact + 150 * (cfg.wCenter || 0) * Math.max(0, 1 - Math.abs(s.x - m.padX) / (m.padW / 2));
       case 'missed': return 700 + 250 * Math.max(0, 1 - Math.abs(s.x - m.padX) / (m.padW / 2));   // on the pad, outside the target zone
       case 'offpad': return 300 + 300 * near + upright;
       case 'crashed': return 250 * near * near + 450 * slow * slow * near * near - 50 * tilt + upright + 100 * (s.touchQ || 0) * near * near;   // nearly soft counts for something
@@ -257,6 +260,11 @@
 
   // ---------- evolution ----------
   // selection fitness: the average score, minus a penalty for uneven results when the manager asks for steadiness
+  // success on the step's own missions (review missions left out): share of all ships' flights, and the best single ship
+  function succ(ev, st) {
+    let bestOk = 0; for (const v of ev.ok) bestOk = Math.max(bestOk, v);
+    return { frontPct: st.fN ? 100 * (st.fOk || 0) / st.fN : 100 * st.landed / Math.max(1, st.n), bestOk, fM: ev.fM, bestPerfect: ev.fM > 0 && bestOk === ev.fM };
+  }
   function steadyFit(tot, sq, cfg) {
     const n = cfg.scen, k = cfg.steady || 0, f = new Float64Array(tot.length);
     for (let i = 0; i < tot.length; i++) { const mu = tot[i] / n; f[i] = k > 0 && sq ? mu - k * Math.sqrt(Math.max(0, sq[i] / n - mu * mu)) : mu; }
@@ -275,7 +283,7 @@
     if (saved && saved.w) ev.best = Float64Array.from(saved.w);
     ev.newGen = function () {
       ev.missions = missionSet(cfg, cfg.scen, R);
-      ev.k = 0; ev.tot = new Float64Array(cfg.pop); ev.sq = new Float64Array(cfg.pop); ev.stats = { landed: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
+      ev.k = 0; ev.tot = new Float64Array(cfg.pop); ev.sq = new Float64Array(cfg.pop); ev.ok = new Int32Array(cfg.pop); ev.fM = 0; ev.stats = { landed: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
       ev.startMission();
     };
     ev.startMission = function () { ev.m = ev.missions[ev.k]; ev.ships = ev.brains.map(b => newShip(ev.m, b, cfg)); };
@@ -286,8 +294,10 @@
       ev.ships.forEach((s, i) => {
         const sc = score(ev.m, cfg, s); ev.tot[i] += sc; ev.sq[i] += sc * sc;
         const st = ev.stats; st[s.state]++; st.n++;
+        if (!ev.m.rev) { st.fN = (st.fN || 0) + 1; if (s.state === 'landed') { st.fOk = (st.fOk || 0) + 1; ev.ok[i]++; } }
         if (s.state === 'landed') { st.impact += s.impact; st.fuel += s.fuel / Math.max(0.01, cfg.fuel); }
       });
+      if (!ev.m.rev) ev.fM++;
       ev.k++;
       if (ev.k < cfg.scen) { ev.startMission(); return null; }
       return ev.breed();
@@ -297,7 +307,7 @@
       const rec = { gen: ev.gen, best: ev.tot[order[0]] / cfg.scen, avg: ev.tot.reduce((s, v) => s + v, 0) / n / cfg.scen,
         landPct: 100 * st.landed / st.n, missPct: 100 * st.missed / st.n, crashPct: 100 * st.crashed / st.n, offPct: 100 * st.offpad / st.n, timePct: 100 * (st.timeout + st.lost) / st.n,
         impact: st.landed ? st.impact / st.landed : null, fuel: st.landed ? 100 * st.fuel / st.landed : null, mut: ev.mutNow,
-        cond: { gravity: cfg.gravity, terrain: cfg.terrain, wind: cfg.wind } };
+        cond: { gravity: cfg.gravity, terrain: cfg.terrain, wind: cfg.wind }, ...succ(ev, st) };
       ev.hist.push(rec); if (ev.hist.length > 5000) ev.hist.splice(0, ev.hist.length - 5000);
       ev.best = Float64Array.from(ev.brains[order[0]]);
       ev.mutNow = cfg.anneal ? Math.max(cfg.annealMin, ev.mutNow * 0.97) : cfg.mutSize;
@@ -474,14 +484,15 @@
     if (N.champ) ev.best = compileNeat(N.champ, nI);
     ev.newGen = function () {
       ev.missions = missionSet(cfg, cfg.scen, R);
-      ev.k = 0; ev.tot = new Float64Array(ev.brains.length); ev.sq = new Float64Array(ev.brains.length); ev.stats = { landed: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
+      ev.k = 0; ev.tot = new Float64Array(ev.brains.length); ev.sq = new Float64Array(ev.brains.length); ev.ok = new Int32Array(ev.brains.length); ev.fM = 0; ev.stats = { landed: 0, missed: 0, crashed: 0, offpad: 0, timeout: 0, lost: 0, impact: 0, fuel: 0, n: 0 };
       ev.startMission();
     };
     ev.startMission = function () { ev.m = ev.missions[ev.k]; ev.ships = ev.brains.map(b => newShip(ev.m, b, cfg)); };
     ev.flying = () => ev.ships.reduce((n, s) => n + (s.state === 'flying' ? 1 : 0), 0);
     ev.tick = function () { for (const s of ev.ships) step(ev.m, cfg, s, null); };
     ev.endMission = function () {
-      ev.ships.forEach((s, i) => { const sc = score(ev.m, cfg, s); ev.tot[i] += sc; ev.sq[i] += sc * sc; const st = ev.stats; st[s.state]++; st.n++; if (s.state === 'landed') { st.impact += s.impact; st.fuel += s.fuel / Math.max(0.01, cfg.fuel); } });
+      ev.ships.forEach((s, i) => { const sc = score(ev.m, cfg, s); ev.tot[i] += sc; ev.sq[i] += sc * sc; const st = ev.stats; st[s.state]++; st.n++; if (!ev.m.rev) { st.fN = (st.fN || 0) + 1; if (s.state === 'landed') { st.fOk = (st.fOk || 0) + 1; ev.ok[i]++; } } if (s.state === 'landed') { st.impact += s.impact; st.fuel += s.fuel / Math.max(0.01, cfg.fuel); } });
+      if (!ev.m.rev) ev.fM++;
       ev.k++;
       if (ev.k < cfg.scen) { ev.startMission(); return null; }
       return ev.breed();
@@ -493,7 +504,7 @@
       const rec = { gen: ev.gen, best: ev.tot[bi] / cfg.scen, avg: ev.tot.reduce((s, v) => s + v, 0) / n / cfg.scen,
         landPct: 100 * st.landed / st.n, missPct: 100 * st.missed / st.n, crashPct: 100 * st.crashed / st.n, offPct: 100 * st.offpad / st.n, timePct: 100 * (st.timeout + st.lost) / st.n,
         impact: st.landed ? st.impact / st.landed : null, fuel: st.landed ? 100 * st.fuel / st.landed : null, mut: ev.mutNow,
-        cond: { gravity: cfg.gravity, terrain: cfg.terrain, wind: cfg.wind },
+        cond: { gravity: cfg.gravity, terrain: cfg.terrain, wind: cfg.wind }, ...succ(ev, st),
         nSpecies: N.species.length, hidden: champ.nodes.filter(x => x.t === 'h').length, conns: champ.conns.filter(c => c.on).length,
         avgHidden: N.genomes.reduce((t, g) => t + g.nodes.filter(x => x.t === 'h').length, 0) / n };
       ev.hist.push(rec); if (ev.hist.length > 5000) ev.hist.splice(0, ev.hist.length - 5000);
@@ -513,6 +524,7 @@
   // fly n fresh missions with one pilot (brain weights or 'auto'), no learning
   function shuffled(n, R) { const a = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   // n missions spread evenly over everything 'random' or banded in cfg (cfg.strat === false: plain random)
+  const markRev = m => { m.rev = true; return m; };
   function missionSet(cfg, n, R) {
     const sl = cfg.strat === false ? null : { n, off: Math.floor(R() * 8), pg: shuffled(n, R), pt: shuffled(n, R), pw: shuffled(n, R), pp: shuffled(n, R) };
     const ms = Array.from({ length: n }, (_, i) => makeMission(cfg, Math.floor(R() * 1e9), sl && Object.assign({ i }, sl)));
@@ -520,9 +532,9 @@
     if (cfg.review || cfg.replay) {
       const pos = shuffled(n, R), plain = { review: null, replay: null, focus: null };
       let k = 0; const take = p => Math.min(n - k, Math.floor(n * p + R()));
-      if (cfg.replay && cfg.replay.seeds.length) for (let c = take(cfg.replay.p); c > 0; c--) ms[pos[k++]] = makeMission(Object.assign({}, cfg, plain), cfg.replay.seeds[Math.floor(R() * cfg.replay.seeds.length)]);
-      if (cfg.review && cfg.review.sets.length && cfg.reviewP > 0) for (let c = take(cfg.reviewP); c > 0; c--) ms[pos[k++]] = makeMission(Object.assign({}, cfg, cfg.review.sets[Math.floor(R() * cfg.review.sets.length)], plain), Math.floor(R() * 1e9));
-      if (cfg.review && cfg.review.next && cfg.reviewP > 0) for (let c = take(cfg.reviewP / 2); c > 0; c--) ms[pos[k++]] = makeMission(Object.assign({}, cfg, cfg.review.next, plain), Math.floor(R() * 1e9));
+      if (cfg.replay && cfg.replay.seeds.length) for (let c = take(cfg.replay.p); c > 0; c--) ms[pos[k++]] = markRev(makeMission(Object.assign({}, cfg, plain), cfg.replay.seeds[Math.floor(R() * cfg.replay.seeds.length)]));
+      if (cfg.review && cfg.review.sets.length && cfg.reviewP > 0) for (let c = take(cfg.reviewP); c > 0; c--) ms[pos[k++]] = markRev(makeMission(Object.assign({}, cfg, cfg.review.sets[Math.floor(R() * cfg.review.sets.length)], plain), Math.floor(R() * 1e9)));
+      if (cfg.review && cfg.review.next && cfg.reviewP > 0) for (let c = take(cfg.reviewP / 2); c > 0; c--) ms[pos[k++]] = markRev(makeMission(Object.assign({}, cfg, cfg.review.next, plain), Math.floor(R() * 1e9)));
     }
     return ms;
   }
@@ -569,47 +581,52 @@
   const RANK = { terrain: { flat: 0, hills: 1, mountains: 2, random: 3 }, wind: { off: 0, light: 1, gusty: 2, random: 3 } };
   const WINDMAX = { off: 0, light: 0.5, gusty: 1, random: 1 };   // goal wind as a strength dial (light is about half of gusty)
   // gravity widens as a band (always keeping the easy end), wind strength rises in small steps
-  const STAGES = [   // one new thing per stage where possible; T is the stage's time limit
-    { name: 'Moon practice', set: { push: 0, g: [1.5, 1.75], wind: 0, terrain: 'flat', padW: 26, scen: 4, T: 45 }, pass: 85 },
-    { name: 'Hover practice', set: { push: 0, g: [1.5, 1.75], wind: 0, terrain: 'flat', padW: 26, scen: 4, T: 30, plan: 'hover' }, pass: 75 },
-    { name: 'Light worlds', set: { push: 0.5, g: [1.3, 1.9], wind: 0, terrain: 'hills', padW: 22, scen: 6, T: 45 }, pass: 80 },
-    { name: 'Light winds', set: { push: 0.5, g: [1.3, 1.9], wind: 0.5, terrain: 'hills', padW: 22, scen: 6, T: 55 }, pass: 75 },
-    { name: 'Full push', set: { push: 1, g: [1.3, 1.9], wind: 0.5, terrain: 'hills', padW: 22, scen: 6, T: 55 }, pass: 75 },
-    { name: 'A little heavier', set: { push: 1, g: [1.3, 3.0], wind: 0.5, terrain: 'hills', padW: 20, scen: 6, T: 55 }, pass: 70 },
-    { name: 'Mars weight', set: { push: 1, g: [1.3, 4.5], wind: 0.5, terrain: 'hills', padW: 20, scen: 6, T: 55 }, pass: 70 },
-    { name: 'Heavier still', set: { push: 1, g: [1.3, 6.5], wind: 0.5, terrain: 'hills', padW: 18, scen: 8, T: 55 }, pass: 65 },
-    { name: 'All gravities', set: { push: 1, g: [1.3, 9.81], wind: 0.5, terrain: 'hills', padW: 18, scen: 8, T: 55 }, pass: 65 },
-    { name: 'Rough ground', set: { push: 1, g: [1.3, 9.81], wind: 0.5, terrain: 'random', padW: 18, scen: 8, T: 55 }, pass: 60 },
-    { name: 'Full gusts', set: { push: 1, g: [1.3, 9.81], wind: 1, terrain: 'random', padW: 16, scen: 8, T: 55 }, pass: 60 },
-    { name: 'Precision', set: { push: 1, g: [1.3, 9.81], wind: 1, terrain: 'random', padW: 16, scen: 8, T: 55, acc: 'half' }, pass: 50 },
-  ];
-  const ROUND_FROM = ['Full push', 'A little heavier', 'Mars weight', 'Heavier still', 'All gravities', 'Rough ground', 'Full gusts', 'Precision'];   // round-trip goals switch to round trips from 'Full push' on
-  const TOUCH_AT = { 'Hover practice': 0, 'Moon practice': 0, 'Light worlds': 0.25, 'Light winds': 0.25, 'Full push': 0.5, 'A little heavier': 0.5, 'Mars weight': 0.75, 'Heavier still': 0.75 };   // touchdown strictness eases in; later stages use the goal's
+  // The ladder is built one change at a time. Each skill has its own steps, easiest first, and the skills take turns moving up one notch:
+  // ground, gravity, starting drift, wind, landing pad, touchdown, flight plan, accuracy. Every step changes exactly one thing.
   const GOAL_DEFAULTS = { plan: 'land', touch: 1, scen: 3, pop: 50, mutRate: 0.12, wFuel: 1, wSoft: 1, maxTime: 60 };
   const MKEYS = ['gRange', 'gravity', 'terrain', 'wind', 'windMax', 'padW', 'acc', 'pushMax', 'touch', 'plan'];
-  // the ladder never asks for more than the goal: each step is the easier of the stage and the goal
+  const TURNS = ['terrain', 'grav', 'push', 'wind', 'grav', 'pad', 'touch', 'plan', 'grav', 'wind', 'acc'];
   function buildLadder(goal) {
     goal = Object.assign({}, GOAL_DEFAULTS, goal);
     const gHi = goal.gravity === 'random' ? 9.81 : GRAVITY[goal.gravity].g, wMax = WINDMAX[goal.wind];
-    const base = { pop: goal.pop, mutRate: goal.mutRate, wFuel: 0, wSoft: 0 };   // fuel and soft-touchdown rewards wait for the polish stage
-    const key = s => JSON.stringify(MKEYS.map(k => s[k]));
-    const gset = { gRange: null, pushMax: null, start: goal.start || 'random', gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, windMax: null, padW: goal.padW, acc: goal.acc, touch: +goal.touch, plan: goal.plan, scen: goal.gravity === 'random' ? Math.max(8, goal.scen) : Math.max(4, goal.scen), maxTime: goal.maxTime };
-    const out = [];
-    for (const s of STAGES) {
-      if (s.set.acc === 'half' && !(goal.acc > 0)) continue;
-      const hi = Math.min(s.set.g[1], gHi), lo = Math.min(s.set.g[0], hi);
-      const set = { gRange: [lo, hi], start: goal.start || 'random', pushMax: goal.start === 'center' ? 0 : (s.set.push != null ? s.set.push : 1), gravity: 'random', terrain: RANK.terrain[s.set.terrain] > RANK.terrain[goal.terrain] ? goal.terrain : s.set.terrain,
-        wind: 'random', windMax: Math.min(s.set.wind, wMax), padW: Math.max(s.set.padW, goal.padW), acc: s.set.acc === 'half' ? Math.round(goal.acc / 2) : 0,
-        scen: s.set.scen, maxTime: Math.min(s.set.T || 45, goal.maxTime), touch: Math.min(TOUCH_AT[s.name] != null ? TOUCH_AT[s.name] : 1, +goal.touch),
-        plan: s.set.plan || (goal.plan === 'round' && ROUND_FROM.includes(s.name) ? 'round' : 'land') };   // calm landings take under 45 s; with wind, allow more
-      if (out.length && key(out[out.length - 1].set) === key(set)) continue;
-      out.push({ name: s.name, set: Object.assign(set, base), pass: s.pass });
+    const uniq = a => a.filter((v, i) => i === 0 || JSON.stringify(v) !== JSON.stringify(a[i - 1]));
+    const terr = goal.terrain === 'flat' ? ['flat'] : goal.terrain === 'hills' ? ['flat', 'hills'] : ['flat', 'hills', goal.terrain];
+    const grav = uniq([1.75, 1.9, 3.0, 4.5, 6.5, 9.81].map(h => Math.min(h, gHi)).map((h, i) => i === 0 ? [Math.min(1.5, h), h] : [Math.min(1.3, h), h]));
+    const LEVELS = {
+      terrain: terr, grav, push: goal.start === 'center' ? [0] : [0, 0.5, 1],
+      wind: uniq([0, 0.25, 0.5, 0.75, 1].map(w => Math.min(w, wMax))), pad: uniq([26, 22, 18, goal.padW].map(p => Math.max(p, goal.padW))),
+      touch: uniq([0, 0.5, 1].map(t => Math.min(t, +goal.touch))), plan: goal.plan === 'round' ? ['land', 'round'] : goal.plan === 'hover' ? ['land', 'hover'] : ['land'],
+      acc: goal.acc > 0 ? [0, goal.acc] : [0],
+    };
+    const at = {}; for (const k in LEVELS) at[k] = 0;
+    const T = () => at.wind > 0 || at.plan > 0 ? 55 : 45;
+    const setOf = () => ({ gRange: LEVELS.grav[at.grav], gravity: 'random', terrain: LEVELS.terrain[at.terrain], wind: 'random', windMax: LEVELS.wind[at.wind], pushMax: LEVELS.push[at.push],
+      start: goal.start || 'random', padW: LEVELS.pad[at.pad], touch: LEVELS.touch[at.touch], plan: LEVELS.plan[at.plan], acc: LEVELS.acc[at.acc],
+      scen: Math.min(8, 4 + at.grav + (at.wind > 0 ? 1 : 0)), maxTime: Math.min(T(), goal.maxTime), pop: goal.pop, mutRate: goal.mutRate, wFuel: 0, wSoft: 0 });
+    const NAME = {
+      terrain: v => v === 'hills' ? 'Hills' : v === 'mountains' ? 'Mountains' : 'All kinds of ground', grav: v => `Gravity up to ${v[1].toFixed(1)} m/s²`, push: v => v === 1 ? 'Full starting drift' : 'Some starting drift',
+      wind: v => `Wind ${Math.round(v * 100)} %`, pad: v => `${v} m pad`, touch: v => v >= 1 ? 'Realistic touchdown' : 'Stricter touchdown', plan: v => v === 'hover' ? 'Hovering' : 'Round trips', acc: () => 'Precision',
+    };
+    const out = [{ name: 'Moon, flat, calm', set: setOf(), pass: 85 }];
+    for (let guard = 0; guard < 60; guard++) {
+      let moved = false;
+      for (const k of TURNS) {
+        if (at[k] < LEVELS[k].length - 1) {
+          at[k]++;
+          if (k === 'plan' && LEVELS.plan[at.plan] === 'round') out.push({ name: 'Hovering', dim: k, set: Object.assign(setOf(), { plan: 'hover' }), pass: null });   // one lesson in holding a hover, then the full trip
+          out.push({ name: NAME[k](LEVELS[k][at[k]]), dim: k, set: setOf(), pass: null }); moved = true;
+        }
+      }
+      if (!moved) break;
     }
+    const gset = { gRange: null, pushMax: null, start: goal.start || 'random', gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, windMax: null, padW: goal.padW, acc: goal.acc, touch: +goal.touch, plan: goal.plan,
+      scen: goal.gravity === 'random' ? Math.max(8, goal.scen) : Math.max(4, goal.scen), maxTime: goal.maxTime, pop: goal.pop, mutRate: goal.mutRate, wFuel: 0, wSoft: 0 };
     const polish = goal.wFuel > 0 || goal.wSoft > 0;
-    out.push({ name: 'Goal', set: Object.assign({}, gset, base), pass: polish ? 60 : null });
-    if (polish) out.push({ name: 'Polish', set: Object.assign({}, gset, { pop: goal.pop, mutRate: goal.mutRate, wFuel: goal.wFuel, wSoft: goal.wSoft }), pass: null });
+    out.push({ name: 'Goal', set: gset, pass: polish ? 60 : null });
+    if (polish) out.push({ name: 'Polish', set: Object.assign({}, gset, { wFuel: goal.wFuel, wSoft: goal.wSoft }), pass: null });
     return out;
   }
+  const STAGES = [{ name: 'Moon, flat, calm' }];
   function sensorsFor(ladder) { return { grav: ladder.some(s => s.set.gRange ? s.set.gRange[0] !== s.set.gRange[1] : s.set.gravity === 'random'), wind: ladder.some(s => s.set.windMax != null ? s.set.windMax > 0 : s.set.wind !== 'off') }; }
   // widen hidden layer h (1-based index into the layer list) by k neurons; the new neurons start with zero outgoing weights, so the brain flies exactly as before
   function widenLayer(L, w, h, k, R) {
@@ -658,8 +675,8 @@
     moreReward:{ say: 'stronger fuel and soft-landing rewards', ok: (c, S) => S.set.wFuel + S.set.wSoft > 0 && c.wFuel + c.wSoft < S.set.wFuel + S.set.wSoft - 0.01, tune: (c, S) => ({ wFuel: +Math.min(S.set.wFuel, c.wFuel / 0.6).toFixed(2), wSoft: +Math.min(S.set.wSoft, c.wSoft / 0.6).toFixed(2) }) },
     patience:  { say: 'more patience before NEAT retires a species', ok: c => c.method === 'neat' && c.nStale < 60, tune: c => ({ nStale: Math.min(60, c.nStale + 10) }) },
     replay:    { say: 'replaying the exact missions the champion failed', ok: () => true },
-    reviewOff: { say: 'dropping the review of earlier stages', ok: c => c.reviewP > 0, tune: () => ({ reviewP: 0 }) },
-    reviewOn:  { say: 'mixing in review missions from earlier stages', ok: c => !(c.reviewP > 0), tune: () => ({ reviewP: 0.2 }) },
+    reviewOff: { say: 'dropping the review of earlier stages', ok: () => false, tune: () => ({ reviewP: 0 }) },
+    reviewOn:  { say: 'mixing in review missions from earlier stages', ok: () => false, tune: () => ({ reviewP: 0.2 }) },
     harder:    { say: 'practising on a narrower pad than the test uses', ok: (c, S) => c.padW > Math.max(8, S.set.padW - 6), tune: (c, S) => ({ padW: Math.max(8, Math.min(c.padW, S.set.padW) - 3) }) },
     jitterUp:  { say: 'small random changes to engine power and turning, and noisier sensors', ok: c => (c.jitter || 0) < 0.15, tune: c => ({ jitter: +Math.min(0.15, (c.jitter || 0) + 0.05).toFixed(2) }) },
     jitterDown:{ say: 'steadier physics in practice', ok: c => c.jitter > 0, tune: c => ({ jitter: +Math.max(0, c.jitter - 0.05).toFixed(2) }) },
@@ -720,22 +737,35 @@
   function Manager(goal, passOv, learnHist) {
     goal = Object.assign({}, GOAL_DEFAULTS, goal);
     const ladder = buildLadder(goal);
-    if (passOv) for (const s of ladder) if (s.pass != null && passOv[s.name] != null) s.pass = passOv[s.name];
-    const M = { goal, ladder, stage: 0, total: 0, passed: [], championW: null, championB: -1, championH: null, tuned: {}, lev: {}, expN: 0, block: {}, kept: null };
+    for (const s of ladder) s.auto = s.pass == null && s.name !== 'Goal' && s.name !== 'Polish';
+    if (passOv) for (const s of ladder) if (passOv[s.name] != null && (s.pass != null || s.auto)) { s.pass = passOv[s.name]; s.auto = false; }
+    const M = { goal, ladder, achieved: [], stage: 0, total: 0, passed: [], championW: null, championB: -1, championH: null, tuned: {}, lev: {}, expN: 0, block: {}, kept: null };
     M.learner = Learner(learnHist);
+    M.autoPass = i => i === 0 ? 85 : Math.max(45, Math.min(85, Math.round(0.92 * (M.achieved[i - 1] != null ? M.achieved[i - 1] : 85))));
     M.enterStage = function (i) {
       Object.assign(M, { kept: null, popHist: [], trend: null, stage: i, gens: 0, recent: [], fitRecent: [], sigMode: M.sigMode || 'score', tests: [], lastB: null, prevB: null, bestB: -1, bestRoll: -1, bestW: null, bestH: null, sinceB: 0, fails: 0, low: 0, exp: null, lastLever: null });
-      const set = M.ladder[i].set, mk = st => { const o = {}; for (const k of MKEYS.concat(['pushMax', 'start'])) if (st[k] !== undefined) o[k] = st[k]; return o; };
-      const nx = M.ladder[i + 1], review = { sets: M.ladder.slice(Math.max(0, i - 3), i).map(st => mk(st.set)), next: nx && M.ladder[i].pass != null ? mk(nx.set) : null };
+      const st = M.ladder[i], set = st.set, mk = x => { const o = {}; for (const k of MKEYS.concat(['pushMax', 'start'])) if (x[k] !== undefined) o[k] = x[k]; return o; };
+      // pass mark: set from how well the step before went (a new condition handled nearly as well as the old ones), between 45 and 85 %
+      if (st.auto) st.pass = M.autoPass(i);
+      // practice mix: the step before comes up most often, older steps now and then
+      const prev = i > 0 ? [mk(M.ladder[i - 1].set), mk(M.ladder[i - 1].set), mk(M.ladder[i - 1].set)] : [];
+      const review = { sets: prev.concat(M.ladder.slice(Math.max(0, i - 4), Math.max(0, i - 1)).map(x => mk(x.set))), next: null };
+      M.consol = i === 0 ? 0 : st.pass == null ? 0.2 : 0.4; M.consolidating = false; M.grewHere = false;
       M.stand = M.stand || {};
       // settings the manager has learned carry over from stage to stage; practice extras start fresh
-      return Object.assign({}, set, { reviewP: 0.2, jitter: 0, steady: 0, islands: 1 }, M.tuned, { scen: Math.max(set.scen, M.tuned.scen || 0), focus: null, replay: null, review, fuelX: 1, local: false });
+      return Object.assign({}, set, { jitter: 0, steady: 0, islands: 1 }, M.tuned, { reviewP: M.consol, scen: Math.max(set.scen, M.tuned.scen || 0), focus: null, replay: null, review, fuelX: 1, local: false });
     };
     M.enterStage(0);
     M.popAvg = () => M.recent.length ? M.recent.reduce((a, b) => a + b, 0) / M.recent.length : null;
     M.avg = () => M.lastB;
     const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
     // least-squares slope of a series, in points per test (per 10 generations)
+    const slopeStat = a => {   // least-squares slope per test, with its standard error
+      const n = a.length; if (n < 3) return { b: 0, se: 1e9, n };
+      const mx = (n - 1) / 2, my = mean(a); let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (i - mx) * (a[i] - my); sxx += (i - mx) ** 2; }
+      const b = sxy / sxx; let r = 0; for (let i = 0; i < n; i++) r += (a[i] - my - b * (i - mx)) ** 2;
+      return { b, se: Math.sqrt(r / Math.max(1, n - 2) / sxx), n };
+    };
     const slope = a => { const n = a.length; if (n < 3) return 0; const mx = (n - 1) / 2, my = mean(a); let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (i - mx) * (a[i] - my); sxx += (i - mx) ** 2; } return sxy / sxx; };
     M.roll = () => M.tests.length ? mean(M.tests.slice(-3)) : null;
     // pick the next lever: the best record so far, with a nudge toward ones not tried much
@@ -780,6 +810,8 @@
       if (mode !== M.sigMode) { M.sigMode = mode; M.tests = []; M.bestRoll = -1e9; M.sinceB = 0; if (M.exp) { M.exp = null; } if (mode === 'land') say(`First landings in the test (${b.toFixed(0)} %): judging by landing rate from now on.`); }
       const sig = mode === 'land' ? b : mean(M.fitRecent) / 10;
       M.tests.push(sig); if (M.tests.length > 30) M.tests.shift();
+      // before the first landings, keep the mutations big enough to keep searching (annealing would otherwise shrink them to the floor and freeze the search)
+      if (mode === 'score' && mutNow < 0.15) act.mutNow = 0.2;
       const shape = c.method === 'neat' ? null : c.hidden.slice();
       if (b > M.bestB) { M.bestB = b; M.bestW = brainSnap(best); M.bestH = shape; M.bestM = c.memory || 0; }
       // at the goal, a brain near the top of the regular test is checked on 256 missions it has never been tested on: that score, not the
@@ -794,17 +826,24 @@
       // the population's own progress, measured the same way: its landing rate (or flight score before any landings) over the last 10 generations
       M.popHist = M.popHist || []; M.popHist.push(M.sigMode === 'land' ? M.popAvg() : mean(M.fitRecent) / 10); if (M.popHist.length > 30) M.popHist.shift();
       // progress: a new high in the 3-test average, or a rising trend in the tests or in the population (fitted over the last 80 generations)
-      const tSlope = slope(M.tests.slice(-8)), pSlope = slope(M.popHist.slice(-8)), nearPass = S.pass != null && roll >= S.pass - 6;
-      M.trend = { t: tSlope, p: pSlope };
-      const climbing = (M.tests.length >= 5 && tSlope > (nearPass ? 0.05 : 0.2)) || (M.popHist.length >= 5 && pSlope > (nearPass ? 0.1 : 0.3));
-      if (M.tests.length >= 3 && roll >= M.bestRoll + 2) { M.bestRoll = roll; M.sinceB = 0; } else if (climbing) M.sinceB = 0; else M.sinceB++;
+      // a trend only counts when it is clearly bigger than the noise: slope more than twice its standard error
+      const ts = slopeStat(M.tests.slice(-8)), ps = slopeStat(M.popHist.slice(-8));
+      M.trend = { t: ts.b, p: ps.b, tSig: ts.n >= 5 && ts.b > 0.15 && ts.b > 2 * ts.se, pSig: ps.n >= 5 && ps.b > 0.3 && ps.b > 2 * ps.se };
+      const climbing = M.trend.tSig || M.trend.pSig;
+      if (M.tests.length >= 3 && roll >= M.bestRoll + Math.max(2, M.noise() * 0.8)) { M.bestRoll = roll; M.sinceB = 0; } else if (M.tests.length >= 3 && roll > M.bestRoll) { M.bestRoll = roll; if (climbing) M.sinceB = 0; else M.sinceB++; } else if (climbing) M.sinceB = 0; else M.sinceB++;
+      // practice mix follows progress: less review once it is nearly passing, back to normal after extra practice has helped
+      if (S.pass != null && M.stage > 0) {
+        const want = M.consolidating ? 0.6 : roll >= S.pass * 0.85 ? 0.25 : 0.4;
+        if (M.consolidating && M.sinceB === 0) M.consolidating = false;
+        if (Math.abs(want - (c.reviewP || 0)) > 0.01) { M.consol = want; act.tune = Object.assign(act.tune || {}, { reviewP: want }); }
+      }
       const restoreBest = () => { if (M.bestW && M.bestB >= 5) { act.restoreW = M.bestW; if (M.bestH && M.bestH.join() !== (shape || []).join()) act.shape = M.bestH; if (M.bestM != null && M.bestM !== (c.memory || 0)) act.memory = M.bestM; } };
       // move up: passed twice in a row, or clearly passed once
       const passed = S.pass != null && (b >= S.pass + 6 || (b >= S.pass && M.prevB != null && M.prevB >= S.pass - 4));
       const close = S.pass != null && M.gens >= 250 && M.bestB >= S.pass * 0.85 && roll >= S.pass * 0.8;
       if (passed || close) {
         if (M.exp) M.endExp(true, act, c, say, true);
-        M.passed[M.stage] = (M.passed[M.stage] || 0) + 1;
+        M.passed[M.stage] = (M.passed[M.stage] || 0) + 1; M.achieved[M.stage] = Math.max(b, roll);
         const next = M.stage + 1;
         say((passed ? `Champion passed “${S.name}”: ${b.toFixed(0)} % (needed ${S.pass} %).` : `Close enough on “${S.name}” after ${M.gens} generations (best ${M.bestB.toFixed(0)} %, pass ${S.pass} %).`) + ` Moving up to “${M.ladder[next].name}”.`);
         if (!passed) restoreBest();
@@ -859,6 +898,11 @@
           const back = M.stage - 1; say(`Stuck on “${S.name}” (best ${M.bestB.toFixed(0)} %) after ${M.fails} tries. Going back to “${M.ladder[back].name}” to practise.`);
           act.set = M.enterStage(back); act.mutNow = 0.2; return act;
         }
+        if (S.pass != null && M.stage > 0 && !M.consolidating && (c.reviewP || 0) < 0.55) {   // first answer to a plateau: more practice on what it already knows
+          M.consolidating = true; M.consol = 0.6; act.tune = Object.assign(act.tune || {}, { reviewP: 0.6 });
+          say(`No clear progress on “${S.name}” for 40 generations (tests ${roll.toFixed(0)} %, needs ${S.pass} %). More practice on the steps before it: 60 % of missions are review for now.`);
+          return act;
+        }
         M.startExp(act, c, S, best, mutNow, roll, say, restoreBest);
       }
       return act;
@@ -885,7 +929,11 @@
       return { focus: fo, note: ` ${w.k === 'body' ? fo.bodies.map(BODY_NAME).join(' and ') : w.k === 'wind' ? w.v + ' wind' : w.v + ' ground'} (${w.r.toFixed(0)} % landed, against ${d.pct.toFixed(0)} % overall)` };
     };
     M.startExp = function (act, c, S, best, mutNow, roll, say, restoreBest) {
-      let id = M.pick(c, S, mutNow); if (!id) return;
+      let id = M.pick(c, S, mutNow);
+      // a bigger brain comes first when it can't land at all yet, when NEAT is stuck low, or when two trials haven't helped
+      const lowStart = M.sigMode === 'score' || (c.method === 'neat' && roll < 30);
+      if ((lowStart || M.fails >= 2) && !M.grewHere && LEVERS.grow.ok(c, S, mutNow, M)) { id = 'grow'; M.grewHere = true; }
+      if (!id) return;
       const L = LEVERS[id], undo = {}, e = { id, base: roll, tests: [], undo, note: '' };
       let tune = L.tune ? L.tune(c, S) : null;
       if (id === 'replay') {
@@ -941,6 +989,143 @@
     return M;
   }
 
-  const api = { Learner, FEAT_N, rayAng, realCfg, AIR, landLimits, LANDING_STRICT, addMemory, widenLayer, benchDetail, LEVERS, NeatEvolver, compileNeat, brainSnap, cloneGenome, STAGE_NAMES: STAGES.map(s => s.name), missionSet, benchSet, nearestBody, insertInput, buildLadder, sensorsFor, Manager, rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, addGravityInput, pickKey, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
+
+  // ============================================================================================================
+  // THE COACH: a training manager built around a plain curriculum.
+  // Every flight starts sitting on the pad. Three skills, in order: hover over the pad, hover at a target, hover at a target then
+  // come back and land. Each skill is taught on the Moon first (flat, calm), then on rougher ground, then in wind, then on heavier
+  // worlds, one small step at a time. Then back to the Moon for the next skill. Landing ends with a shrinking pad and a tighter touchdown.
+  // A step is passed when at least the pass mark of ALL ships succeed on its missions, 10 generations in a row.
+  // Every step already passed keeps coming back in the practice mix, so nothing is forgotten.
+  // ============================================================================================================
+  const SKILLS = {
+    hoverPad: { name: 'Hover over the pad', plan: 'hover', from: 'pad', hoverAt: 'pad', T: 25 },
+    hoverTarget: { name: 'Hover at a target', plan: 'hover', from: 'pad', hoverAt: 'target', T: 40 },
+    round: { name: 'Hover, then land', plan: 'round', T: 60 },
+  };
+  const COACH_DEFAULTS = { plan: 'round', gravity: 'random', terrain: 'random', wind: 'random', padW: 16, acc: 0, touch: 1, pass: 75, finalPass: 90 };
+  function coachSteps(goal) {
+    goal = Object.assign({}, COACH_DEFAULTS, goal);
+    const gHi = goal.gravity === 'random' ? 9.81 : GRAVITY[goal.gravity].g, wMax = WINDMAX[goal.wind] != null ? WINDMAX[goal.wind] : 1;
+    const skills = goal.plan === 'hover' ? ['hoverPad', 'hoverTarget'] : ['hoverPad', 'hoverTarget', 'round'];
+    const terrains = goal.terrain === 'flat' ? [] : goal.terrain === 'hills' ? ['hills'] : goal.terrain === 'mountains' ? ['hills', 'mountains'] : ['hills', 'random'];
+    const winds = [0.25, 0.5, 0.75, 1].map(w => +(w * wMax).toFixed(2)).filter((w, i, a) => w > 0 && a.indexOf(w) === i);
+    const gravs = [2.5, 3.7, 6, 9.81].map(g => Math.min(g, gHi)).filter((g, i, a) => g > 1.75 && a.indexOf(g) === i);
+    const TW = { hills: 'hills', mountains: 'mountains', random: 'all kinds of ground' };
+    const out = [];
+    for (const sk of skills) {
+      const S = SKILLS[sk], landing = sk === 'round';
+      let cond = { gRange: [1.62, 1.62], terrain: 'flat', windMax: 0 };   // exactly the Moon
+      const push = (what, extra) => {
+        const set = Object.assign({ plan: S.plan, from: S.from || null, hoverAt: S.hoverAt || null, gravity: 'random', wind: 'random', start: 'random', pushMax: 0, acc: 0,
+          padW: 30, touch: 0, holdR: 4, holdV: 1, holdTilt: 0.17, wCenter: landing ? 1 : 0, wFuel: 0, wSoft: 0, maxTime: S.T }, cond, extra || {});
+        set.scen = Math.min(8, 4 + (set.terrain !== 'flat' ? 1 : 0) + (set.windMax > 0 ? 1 : 0) + (set.gRange[1] > 1.75 ? 2 : 0));
+        out.push({ skill: sk, name: `${S.name}: ${what}`, set });
+      };
+      push('Moon, flat, calm');
+      for (const t of terrains) { cond = Object.assign({}, cond, { terrain: t }); push(`Moon, ${TW[t]}`); }
+      for (const w of winds) { cond = Object.assign({}, cond, { windMax: w }); push(`wind ${Math.round(w * 100)} %`); }
+      for (const g of gravs) { cond = Object.assign({}, cond, { gRange: [1.3, g] }); push(`gravity up to ${g.toFixed(1)} m/s²`); }
+      if (landing) {   // the pad shrinks, the touchdown gets stricter, the target zone gets smaller
+        let extra = {};
+        for (const p of [26, 22, 18, goal.padW].filter((p, i, a) => p >= goal.padW && a.indexOf(p) === i && p < 30)) { extra = Object.assign({}, extra, { padW: p }); push(`${p} m pad`, extra); }
+        for (const t of [0.5, 1].filter(t => t <= +goal.touch)) { extra = Object.assign({}, extra, { touch: t }); push(t >= 1 ? 'realistic touchdown' : 'stricter touchdown', extra); }
+        if (goal.acc > 0) { extra = Object.assign({}, extra, { acc: goal.acc }); push('land in the target zone', extra); }
+      }
+    }
+    // the goal itself: the real worlds, the user's ground, wind and pad
+    const last = out[out.length - 1].set;
+    out.push({ skill: 'goal', name: 'Goal: everything at once', final: true, set: Object.assign({}, last, { gRange: null, windMax: null, gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, padW: goal.padW, touch: +goal.touch, acc: goal.acc, scen: 8 }) });
+    return out;
+  }
+  const REMEDIES = [
+    { id: 'practice', say: 'more practice on the steps already passed (50 % of missions)' },
+    { id: 'grow', say: 'a bigger brain' },
+    { id: 'pop', say: 'a bigger population' },
+    { id: 'scen', say: 'more missions per brain, so luck counts for less' },
+    { id: 'shake', say: 'bigger mutations for a while, to shake it out of a rut' },
+  ];
+  function Coach(goalIn, saved) {
+    const goal = Object.assign({}, COACH_DEFAULTS, goalIn), steps = coachSteps(goal);
+    const C = Object.assign({ goal, step: 0, gens: 0, streak: 0, rates: [], fits: [], rem: null, remI: 0, total: 0, paused: false, passOv: {}, done: false }, saved || {});
+    C.goal = goal; C.steps = steps; if (C.step >= steps.length) C.step = steps.length - 1;
+    const MK = ['gRange', 'gravity', 'terrain', 'wind', 'windMax', 'padW', 'acc', 'pushMax', 'touch', 'plan', 'from', 'hoverAt', 'holdR', 'holdV', 'holdTilt', 'start', 'maxTime'];
+    const mk = x => { const o = {}; for (const k of MK) if (x[k] !== undefined) o[k] = x[k]; return o; };
+    const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+    C.passFor = i => steps[i].final ? (C.passOv.final != null ? C.passOv.final : goal.finalPass) : (C.passOv.step != null ? C.passOv.step : goal.pass);
+    C.review = i => {   // every step passed so far, the most recent ones a little more often
+      const prev = steps.slice(0, i).map(x => mk(x.set)), recent = prev.slice(-3);
+      return { sets: prev.concat(recent, recent), next: null };
+    };
+    C.settings = function (i) {   // what to fly on step i
+      return Object.assign({}, steps[i].set, { review: C.review(i), reviewP: i === 0 ? 0 : (C.rem && C.rem.id === 'practice' ? 0.5 : 0.3), focus: null, replay: null, jitter: 0, steady: 0, islands: 1, local: false, fuelX: 1 });
+    };
+    C.enter = function (i, say) {
+      C.step = i; C.gens = 0; C.streak = 0; C.rates = []; C.fits = []; C.perf = []; C.rem = null; C.remI = 0; C.steady = 1;
+      if (say) say(`Step ${i + 1} of ${steps.length}: “${steps[i].name}”. Passes when ${C.passFor(i)} % of all ships succeed${steps[i].final ? ' and the best ship succeeds on every mission' : ''}, 10 generations in a row.`);
+      const st = C.settings(i); if (C.base) Object.assign(st, C.base); return st;
+    };
+    // the measure of progress: share of ships succeeding; before any succeed, the best flight score
+    C.level = n => { const r = mean(C.rates.slice(-n)); return r >= 1 ? r : mean(C.fits.slice(-n)) / 100; };
+    // one finished generation
+    C.step1 = function (rec, cfg, mutNow) {
+      const act = { log: [] }, say = t => act.log.push(t), S = steps[C.step];
+      C.gens++; C.total++;
+      const rate = rec.frontPct || 0; C.rates.push(rate); C.fits.push(rec.best || 0); if (C.rates.length > 400) { C.rates.shift(); C.fits.shift(); }
+      const pass = C.passFor(C.step), ok = rate >= pass && (!S.final || rec.bestPerfect);
+      C.streak = ok ? C.streak + 1 : 0;
+      if (C.streak >= 10) {
+        if (S.final) { if (!C.done) say(`Goal reached: ${rate.toFixed(0)} % of all ships succeeding and the best ship perfect, 10 generations in a row.`); C.done = true; C.streak = 0; return act; }
+        say(`Passed “${S.name}”: at least ${pass} % of ships succeeded 10 generations in a row (${C.gens} generations on this step).`);
+        if (C.rem && C.rem.id !== 'grow') Object.assign(act, C.undo());   // a remedy that was running ends with the step (a bigger brain stays)
+        act.set = C.enter(C.step + 1, say); act.mutNow = 0.2; return act;
+      }
+      // keep searching while nothing succeeds yet
+      if (rate < 1 && mutNow < 0.15) act.mutNow = 0.2;   // nobody succeeding yet: keep the mutations big enough to keep searching
+      // steady hands near the pass mark: the closer the population gets, the fewer and gentler the changes to each child,
+      // so most ships end up carrying what works (judged on the last 10 generations)
+      C.base = C.base || { mutRate: cfg.mutRate, nAddNode: cfg.nAddNode, nAddConn: cfg.nAddConn, nSpecies: cfg.nSpecies || 6 };
+      if (C.base.nSpecies == null) C.base.nSpecies = cfg.nSpecies || 6;
+      C.perf = (C.perf || []).concat(rec.bestPerfect ? 1 : 0).slice(-10);
+      // if the best ship has the skill (perfect in most of the last 10 generations), the rest of the shortfall is mutation noise: go gentle at once
+      const r10 = mean(C.rates.slice(-10)), skilled = C.perf.length >= 5 && mean(C.perf) >= 0.7;
+      const k = skilled ? 0.2 : Math.max(0.2, Math.min(1, (pass + 10 - r10) / 40));
+      if (!C.rem || C.rem.id !== 'shake') {
+        // with NEAT, fewer species near the mark: more of the population comes from the line of brains that works
+        const want = { mutRate: +(C.base.mutRate * k).toFixed(3), nAddNode: +((C.base.nAddNode || 0.05) * k).toFixed(3), nAddConn: +((C.base.nAddConn || 0.15) * k).toFixed(3), nSpecies: skilled ? 2 : Math.max(2, Math.round(C.base.nSpecies * k)) };
+        if (Math.abs(want.mutRate - cfg.mutRate) > 0.1 * C.base.mutRate || want.nSpecies !== cfg.nSpecies) { act.tune = Object.assign(act.tune || {}, want); C.steady = k; }
+      }
+      // a remedy under way: after 100 generations keep it if things improved, otherwise undo it
+      if (C.rem) {
+        if (C.gens - C.rem.at >= 100) {
+          const now = C.level(30), gain = now - C.rem.base, R = REMEDIES.find(r => r.id === C.rem.id);
+          if (gain >= 3) { say(`Kept ${R.say}: success went from ${C.rem.base.toFixed(0)} to ${now.toFixed(0)} %.`); C.rem = null; }
+          else { say(`${R.say[0].toUpperCase() + R.say.slice(1)} didn't help (${C.rem.base.toFixed(0)} → ${now.toFixed(0)} %)${C.rem.id === 'grow' ? '; the brain keeps its new size' : ', so it is undone'}.`); Object.assign(act, C.undo()); C.rem = null; }
+        }
+        return act;
+      }
+      // stuck: no real improvement over the last 100 generations on this step
+      if (C.gens >= 120 && C.gens % 20 === 0) {
+        const now = C.level(30), before = mean(C.rates.slice(-130, -100)) >= 1 ? mean(C.rates.slice(-130, -100)) : mean(C.fits.slice(-130, -100)) / 100;
+        if (now - before < 3) {
+          const R = REMEDIES[C.remI % REMEDIES.length]; C.remI++;
+          C.rem = { id: R.id, at: C.gens, base: now, undo: {} };
+          if (R.id === 'practice' && C.step === 0) { C.rem = null; return act; }   // nothing to practise yet: the next stall tries the next remedy
+          if (R.id === 'practice') { act.tune = { reviewP: 0.5 }; C.rem.undo = { reviewP: 0.3 }; }
+          if (R.id === 'grow') { if (cfg.method === 'neat') { C.base.nAddNode = +Math.min(0.3, (C.base.nAddNode || 0.05) * 2).toFixed(3); C.base.nAddConn = +Math.min(0.5, (C.base.nAddConn || 0.15) * 1.5).toFixed(3); act.tune = { nAddNode: C.base.nAddNode, nAddConn: C.base.nAddConn }; } else act.grow = true; }
+          if (R.id === 'pop') { const p = Math.min(300, Math.round(cfg.pop * 1.5 / 5) * 5); act.tune = { pop: p }; C.rem.undo = { pop: cfg.pop }; }
+          if (R.id === 'scen') { const n = Math.min(16, cfg.scen + 2); act.tune = { scen: n }; C.rem.undo = { scen: cfg.scen }; }
+          if (R.id === 'shake') act.mutNow = 0.45;
+          say(`No real progress on “${S.name}” for 100 generations (${now.toFixed(0)} % succeeding, needs ${pass} %). Trying ${R.say} for 100 generations.`);
+        }
+      }
+      return act;
+    };
+    C.undo = function () { const u = C.rem ? C.rem.undo : {}; return Object.keys(u).length ? { tune: Object.assign({}, u) } : {}; };
+    C.save = () => ({ perf: C.perf, base: C.base, steady: C.steady, step: C.step, gens: C.gens, streak: C.streak, rates: C.rates.slice(-200), fits: C.fits.slice(-200), rem: C.rem, remI: C.remI, total: C.total, paused: C.paused, passOv: C.passOv, done: C.done });
+    return C;
+  }
+
+  const api = { Coach, coachSteps, SKILLS, Learner, FEAT_N, rayAng, realCfg, AIR, landLimits, LANDING_STRICT, addMemory, widenLayer, benchDetail, LEVERS, NeatEvolver, compileNeat, brainSnap, cloneGenome, STAGE_NAMES: STAGES.map(s => s.name), missionSet, benchSet, nearestBody, insertInput, buildLadder, sensorsFor, Manager, rng, WORLD, GRAVITY, TERRAIN, WIND, DEFAULTS, LANDING, targetTol, addGravityInput, pickKey, makeMission, groundAt, windAt, nIn, layersFor, netSize, forward, newShip, sense, step, score, autopilot, Evolver, bench };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LL = api;
 })(typeof window !== 'undefined' ? window : globalThis);

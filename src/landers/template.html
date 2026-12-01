@@ -78,6 +78,8 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 #bMgr{width:100%;min-height:52px;font-size:17px;font-weight:700}
 #bMgr.on{background:var(--ok);color:#0b1020;border-color:var(--ok)}
 .realbox{margin-top:12px;padding:10px 12px;border:1px solid var(--edge);border-radius:10px;background:rgba(120,200,255,.05)} .realbox>b{display:block} .realbox>span{font-size:12px;color:var(--mute)} #realOut{font-size:13px;line-height:1.5;margin-top:6px}
+.mstage{display:grid;gap:2px;margin:6px 0 10px} .mstage>span{font-size:12px;color:var(--mute)} .mstage>b{font-size:17px} .mstage>small{font-size:12.5px;color:var(--mute)}
+.passbox{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0;font-size:14px} .ladder li.lhead{margin-top:10px} .ladder li.lhead b{font-size:14px;color:var(--acc,#ffcf4a)}
 .mstat{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .mstat div{background:rgba(255,255,255,.04);border:1px solid var(--edge);border-radius:10px;padding:8px 10px}
 .mstat b{display:block;font-size:18px;color:var(--ink)} .mstat span{font-size:12px;color:var(--mute)}
@@ -169,7 +171,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 
       <section class="tab panel" id="t_setup" role="tabpanel">
         <div class="qs">
-          <div class="qrow"><span>Who trains</span><div class="seg q" data-q="who"><button data-v="mgr">The manager</button><button data-v="me">Me</button></div></div>
+          <div class="qrow"><span>Who trains</span><div class="seg q" data-q="who"><button data-v="mgr">The coach</button><button data-v="me">Me</button></div></div>
           <div class="qrow"><span>What to fly</span><div class="seg q" data-q="plan"><button data-v="land">Land</button><button data-v="hover">Hover</button><button data-v="round">Round trip</button></div></div>
           <div class="qrow"><span>Brain</span><div class="seg q" data-q="method"><button data-v="fixed">Fixed shape</button><button data-v="neat">NEAT</button></div></div>
           <div class="qrow"><span>Where</span><div class="seg q" data-q="where"><button data-v="all">Everywhere</button><button data-v="pick">I'll pick</button></div></div>
@@ -188,15 +190,17 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
       </section>
 
       <section class="tab panel" id="t_coach" role="tabpanel">
-        <p class="note" id="coachOff">The manager is off. To hand training over to it, open Setup, pick “The manager” and Apply.</p>
+        <p class="note" id="coachOff">The coach is off. To hand training over to it, open Setup, pick “The coach” and Apply.</p>
+        <div class="bar" id="coachBar"><button id="bPause">Pause the coach</button><button id="bReport">Download run report</button><button id="bCopy">Copy report</button></div>
+        <p class="note" id="pauseNote" hidden>Paused: the coach is holding its current step. The missions, the brain and the settings stay exactly as they are, and you can change the training settings yourself. Resume and it carries on from here.</p>
         <div id="mgrStatus"></div>
-        <h3>Ladder</h3><ol class="ladder" id="mgrLadder"></ol>
+        <div class="passbox" id="passBox"></div>
+        <h3>Steps</h3><ol class="ladder" id="mgrLadder"></ol>
         <h3>What it has done</h3><div class="mlog" id="mgrLog"><p>Nothing yet.</p></div>
-        <div class="realbox"><b>The manager's experience</b><span id="learnTxt">Every trial it runs is remembered here, in this browser, and a small neural network learns from them which change tends to help in which situation. It carries over to every new run.</span>
-          <div class="bar"><button id="bLearnOut">Export experience</button><button id="bLearnIn">Import</button><button id="bLearnClear" class="danger">Forget experience</button></div><input type="file" id="fLearn" accept=".json,application/json" hidden></div>
-        <details class="adv"><summary>How the manager works</summary>
-        <p class="note">The manager runs training for you, like a coach. It moves the landers up a ladder of harder missions until they reach the goal above: everything (every world, random ground and wind), or your Mission tab settings. Gravity widens a little at a time, the wind and the starting push are turned up in small steps, and each stage's pass mark can be changed with the − and + buttons. Every 10 generations the best brain flies 128 set missions; that test decides when to move up.</p>
-        <p class="note">When the tests stop rising for 40 generations it runs a trial: it changes one thing (missions per brain, population, how often and how big the mutations are, how many brains are kept unchanged, how picky parent choice is, a bigger brain or a memory neuron, the weight of the fuel and soft-landing rewards, NEAT's growth, species and patience, extra practice on the kind of mission the champion fails most, replaying the exact missions it failed, a narrower practice pad, small random changes to the physics, less fuel and time, scoring on steadiness, a careful tune-up around the champion, or splitting the population into groups), watches the next 40 generations (20 if it's clearly worse), and keeps the change only if the tests rose by more than their usual noise; a kept change is watched for another 40 generations and taken back if the gain fades, and its opposite isn't tried straight after. Which change to try is picked by a small neural network that learns from every trial the manager has ever run in this browser (see its experience below). A change that helped is tried again first, and once weak-spot practice has helped it stays on at a lighter dose, re-aimed every 50 generations (the same goes for replaying failed missions). Practice also mixes in review missions from earlier stages and a preview of the next one, and the champion's test is always flown in plain goal conditions, so no practice extra can flatter it. It keeps score, so the changes that have helped get tried again first, and what it learns carries over to the next stage. It also brings back the best brain if the landing rate collapses, steps back a stage if one is hopeless, and adds the gravity and wind sensors if needed. When you switch it off your own settings come back (a brain it has grown keeps its extra neurons).</p>
+        <details class="adv"><summary>How the coach works</summary>
+          <p class="note">Every flight starts with the ship sitting on the pad. The coach teaches three skills in order: take off and hover over the pad; take off and hover at a target; take off, hover at the target, then come back and land. Each skill starts on the Moon (flat ground, no wind), then rougher ground, then wind in four small steps, then heavier worlds in four steps. Then it goes back to the Moon for the next skill. Landing ends with the pad shrinking from 30 m to yours, a stricter touchdown and, if you set one, the target zone. Each step changes one thing.</p>
+          <p class="note">A step is passed when at least the pass mark of all the ships in a generation succeed on its missions, 10 generations in a row. The final goal (everything at once) needs 90 % of all ships and the best ship succeeding on every mission, 10 generations in a row. Both marks can be changed above. Every step already passed keeps coming back as 30 % of the missions, so nothing is forgotten. As the population gets close to the pass mark, the coach makes mutations gentler, so most ships end up carrying what works.</p>
+          <p class="note">If a step shows no real progress for 100 generations, it tries one remedy at a time for 100 generations: more practice on the steps already passed, a bigger brain, a bigger population, more missions per brain, then bigger mutations for a while. A remedy that helps is kept; one that doesn't is undone (a brain it has grown keeps its size). A brand-new population always starts at generation 0.</p>
         </details>
         <div class="realbox"><b>Realistic test</b><span>Every world and ground, wind only on worlds with air (Venus, Earth, Mars, Titan), realistic touchdown and the full starting drift, with your pad and accuracy. Train harder than this and use it to see how the brain would do in real use.</span>
           <div class="bar"><button id="bReal">Run the realistic test on the current best brain (256 missions)</button></div><div id="realOut"></div></div>
@@ -262,7 +266,7 @@ const $ = id => document.getElementById(id);
 const PRE = /*PILOTS*/;
 if (/github\.io$/.test(location.hostname)) $('back').style.display = 'inline-block';
 const cv = $('cv'), ctx = cv.getContext('2d');
-const opts = Object.assign({}, LL.DEFAULTS, { nLayers: 1, n1: 12, n2: 8, n3: 6, seed: (Math.random() * 1e9) | 0 });
+const opts = Object.assign({}, LL.DEFAULTS, { nLayers: 1, n1: 12, n2: 8, n3: 6, method: 'neat', plan: 'round', gravity: 'random', terrain: 'random', wind: 'random', gravSensor: true, windSensor: true, seed: (Math.random() * 1e9) | 0 });   // NEAT and the full round trip by default
 let last10 = [];   // landed or not, for the last 10 flights of the highlighted lander
 let ev = null, running = true, speed = '1', mode = 'evolve', pending = false, watch = null, wm = null, wStats = { n: 0, land: 0 }, trail = [], booms = [], view = null, rest = 0;
 
@@ -346,9 +350,9 @@ function sync() {
     if (t === 'r') $('o_' + k).textContent = f(+opts[k]);
     if (k === 'acc' && t === 'r') $('o_acc').textContent = f(+opts.acc);
     $('w_' + k).style.display = showIf && !showIf() ? 'none' : '';
-    const lock = !!(qReady && mgr) && MANAGED.includes(k); el.disabled = lock; $('w_' + k).classList.toggle('locked', lock);
+    const lock = !!(qReady && mgr && !mgr.paused) && MANAGED.includes(k); el.disabled = lock; $('w_' + k).classList.toggle('locked', lock);
   }
-  if (qReady) { $('lockNote').hidden = !mgr; qRender(); }
+  if (qReady) { $('lockNote').hidden = !(mgr && !mgr.paused); qRender(); }
   annealNote();
 }
 function setPending(on) { pending = on; $('bApply').classList.toggle('pending', on); $('bApplyTop').hidden = !on; }
@@ -366,6 +370,8 @@ function hiddenFromOpts() { opts.hidden = [opts.n1, opts.n2, opts.n3].slice(0, o
 const isWeights = w => Array.isArray(w) || ArrayBuffer.isView(w);
 function build(saved) {
   hiddenFromOpts(); setPending(false);
+  // a brand-new population (no brain carried over) always starts at generation 0, with fresh charts
+  if (!saved || (!saved.w && !saved.neat)) { saved = Object.assign({}, saved || {}, { gen: 0, hist: [] }); if (typeof journal !== 'undefined' && ev) { journal.push({ g: 0, t: Date.now(), event: 'new population' }); } }
   if (saved && saved.w && saved.w.neat) saved = Object.assign({}, saved, { w: LL.brainSnap(saved.w) });   // a live NEAT brain: keep its genome
   if (opts.method === 'neat') { if (saved && isWeights(saved.w)) saved = Object.assign({}, saved, { w: null }); ev = LL.NeatEvolver(Object.assign({}, opts), saved); }
   else { if (saved && saved.w && !isWeights(saved.w)) saved = Object.assign({}, saved, { w: null }); ev = LL.Evolver(Object.assign({}, opts), saved); }
@@ -385,8 +391,8 @@ $('bApply').onclick = () => {
     opts.seed = (Math.random() * 1e9) | 0;
     build(keep ? { neat: ev.neat.export(), gen: ev.gen, hist: ev.hist, mutNow: ev.mutNow } : { w: null, gen: ev.gen, hist: ev.hist }); sync(); save();
     say(keep ? 'Settings applied; the evolved NEAT brains carry on.' : opts.method === 'neat'
-      ? `NEAT: starting from tiny brains that will grow their own wiring.${senses.length ? ` Turned on the ${senses.join(' and ')} sensor${senses.length > 1 ? 's' : ''}, since NEAT can’t add senses later.` : ''} The charts carry on.`
-      : 'Back to fixed-shape brains, starting fresh. The charts carry on.');
+      ? `NEAT: starting from tiny brains that will grow their own wiring.${senses.length ? ` Turned on the ${senses.join(' and ')} sensor${senses.length > 1 ? 's' : ''}, since NEAT can’t add senses later.` : ''} Brand-new population: generation 0.`
+      : 'Back to fixed-shape brains: a brand-new population, starting at generation 0.');
     return;
   }
   const prev = ev.best, prevL = ev.L.join(), prevA = ev.cfg.act; opts.seed = (Math.random() * 1e9) | 0;
@@ -397,11 +403,11 @@ $('bApply').onclick = () => {
     if (cv.layers.join() === LL.layersFor(Object.assign({}, opts)).join()) { same = true; w = cv.w; }
   }
   build({ w: same ? w : null, gen: ev.gen, hist: ev.hist }); save();
-  say(same ? 'Same brain shape, so the new population starts from your best brain.' : 'New brain shape: starting from random brains. The charts carry on.');
+  say(same ? 'Same brain shape, so the new population starts from your best brain.' : 'New brain shape: a brand-new population, starting at generation 0.');
 };
 $('bApplyTop').onclick = () => $('bApply').click();
 $('bSeed').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build({ w: ev.best || ev.brains[0], gen: ev.gen, hist: ev.hist, mutNow: ev.mutNow }); setMode('evolve'); save(); say('New population bred from your best brain.'); };
-$('bReset').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build(null); setMode('evolve'); save(); drawCharts(); stats(); say('Fresh random brains. Expect a lot of crashes.'); };
+$('bReset').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build(null); setMode('evolve'); save(); drawCharts(); stats(); say('Brand-new random population, starting at generation 0.'); if (mgr) mgrUI(); };
 
 // ---------- save / resume ----------
 const KEY = 'landerlab.v1';
@@ -1296,6 +1302,7 @@ function showTab(k) {
   for (const s of document.querySelectorAll('section.tab')) s.classList.toggle('show', s.id === 't_' + k);
   try { localStorage.setItem('landerlab.tab', k); } catch (e) {}
   if (k === 'charts') drawCharts();
+  if (k === 'coach' && qReady) mgrUI();
 }
 $('tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); };
 let wakeOn = false, lock = null;
@@ -1350,7 +1357,7 @@ let wcfg = null, wL = null;
 function evoStep() {
   if (ev.flying() === 0) {
     const r = ev.endMission();
-    if (r) { fitPop(); if (mgr) mgrStep(r); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
+    if (r) { fitPop(); if (mgr && !mgr.paused) mgrStep(r); journalTick(r); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
   } else ev.tick();
 }
 function stepOnce() {
@@ -1359,7 +1366,7 @@ function stepOnce() {
     if (ev.flying() === 0) {
       last10.push(ev.ships[0].state === 'landed'); if (last10.length > 10) last10.shift();
       const r = ev.endMission(); booms = []; trail = [];
-      if (r) { fitPop(); if (mgr) mgrStep(r); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
+      if (r) { fitPop(); if (mgr && !mgr.paused) mgrStep(r); journalTick(r); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
       rest = speed === 'max' ? 0 : 20; return;
     }
     const before = ev.ships.map(s => s.state);
@@ -1413,9 +1420,10 @@ function addResetButtons(tabIds, doReset) {
   });
 }
 addResetButtons(['t_over'], () => {
-  const D = Object.assign({}, LL.DEFAULTS, { nLayers: 1, n1: 12, n2: 8, n3: 6 });
+  const D = Object.assign({}, LL.DEFAULTS, { nLayers: 1, n1: 12, n2: 8, n3: 6, method: 'neat', plan: 'round', gravity: 'random', terrain: 'random', wind: 'random', gravSensor: true, windSensor: true });
   const method = opts.method, prev = ev.best || ev.brains[0], prevL = ev.L ? ev.L.join() : '', prevA = ev.cfg.act;
   for (const [k] of SETS) opts[k] = D[k];
+  if (mgr) Object.assign(opts, mgr.settings(mgr.step), mgr.base || {});   // the coach keeps flying its current step's missions
   opts.method = method;   // the training method is a choice of experiment, not a setting to reset
   if (method === 'neat') { opts.gravSensor = true; opts.windSensor = true; }
   hiddenFromOpts(); sync();
@@ -1428,130 +1436,99 @@ addResetButtons(['t_over'], () => {
   const fits = prevL === LL.layersFor(Object.assign({}, opts)).join() && prevA === opts.act;
   opts.seed = (Math.random() * 1e9) | 0;
   build({ w: fits ? prev : null, gen: ev.gen, hist: ev.hist }); save();
-  say('All settings are back to defaults. ' + (fits ? 'Your trained brain already fits, so it carries on.' : 'The default brain is a different shape, so it starts from fresh brains. The charts carry on.'));
+  say('All settings are back to defaults. ' + (fits ? 'Your trained brain already fits, so it carries on.' : 'The default brain is a different shape, so it starts a brand-new population at generation 0.'));
 });
 
-// ---------- manager: runs training from easy missions up to the goal ----------
-const LEVERS_SHORT = { scenUp: 'more missions', scenDown: 'fewer missions', popUp: 'bigger pop', popDown: 'smaller pop', rateDown: 'rarer mutation', rateUp: 'more mutation', finer: 'finer steps', bolder: 'bolder steps', eliteUp: 'more elites', eliteDown: 'fewer elites', grow: 'bigger brain', pickier: 'pickier parents', looser: 'looser parents', memory: 'memory neuron', lessReward: 'lighter rewards', moreReward: 'stronger rewards', patience: 'species patience', species: 'more species', focus: 'weak-spot practice', replay: 'failed-mission replay', reviewOff: 'no review', reviewOn: 'review on', harder: 'narrower pad', jitterUp: 'physics shake-up', jitterDown: 'steadier physics', tight: 'tighter fuel/time', steadyUp: 'steadiness scoring', steadyDown: 'less steadiness', tuneup: 'tune-up', explore: 'end tune-up', islandsUp: 'more groups', islandsDown: 'fewer groups' };
-const MGR_EXTRAS_OFF = { focus: null, review: null, reviewP: 0, replay: null, jitter: 0, steady: 0, islands: 1, local: false, fuelX: 1 };   // the manager's practice extras, all off
-const MKEY = 'landerlab.mgr', PKEY = 'landerlab.mgrpass', GKEY = 'landerlab.mgrgoal';
+// ---------- the coach: runs training through small steps, from hovering over the pad to the full goal ----------
+const MGR_EXTRAS_OFF = { focus: null, review: null, reviewP: 0, replay: null, jitter: 0, steady: 0, islands: 1, local: false, fuelX: 1, from: null, hoverAt: null, holdR: 4, holdV: 1, holdTilt: 0.17, wCenter: 0, gRange: null, windMax: null, pushMax: null };
+const MKEY = 'landerlab.coach', PKEY = 'landerlab.coachpass', GKEY = 'landerlab.mgrgoal';
 let goalMode = 'all'; try { goalMode = localStorage.getItem(GKEY) || 'all'; } catch (e) {}
-let passOv = {}; try { passOv = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch (e) {}
-const DEFPASS = {}; LL.buildLadder({ gravity: 'random', terrain: 'random', wind: 'random', padW: 16, acc: 50 }).forEach(s => { if (s.pass != null) DEFPASS[s.name] = s.pass; });
-let ladderKey = '';
-let mgr = null, mlog = [];
-const MFIELDS = ['popHist', 'trend', 'block', 'kept', 'realB', 'realBest', 'championReal', 'stand', 'fitRecent', 'sigMode', 'bestM', 'championM', 'momentum', 'stage', 'gens', 'recent', 'tests', 'lastB', 'prevB', 'bestB', 'bestRoll', 'bestW', 'bestH', 'sinceB', 'fails', 'low', 'exp', 'lastLever', 'total', 'passed', 'championW', 'championB', 'championH', 'tuned', 'lev', 'expN'];
-const OWNKEYS = ['elite', 'tour', 'annealMin', 'nAddNode', 'nAddConn', 'nSpecies', 'nStale'];   // training settings only the manager's levers touch: yours come back when it stops
-// the manager's experience: every trial it has run, kept between runs so its network keeps learning
-const LKEY = 'landerlab.mgrlearn';
-function learnLoad() { try { const o = JSON.parse(localStorage.getItem(LKEY) || 'null'); return o && o.hist || []; } catch (e) { return []; } }
-function learnSave() { if (!mgr || !mgr.learner.dirty) return; try { localStorage.setItem(LKEY, JSON.stringify({ v: 1, hist: mgr.learner.hist })); mgr.learner.dirty = false; } catch (e) {} }
-$('bLearnOut').onclick = () => {
-  const hist = mgr ? mgr.learner.hist : learnLoad();
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 1, hist })], { type: 'application/json' }));
-  a.download = `lander-manager-experience-${hist.length}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-};
-$('bLearnIn').onclick = () => $('fLearn').click();
-$('fLearn').onchange = async e => {
-  const f = e.target.files[0]; if (!f) return; e.target.value = '';
-  try {
-    const o = JSON.parse(await f.text()), add = (o.hist || []).filter(x => x && x.f && x.id);
-    const merged = learnLoad().concat(add).slice(-2000); localStorage.setItem(LKEY, JSON.stringify({ v: 1, hist: merged }));
-    if (mgr) { const L2 = LL.Learner(merged); mgr.learner = L2; }
-    mgrSay(`Imported ${add.length} trials of experience (${merged.length} in all).`); mgrUI();
-  } catch (err) { mgrSay('That file isn’t a manager experience file.'); }
-};
-$('bLearnClear').onclick = () => {
-  if (!$('bLearnClear').dataset.armed) { $('bLearnClear').dataset.armed = 1; $('bLearnClear').textContent = 'Tap again to forget all experience'; setTimeout(() => { delete $('bLearnClear').dataset.armed; $('bLearnClear').textContent = 'Forget experience'; }, 3000); return; }
-  delete $('bLearnClear').dataset.armed; $('bLearnClear').textContent = 'Forget experience';
-  try { localStorage.removeItem(LKEY); } catch (e) {} if (mgr) mgr.learner = LL.Learner([]); mgrSay('Experience cleared: the manager starts learning from scratch.'); mgrUI();
-};
-function mgrSave() {
-  learnSave();
-  const st = { on: !!mgr, v: 4, stageName: mgr ? mgr.ladder[mgr.stage].name : null, log: mlog.slice(0, 80) };
-  if (mgr) { st.goal = mgr.goal; for (const k of MFIELDS) st[k] = mgr[k]; }
-  try { localStorage.setItem(MKEY, JSON.stringify(st)); } catch (e) {}
-}
-function mgrLoad() {
-  let st = null; try { st = JSON.parse(localStorage.getItem(MKEY) || 'null'); } catch (e) {}
-  if (!st) return; mlog = st.log || [];
-  if (st.on && st.goal) {
-    mgr = LL.Manager(st.goal, passOv, learnLoad());
-    if (st.v === 3 || st.v === 4) {
-      for (const k of MFIELDS) if (st[k] !== undefined) mgr[k] = st[k];
-      if (st.stageName) { const i = mgr.ladder.findIndex(s => s.name === st.stageName); if (i >= 0) mgr.stage = i; } else if (st.stage != null && st.stage >= 1 && mgr.ladder[1] && mgr.ladder[1].name === 'Hover practice') mgr.stage = Math.min(mgr.ladder.length - 1, st.stage + 1);   // the ladder gained a first rung
-      if (mgr.stage >= mgr.ladder.length) mgr.stage = mgr.ladder.length - 1;
-      if (st.v === 3 && mgr.championW) {   // older saves scored the goal champion on the regular test: re-score it on fresh missions
-        try {
-          const top = mgr.ladder[mgr.ladder.length - 1].set, c = Object.assign({}, LL.DEFAULTS, opts, top, { focus: null }); c.hidden = opts.hidden.slice();
-          const w = mgr.championW, pilot = isWeights(w) ? Float64Array.from(w) : LL.compileNeat(w, LL.nIn(c));
-          mgr.championB = isWeights(w) && LL.netSize(LL.layersFor(c)) !== w.length ? -1 : LL.benchSet(c, pilot, 256, 49999);
-        } catch (e) { mgr.championB = -1; }
-      }
-    }
-    else { mgr = null; mgrStart(st.goal); mgrSay('The manager’s ladder was updated, so it starts again from the first stage; your trained brain is kept.'); }
-  }
-}
-function mgrSay(text, gen) { mlog.unshift({ gen: gen == null ? (ev ? ev.gen : 0) : gen, text }); if (mlog.length > 80) mlog.length = 80; }
+let passMarks = { step: 75, final: 90 }; try { const o = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (o && o.step) passMarks = o; } catch (e) {}
+let mgr = null, mlog = [], ladderKey = '';
+const OWNKEYS = ['elite', 'tour', 'annealMin', 'nAddNode', 'nAddConn', 'nSpecies', 'nStale', 'mutSize'];   // training settings the coach may change: yours come back when it stops
 const TWORDS = { flat: 'flat ground', hills: 'hills', mountains: 'mountains', random: 'random ground' }, WWORDS = { off: 'no wind', light: 'light wind', gusty: 'gusty wind', random: 'random wind' };
 const condWords = g => `${g.gRange ? `Gravity ${g.gRange[0].toFixed(1)}–${g.gRange[1].toFixed(1)} m/s²` : g.gravity === 'random' ? 'Random world' : LL.GRAVITY[g.gravity].name}, ${TWORDS[g.terrain]}, ${g.windMax != null ? (g.windMax ? `wind up to ${Math.round(g.windMax * 100)} % of gusty` : 'no wind') : WWORDS[g.wind]}`;
 const pushWords = s => s.pushMax == null ? (s.start === 'center' ? 'starts still in the middle' : 'full starting drift') : s.pushMax === 0 ? 'starts still' : s.pushMax < 1 ? 'gentle starting drift' : 'full starting drift';
 const touchWords = k => { k = k == null ? 1 : +k; return k >= 1 ? 'realistic touchdown' : k <= 0 ? 'standard touchdown' : `touchdown ${Math.round(k * 100)} % of the way to realistic`; };
 const PLANW = { land: 'landing', hover: 'hovering', round: 'round trips' };
 const goalText = g => `${PLANW[g.plan || 'land']}: ${condWords(g)}, ${g.padW} m pad, accuracy ${g.acc}, ${touchWords(g.touch)}`;
+function mgrSay(text, gen) { mlog.unshift({ gen: gen == null ? (ev ? ev.gen : 0) : gen, text }); if (mlog.length > 400) mlog.length = 400; }
 function mgrApply(set) { Object.assign(opts, set); if (ev) Object.assign(ev.cfg, set); sync(); }
-function mgrStart(goal) {
-  goal = goal || { gravity: opts.gravity, terrain: opts.terrain, wind: opts.wind, padW: +opts.padW, acc: +opts.acc, touch: +opts.touch, plan: opts.plan, scen: +opts.scen, start: opts.start,
-    pop: +opts.pop, mutRate: +opts.mutRate, wFuel: +opts.wFuel, wSoft: +opts.wSoft, maxTime: +opts.maxTime };
-  if (!goal.mine) goal.mine = { gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, start: goal.start };
-  if (!goal.own) { goal.own = {}; for (const k of OWNKEYS) goal.own[k] = +opts[k]; }   // your own Mission settings, given back when the manager stops
-  if (goalMode === 'all') Object.assign(goal, { gravity: 'random', terrain: 'random', wind: 'random', start: 'random' });   // the manager's own target: master everything
-  mgr = LL.Manager(goal, passOv, learnLoad());
-  // add any sensors the goal needs, without disturbing what the trained brain already does
-  const sn = LL.sensorsFor(mgr.ladder), added = [];
-  hiddenFromOpts();
+function goalUI() { if (qReady) qRender(); }
+function mgrSave() {
+  const st = { on: !!mgr, v: 6, log: mlog.slice(0, 400) };
+  if (mgr) { st.goal = mgr.goal; st.coach = mgr.save(); }
+  try { localStorage.setItem(MKEY, JSON.stringify(st)); } catch (e) {}
+}
+function coachObj(goal, saved) {
+  const C = LL.Coach(goal, saved); C.passOv = { step: passMarks.step, final: passMarks.final };
+  C.ladder = C.steps; Object.defineProperty(C, 'stage', { get: () => C.step });
+  return C;
+}
+// what you had set yourself, given back when the coach stops
+function restoreOwn(g, quiet) {
+  const back = Object.assign({ gravity: g.gravity, terrain: g.terrain, wind: g.wind, padW: g.padW, acc: g.acc, touch: g.touch != null ? g.touch : 1, plan: g.plan || 'land' }, g.mine || {}, MGR_EXTRAS_OFF, g.own || {});
+  mgrApply(back); if (ev) { if (!ev.neatMode && ev.brains.length !== opts.pop) fitPop(); else ev.newGen(); } bg = null;
+}
+function mgrLoad() {
+  let st = null; try { st = JSON.parse(localStorage.getItem(MKEY) || 'null'); } catch (e) {}
+  let old = null; try { old = JSON.parse(localStorage.getItem('landerlab.mgr') || 'null'); } catch (e) {}
+  if (old && old.on && old.goal && !(st && st.on)) {   // the old manager was running: give your own settings back, once
+    restoreOwn(old.goal); try { localStorage.removeItem('landerlab.mgr'); } catch (e) {}
+    mgrSay('The old manager has been replaced by the coach. Your own settings are back; to use the coach, pick “The coach” in Setup and Apply.');
+  }
+  if (!st) return; mlog = st.log || mlog;
+  if (st.on && st.goal && st.v === 6) {
+    mgr = coachObj(st.goal, st.coach);
+    // fly exactly what the coach's current step asks for (saved settings from an older version may differ)
+    mgrApply(Object.assign(mgr.settings(mgr.step), mgr.base || {})); if (ev) ev.newGen(); bg = null;
+  }
+}
+function mgrStart() {
+  const goal = { plan: opts.plan, gravity: opts.gravity, terrain: opts.terrain, wind: opts.wind, padW: +opts.padW, acc: +opts.acc, touch: +opts.touch, pass: passMarks.step, finalPass: passMarks.final };
+  goal.mine = { gravity: goal.gravity, terrain: goal.terrain, wind: goal.wind, start: opts.start, plan: goal.plan };
+  goal.own = {}; for (const k of OWNKEYS.concat(['pop', 'scen', 'mutRate', 'maxTime', 'wFuel', 'wSoft', 'anneal'])) goal.own[k] = opts[k];
+  if (goalMode === 'all') Object.assign(goal, { gravity: 'random', terrain: 'random', wind: 'random' });
+  mgr = coachObj(goal);
+  // the coach's missions use gravity and wind sensors from the start
+  const added = []; hiddenFromOpts();
   let w = ev.best || ev.brains[0], L = ev.L ? ev.L.slice() : null, keepNeat = false;
-  if (ev.neatMode) {   // NEAT can't add senses to grown brains: if the goal needs one, start NEAT afresh with it
-    if (sn.grav && !opts.gravSensor) { opts.gravSensor = true; added.push('gravity'); w = null; }
-    if (sn.wind && !opts.windSensor) { opts.windSensor = true; added.push('wind'); w = null; }
+  if (ev.neatMode) {
+    if (!opts.gravSensor) { opts.gravSensor = true; added.push('gravity'); w = null; }
+    if (!opts.windSensor) { opts.windSensor = true; added.push('wind'); w = null; }
     keepNeat = !!w && !pending;
   } else {
-  if (pending || L.join() !== LL.layersFor(Object.assign({}, opts)).join() || ev.cfg.act !== opts.act) w = null;   // unapplied brain changes: start that shape fresh
-  if (sn.grav && !opts.gravSensor) { if (w) { const cv = LL.insertInput(L, w, 8); L = cv.layers; w = cv.w; } opts.gravSensor = true; added.push('gravity'); }
-  if (sn.wind && !opts.windSensor) { if (w) { const cv = LL.insertInput(L, w, 8 + (opts.gravSensor ? 1 : 0) + (+opts.rays)); L = cv.layers; w = cv.w; } opts.windSensor = true; added.push('wind'); }
+    if (pending || L.join() !== LL.layersFor(Object.assign({}, opts)).join() || ev.cfg.act !== opts.act) w = null;
+    if (!opts.gravSensor) { if (w) { const cv = LL.insertInput(L, w, 8); L = cv.layers; w = cv.w; } opts.gravSensor = true; added.push('gravity'); }
+    if (!opts.windSensor) { if (w) { const cv = LL.insertInput(L, w, 8 + (opts.gravSensor ? 1 : 0) + (+opts.rays)); L = cv.layers; w = cv.w; } opts.windSensor = true; added.push('wind'); }
   }
-  Object.assign(opts, { anneal: true, elite: Math.max(2, +opts.elite) }, mgr.enterStage(0));
+  Object.assign(opts, { anneal: true, elite: Math.max(2, +opts.elite) }, mgr.enter(0, t => mgrSay(t)));
   opts.seed = (Math.random() * 1e9) | 0;
-  build(keepNeat ? { neat: ev.neat.export(), gen: ev.gen, hist: ev.hist, mutNow: 0.3 } : { w, gen: ev.gen, hist: ev.hist, mutNow: 0.3 });
+  build(keepNeat ? { neat: ev.neat.export(), gen: ev.gen, hist: ev.hist, mutNow: 0.3 } : w ? { w, gen: ev.gen, hist: ev.hist, mutNow: 0.3 } : null);
   sync(); setMode('evolve');
-  mgrSay(`Manager on. Goal: ${goalText(goal)}. ${mgr.ladder.length} stage${mgr.ladder.length > 1 ? 's' : ''}, starting with “${mgr.ladder[0].name}”.` +
-    (added.length ? ` Added the ${added.join(' and ')} sensor${added.length > 1 ? 's' : ''}; ${w ? 'the trained brain flies exactly as before until it learns to use ' + (added.length > 1 ? 'them' : 'it') : 'starting from fresh brains'}.` : ''));
+  mgrSay(`Coach on. ${mgr.steps.length} steps, from hovering over the pad to the goal (${goalText(goal)}).` + (added.length ? ` Turned on the ${added.join(' and ')} sensor${added.length > 1 ? 's' : ''}${w ? '' : ', with a brand-new population (generation 0)'}.` : w ? ' Your trained brain carries on.' : ' Brand-new population: generation 0.'));
   mgrUI(); mgrSave(); save();
 }
 function mgrStop(quiet) {
-  const g = mgr.goal; mgr = null; const back = Object.assign({ gravity: g.gravity, terrain: g.terrain, wind: g.wind, padW: g.padW, acc: g.acc, touch: g.touch != null ? g.touch : 1, plan: g.plan || 'land', scen: g.scen, gRange: null, windMax: null, pushMax: null }, g.mine || {});
-  if (g.start) back.start = g.start;
-  for (const k of ['pop', 'mutRate', 'wFuel', 'wSoft', 'maxTime']) if (g[k] != null) back[k] = g[k];
-  Object.assign(back, g.own || {}, MGR_EXTRAS_OFF);
-  mgrApply(back); if (ev) { if (!ev.neatMode && ev.brains.length !== opts.pop) fitPop(); else ev.newGen(); } bg = null;
-  if (!quiet) mgrSay('Manager off. Your Mission and Training settings are back as you had them' + (opts.method !== 'neat' ? ' (the brain keeps any neurons the manager added).' : '.')); setMode(mode); mgrUI(); mgrSave(); save();
+  const g = mgr.goal; mgr = null; restoreOwn(g);
+  if (!quiet) mgrSay('Coach off. Your own settings are back.'); setMode(mode); mgrUI(); mgrSave(); save();
 }
 function mgrStep(rec) {
-  const act = mgr.step(rec, ev.best || ev.brains[0], ev.mutNow, ev.cfg);
+  const act = mgr.step1(rec, ev.cfg, ev.mutNow);
   for (const t of act.log) mgrSay(t, rec.gen + 1);
-  const mn = ev.mutNow;
   if (act.set) mgrApply(act.set);
-  if (act.tune) mgrApply(act.tune);   // population, mutation, missions per brain, elites, practice focus, NEAT growth
-  if (act.memory != null) opts.memory = act.memory;
-  if (act.shape) { Object.assign(opts, { nLayers: act.shape.length, n1: act.shape[0], n2: act.shape[1] || opts.n2, n3: act.shape[2] || opts.n3 }); hiddenFromOpts(); }
-  if (act.restoreW) { opts.seed = (Math.random() * 1e9) | 0; build({ w: act.restoreW, gen: ev.gen, hist: ev.hist, mutNow: act.mutNow }); }
-  else if (!ev.neatMode && ev.brains.length !== opts.pop) fitPop();   // a new population size: rebuild around the champion (NEAT resizes itself)
-  else if (act.set || act.tune) ev.newGen();   // missions per brain or practice focus may have changed
+  if (act.tune) mgrApply(act.tune);
+  if (act.grow && !ev.neatMode) {   // a bigger brain: 4 more neurons in the smallest hidden layer, keeping what it knows
+    const Lc = ev.L, hs = opts.hidden, h = hs.indexOf(Math.min(...hs)) + 1, cv = LL.widenLayer(Lc, ev.best || ev.brains[0], h, 4, LL.rng((Math.random() * 1e9) | 0));
+    const sh = cv.layers.slice(1, -1); Object.assign(opts, { nLayers: sh.length, n1: sh[0], n2: sh[1] || opts.n2, n3: sh[2] || opts.n3 }); hiddenFromOpts();
+    const mn = ev.mutNow; build({ w: cv.w, gen: ev.gen, hist: ev.hist }); ev.mutNow = mn;
+  } else if (!ev.neatMode && ev.brains.length !== +opts.pop) fitPop();
+  else if (act.set || act.tune) ev.newGen();
+  if (act.mutNow != null) ev.mutNow = act.mutNow;
   if (act.set) bg = null;
-  ev.mutNow = act.mutNow != null ? act.mutNow : mn;
-  mgrUI(); mgrSave();
+  if (tab === 'coach') mgrUI(); else goalUI();
+  mgrSave();
 }
-function goalUI() { qRender(); }
 // ---------- quick setup card: pick, then Apply ----------
 let Q = null, qDirty = false;
 for (const [id, list] of [['q_g', QW], ['q_t', QT], ['q_w', QWI]]) $(id).innerHTML = list.map(o => `<option value="${o[0]}">${o[1]}</option>`).join('');
@@ -1570,12 +1547,13 @@ function qRender() {
   $('qPick').hidden = Q.where !== 'pick'; $('q_g').value = Q.g; $('q_t').value = Q.t; $('q_w').value = Q.w;
   const PL = { land: 'land on the pad', hover: 'hover at a marked point', round: 'take off, hover at a point and come back to land' };
   const where = Q.where === 'all' ? 'on every world, with random ground and wind' : `on ${Q.g === 'random' ? 'a random world' : QW.find(o => o[0] === Q.g)[1].split(' ·')[0]}, ${QT.find(o => o[0] === Q.t)[1].toLowerCase()}, ${QWI.find(o => o[0] === Q.w)[1].toLowerCase()}`;
-  const what = `${Q.method === 'neat' ? 'NEAT brains' : 'Fixed-shape brains'} learn to ${PL[Q.plan]} ${where}, with a ${Q.touch === '1' ? 'realistic' : 'standard'} touchdown. ${Q.who === 'mgr' ? 'The manager runs the training: it starts easy and works up to this, tuning the settings as it goes.' : 'You run the training with the details below.'}`;
+  const what = `${Q.method === 'neat' ? 'NEAT brains' : 'Fixed-shape brains'} learn to ${PL[Q.plan]} ${where}, with a ${Q.touch === '1' ? 'realistic' : 'standard'} touchdown. ${Q.who === 'mgr' ? 'The coach runs the training in small steps: hover over the pad, hover at a target, then hover and land, each on the Moon first, then rougher ground, wind and heavier worlds.' : 'You run the training with the details below.'}`;
   const notes = [];
   if (qDirty) {
     if (Q.method !== now.method) notes.push(Q.method === 'neat' ? 'Switching to NEAT starts from small fresh brains.' : 'Switching to fixed shape starts from fresh brains.');
     else notes.push('Your trained brain carries on.');
-    if (Q.who === 'mgr' && now.who === 'mgr') notes.push('The manager starts its ladder again.');
+    if (Q.who === 'mgr' && now.who === 'mgr') notes.push('The coach starts again from step 1 (a trained brain passes the early steps quickly).');
+    if (Q.who === 'me' && now.who === 'mgr') notes.push(`<b>Heads-up:</b> the coach is on “${mgr.steps[mgr.step].name}”, which is easier than these settings, so success will drop: the brain isn't reset, the job just gets harder. To keep its current missions instead, use Pause on the Coach tab.`);
   }
   $('qSum').innerHTML = (qDirty ? '<b>After Apply:</b> ' : '<b>Now:</b> ') + what + (notes.length ? ' ' + notes.join(' ') : '');
   $('bGo').disabled = !qDirty; $('bGo').classList.toggle('pending', qDirty);
@@ -1592,81 +1570,92 @@ $('bGo').onclick = () => {
   if (q.method !== was.method) { opts.method = q.method; $('bApply').click(); }
   else { Object.assign(ev.cfg, { plan: opts.plan, touch: opts.touch, gravity: opts.gravity, terrain: opts.terrain, wind: opts.wind }); ev.newGen(); bg = null; }
   if (q.who === 'mgr') mgrStart();
-  else { if (was.who === 'mgr') mgrSay('Manager off: you are running the training. Your own settings are back.'); say('Applied. You are running the training.'); }
+  else { if (was.who === 'mgr') mgrSay('Coach off: you are running the training. Your own settings are back.'); say('Applied. You are running the training.'); }
   qDirty = false; Q = null; sync(); mgrUI(); mgrSave(); save();
 };
-function extrasText() {
-  const c = ev.cfg, out = [];
-  if (c.reviewP > 0 && c.review && (c.review.sets.length || c.review.next)) out.push(`review ${Math.round(c.reviewP * 100)} %${c.review.next ? ' + next-stage preview' : ''}`);
-  if (c.focus) out.push(`weak spot: ${c.focus.bodies ? c.focus.bodies.map(b => LL.GRAVITY[b] ? LL.GRAVITY[b].name : b).join(', ') : c.focus.wind ? c.focus.wind + ' wind' : c.focus.terrain + ' ground'}`);
-  if (c.replay) out.push(`replaying ${c.replay.seeds.length} failed missions`);
-  if (mgr && c.padW < mgr.ladder[mgr.stage].set.padW) out.push(`${c.padW} m practice pad`);
-  if (c.jitter > 0) out.push(`physics shake-up ±${Math.round(c.jitter * 150)} %`);
-  if ((c.fuelX || 1) < 1) out.push(`${Math.round(c.fuelX * 100)} % fuel`);
-  if (c.steady > 0) out.push(`steadiness ×${c.steady}`);
-  if (c.islands > 1) out.push(`${c.islands} groups`);
-  if (c.local) out.push('tune-up around the champion');
-  return out.join(' · ');
+// ---------- run journal: a row every 10 generations, kept in this browser, for the run report ----------
+const JKEY = 'landerlab.journal';
+let journal = []; try { journal = JSON.parse(localStorage.getItem(JKEY) || '[]'); } catch (e) { journal = []; }
+function journalTick(r) {
+  if (!r || ev.gen % 10 !== 0) return;
+  const c = ev.cfg, C = mgr, row = { g: ev.gen, t: Date.now(), succeed: +(r.frontPct || 0).toFixed(1), landAll: +(+r.landPct).toFixed(1), bestShip: r.fM ? `${r.bestOk}/${r.fM}` : null, best: Math.round(r.best), avg: Math.round(r.avg),
+    mut: +ev.mutNow.toFixed(3), rate: +c.mutRate, pop: c.pop, scen: c.scen, review: c.reviewP || 0, method: ev.neatMode ? 'neat' : 'fixed', memory: c.memory || 0,
+    brain: ev.neatMode ? { species: r.nSpecies, hidden: r.hidden, conns: r.conns, addNode: c.nAddNode, addConn: c.nAddConn } : (c.hidden || []).join('·'),
+    plan: c.plan, from: c.from, hoverAt: c.hoverAt, terrain: c.terrain, windMax: c.windMax, gRange: c.gRange, pad: c.padW, touch: c.touch };
+  if (C) Object.assign(row, { step: C.step + 1, stepName: C.steps[C.step].name, pass: C.passFor(C.step), streak: C.streak, gensOnStep: C.gens, remedy: C.rem ? C.rem.id : null, steady: C.steady != null ? +C.steady.toFixed(2) : null, paused: !!C.paused });
+  journal.push(row); if (journal.length > 3000) journal.splice(0, journal.length - 3000);
+  try { localStorage.setItem(JKEY, JSON.stringify(journal)); } catch (e) { journal.splice(0, 500); }
+}
+function runReport() {
+  const o = Object.assign({}, opts); delete o.review;
+  const C = mgr;
+  return { app: 'Lander Lab', made: new Date().toISOString(), gen: ev.gen, settings: o, method: ev.neatMode ? 'neat' : 'fixed',
+    coach: C ? { goal: C.goal, paused: !!C.paused, step: C.step + 1, stepName: C.steps[C.step].name, steps: C.steps.map(x => x.name), pass: C.passFor(C.step), streak: C.streak, gensOnStep: C.gens, remedy: C.rem, done: C.done } : null,
+    log: mlog.slice().reverse(), journal };
+}
+$('bReport').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(runReport())], { type: 'application/json' }));
+  a.download = `lander-report-gen${ev.gen}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$('bCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(JSON.stringify(runReport())); $('bCopy').textContent = 'Copied'; } catch (e) { $('bCopy').textContent = 'Copy blocked here: use Download'; }
+  setTimeout(() => { $('bCopy').textContent = 'Copy report'; }, 2500);
+};
+$('bPause').onclick = () => {
+  if (!mgr) return; mgr.paused = !mgr.paused;
+  mgrSay(mgr.paused ? `Paused on step ${mgr.step + 1}, “${mgr.steps[mgr.step].name}”: missions, brain and settings are held as they are.` : 'Resumed.');
+  if (mode === 'evolve') $('hMode').textContent = mgr.paused ? 'Coached (paused)' : 'Coached';
+  sync(); mgrUI(); mgrSave();
+};
+function stepWords(st) {
+  const x = st.set, w = x.windMax != null ? (x.windMax > 0 ? `wind ${Math.round(x.windMax * 100)} %` : 'no wind') : WWORDS[x.wind];
+  const g = x.gRange ? (x.gRange[1] <= 1.75 ? 'Moon' : `gravity ${x.gRange[0].toFixed(1)}–${x.gRange[1].toFixed(1)} m/s²`) : x.gravity === 'random' ? 'every world' : LL.GRAVITY[x.gravity].name;
+  return `${g}, ${TWORDS[x.terrain]}, ${w}${x.plan === 'round' ? `, ${x.padW} m pad, ${touchWords(x.touch)}${x.acc ? ', target zone' : ''}` : ''}, ${x.scen} missions per brain, ${x.maxTime} s`;
 }
 qReady = true;
-function topBets() {
-  try {
-    const S = mgr.ladder[mgr.stage], c = Object.assign({}, ev.cfg, { hidden: opts.hidden }), f = mgr.feat(c, S, ev.mutNow);
-    return Object.keys(LL.LEVERS).filter(id => LL.LEVERS[id].ok(c, S, ev.mutNow, mgr)).map(id => [id, mgr.learner.predict(f, id)]).sort((a, b) => b[1] - a[1]).slice(0, 3)
-      .map(([id, g]) => `${LEVERS_SHORT[id] || id} ${g >= 0 ? '+' : ''}${g.toFixed(1)}`).join(' · ');
-  } catch (e) { return '–'; }
-}
 function mgrUI() {
   const on = !!mgr; goalUI();
-  $('coachOff').hidden = on;
-  if (mode === 'evolve') $('hMode').textContent = on ? 'Managed' : 'Evolving';
-  if (!on) { $('mgrStatus').innerHTML = ''; $('mgrLadder').innerHTML = ''; ladderKey = ''; }
+  $('coachOff').hidden = on; $('bPause').hidden = !on; $('pauseNote').hidden = !(on && mgr.paused);
+  if (on) { $('bPause').textContent = mgr.paused ? 'Resume the coach' : 'Pause the coach'; $('bPause').classList.toggle('on', !!mgr.paused); }
+  if (mode === 'evolve') $('hMode').textContent = on ? (mgr.paused ? 'Coached (paused)' : 'Coached') : 'Evolving';
+  if (!on) { $('mgrStatus').innerHTML = ''; $('mgrLadder').innerHTML = ''; $('passBox').innerHTML = ''; ladderKey = ''; }
   else {
-    const S = mgr.ladder[mgr.stage], cb = mgr.lastB, a = cb == null ? 0 : cb, pa = mgr.popAvg();
-    $('mgrStatus').innerHTML = `<div class="mstat">
-      <div class="wide"><span>Stage ${mgr.stage + 1} of ${mgr.ladder.length}</span><b>${S.name}</b><span>${condWords(S.set)}, ${pushWords(S.set)}, ${S.set.padW} m pad, accuracy ${S.set.acc}</span></div>
-      <div class="wide"><span>Champion's test: the best brain flies 128 set missions every 10 generations${S.pass ? ` (needs ${S.pass} % to move up)` : ''}</span><b>${cb == null ? 'first test at generation ' + (10 - mgr.gens % 10 + mgr.gens) + ' of this stage' : a.toFixed(0) + ' %'}</b>
-        <div class="pbar"><i style="width:${Math.min(100, a)}%"></i>${S.pass ? `<em style="left:${S.pass}%"></em>` : ''}</div></div>
-      <div><span>Best champion this stage</span><b>${mgr.bestB >= 0 ? mgr.bestB.toFixed(0) + ' %' : '–'}</b></div>
-      <div><span>Whole population, last 10 gens</span><b>${pa == null ? '–' : pa.toFixed(0) + ' %'}</b></div>
-      <div><span>Generations on this stage</span><b>${mgr.gens}</b></div>
-      <div><span>${mgr.sigMode === 'score' ? 'No landings yet: flight score' : 'Last 3 tests averaged'}</span><b>${mgr.tests && mgr.tests.length ? mgr.roll().toFixed(0) + (mgr.sigMode === 'score' ? '' : ' %') : '–'}</b></div>
-      <div class="wide"><span>${mgr.exp ? `Trying ${LL.LEVERS[mgr.exp.id].say}` : 'Trying'}</span><b>${mgr.exp ? `test ${mgr.exp.tests.length} of 4 (started at ${mgr.exp.base.toFixed(0)}${mgr.sigMode === 'score' ? '' : ' %'})` : `nothing: ${mgr.sinceB * 10} of 40 generations without progress${mgr.trend ? ` (trend: tests ${mgr.trend.t >= 0 ? '+' : ''}${mgr.trend.t.toFixed(1)}, population ${mgr.trend.p >= 0 ? '+' : ''}${mgr.trend.p.toFixed(1)} per 10 gens)` : ''}`}</b></div>
-      <div><span>Population · elites · pickiness</span><b>${opts.pop} · ${opts.method === 'neat' ? '– · –' : opts.elite + ' · ' + (opts.tour || 3)}</b></div>
-      <div><span>Mutation rate · size (floor)</span><b>${(+opts.mutRate).toFixed(2)} · ${ev.mutNow.toFixed(2)} (${(+opts.annealMin).toFixed(2)})</b></div>
-      <div><span>Missions per brain · time limit</span><b>${opts.scen} · ${opts.maxTime} s</b></div>
-      <div><span>${opts.method === 'neat' ? 'NEAT growth · species' : 'Brain (hidden neurons)'}</span><b>${opts.method === 'neat' ? `${(+opts.nAddNode).toFixed(2)} · ${opts.nSpecies}` : opts.hidden.join(' · ') + (opts.memory ? ` + ${opts.memory} memory` : '')}</b></div>
-      <div class="wide"><span>Experience</span><b class="levs">${mgr.learner.hist.length} trials (${mgr.learner.past} from earlier runs)${mgr.learner.hist.length >= 20 ? ' · its network’s current best bets: ' + topBets() : ''}</b></div>
-      <div class="wide"><span>Realistic test, same 128 missions every 10 generations (shown only: the manager doesn't use it)</span><b>${mgr.realB == null ? '–' : mgr.realB.toFixed(0) + ' %'}${mgr.realBest != null ? ` <small style="font-size:12px;color:var(--mute)">best ${mgr.realBest.toFixed(0)} %${mgr.championReal != null ? ` · goal champion ${mgr.championReal.toFixed(0)} %` : ''}</small>` : ''}</b></div>
-      <div class="wide"><span>Practice extras on now</span><b class="levs">${extrasText() || 'none'}</b></div>
-      <div><span>Rewards: fuel · soft</span><b>${+opts.wFuel || +opts.wSoft ? (+opts.wFuel).toFixed(1) + ' · ' + (+opts.wSoft).toFixed(1) : 'off'}</b></div>
-      <div><span>Best at the goal</span><b>${mgr.championB >= 0 ? mgr.championB.toFixed(0) + ' %' : '–'}</b></div>
-      ${Object.keys(mgr.lev || {}).length ? `<div class="wide"><span>What has worked so far (kept / tried)</span><b class="levs">${Object.entries(mgr.lev).filter(([, l]) => l.tries).sort((a, b) => b[1].wins / b[1].tries - a[1].wins / a[1].tries).map(([id, l]) => `${LEVERS_SHORT[id] || id} ${l.wins}/${l.tries}`).join(' · ') || '–'}</b></div>` : ''}</div>
-      ${mgr.championW ? `<div class="bar"><button id="bChamp">Load the best goal champion (${mgr.championB.toFixed(0)} %) into the population</button></div>` : ''}`;
-    if ($('bChamp')) $('bChamp').onclick = () => { if (!mgr || !mgr.championW) return; const H = mgr.championH; if (mgr.championM != null && !ev.neatMode) opts.memory = mgr.championM; if (H && !ev.neatMode) { Object.assign(opts, { nLayers: H.length, n1: H[0], n2: H[1] || opts.n2, n3: H[2] || opts.n3 }); hiddenFromOpts(); } build({ w: mgr.championW, gen: ev.gen, hist: ev.hist, mutNow: 0.05 }); mgrSay(`Loaded the best goal champion (${mgr.championB.toFixed(0)} %) into the population.`); mgrUI(); mgrSave(); save(); };
-    // the ladder is only redrawn when something in it changes, so the pass-mark buttons stay put
-    const lk = mgr.stage + '|' + mgr.ladder.map(s => s.pass).join(',');
+    const C = mgr, S = C.steps[C.step], r = ev.hist.length ? ev.hist[ev.hist.length - 1] : null, pass = C.passFor(C.step);
+    const R = C.rem ? { practice: 'more practice on passed steps', grow: 'a bigger brain', pop: 'a bigger population', scen: 'more missions per brain', shake: 'bigger mutations' }[C.rem.id] : null;
+    $('mgrStatus').innerHTML = `<div class="mstage"><span>Step ${C.step + 1} of ${C.steps.length}${C.done ? ' · goal reached' : ''}</span><b>${S.name}</b><small>${stepWords(S)}</small></div>
+      <div class="mstat">
+      <div><span>Ships succeeding, last generation</span><b>${r && r.frontPct != null ? r.frontPct.toFixed(0) + ' %' : '–'}</b></div>
+      <div><span>Needed</span><b>${pass} %${S.final ? ' + best ship perfect' : ''}</b></div>
+      <div><span>In a row</span><b>${C.streak} of 10</b></div>
+      <div><span>Best ship</span><b>${r && r.fM ? `${r.bestOk} of ${r.fM} missions` : '–'}</b></div>
+      <div><span>Generations on this step</span><b>${C.gens}</b></div>
+      <div><span>Average, last 20</span><b>${C.rates.length ? (C.rates.slice(-20).reduce((a, b) => a + b, 0) / Math.min(20, C.rates.length)).toFixed(0) + ' %' : '–'}</b></div>
+      <div class="wide"><span>Now</span><b class="levs">${R ? `trying ${R} (${Math.max(0, 100 - (C.gens - C.rem.at))} generations left)` : C.gens < 120 ? 'learning the step' : 'learning; it steps in after 100 generations without real progress'}${C.steady != null && C.steady < 0.99 ? ` · gentler mutations (${Math.round(C.steady * 100)} % of normal), since it is close` : ''}</b></div>
+      <div><span>Practice mix</span><b>${Math.round((ev.cfg.reviewP || 0) * 100)} % review</b></div>
+      <div><span>Population · missions</span><b>${ev.cfg.pop} · ${ev.cfg.scen}</b></div>
+      <div class="wide"><span>Brain</span><b class="levs">${ev.neatMode ? (r && r.nSpecies ? `NEAT: ${r.nSpecies} species; best ship has ${r.hidden} hidden neurons and ${r.conns} connections` : 'NEAT') : `fixed shape: ${opts.hidden.join(' · ')} hidden neurons${opts.memory ? ` + ${opts.memory} memory` : ''}`}</b></div>
+      </div>`;
+    if (!$('passBox').innerHTML) {
+      $('passBox').innerHTML = `<div class="pass">Pass mark for each step <button data-pk="step" data-d="-5">−</button><b id="pmStep"></b><button data-pk="step" data-d="5">+</button></div>
+        <div class="pass">Final goal <button data-pk="final" data-d="-5">−</button><b id="pmFinal"></b><button data-pk="final" data-d="5">+</button></div>`;
+      for (const btn of $('passBox').querySelectorAll('button')) btn.onclick = () => {
+        const k = btn.dataset.pk; passMarks[k] = Math.max(10, Math.min(100, passMarks[k] + +btn.dataset.d));
+        if (mgr) mgr.passOv[k] = passMarks[k]; try { localStorage.setItem(PKEY, JSON.stringify(passMarks)); } catch (e) {}
+        mgrSay(`${k === 'step' ? 'Pass mark for each step' : 'Final goal'} set to ${passMarks[k]} %.`); mgrUI(); mgrSave();
+      };
+    }
+    $('pmStep').textContent = passMarks.step + ' %'; $('pmFinal').textContent = passMarks.final + ' %';
+    const lk = C.step + '|' + C.steps.length;
     if (lk !== ladderKey) {
-      ladderKey = lk;
-      $('mgrLadder').innerHTML = mgr.ladder.map((s, i) => `<li class="${i < mgr.stage ? 'done' : i === mgr.stage ? 'cur' : ''}"><span class="ic">${i < mgr.stage ? '✓' : i === mgr.stage ? '▶' : '○'}</span><span><b>${s.name}</b>${s.pass != null
-        ? ` · pass at <span class="pass${s.pass !== DEFPASS[s.name] ? ' changed' : ''}"><button data-pi="${i}" data-d="-5" aria-label="Lower the pass mark">−</button><b>${s.pass} %</b><button data-pi="${i}" data-d="5" aria-label="Raise the pass mark">+</button></span>`
-        : ' · keeps improving'}<br>${condWords(s.set)}, ${pushWords(s.set)}, ${s.set.padW} m pad, accuracy ${s.set.acc}, ${touchWords(s.set.touch)}, ${PLANW[s.set.plan || 'land']}, ${s.set.scen} missions per brain, ${s.set.maxTime || opts.maxTime} s limit, fuel and soft-landing rewards ${s.set.wFuel || s.set.wSoft ? 'on' : 'off'}</span></li>`).join('')
-        + `<li><span class="ic"></span><span><button id="bPassReset">Default pass marks</button></span></li>`;
-      for (const btn of $('mgrLadder').querySelectorAll('button[data-pi]')) btn.onclick = () => {
-        const s = mgr.ladder[+btn.dataset.pi]; s.pass = Math.max(10, Math.min(100, s.pass + +btn.dataset.d)); passOv[s.name] = s.pass;
-        try { localStorage.setItem(PKEY, JSON.stringify(passOv)); } catch (e) {}
-        mgrSay(`Pass mark for “${s.name}” set to ${s.pass} %.`); mgrUI(); mgrSave();
-      };
-      $('bPassReset').onclick = () => {
-        passOv = {}; try { localStorage.removeItem(PKEY); } catch (e) {}
-        for (const s of mgr.ladder) if (s.pass != null && DEFPASS[s.name] != null) s.pass = DEFPASS[s.name];
-        mgrSay('Pass marks back to their defaults.'); mgrUI(); mgrSave();
-      };
+      ladderKey = lk; let lastSkill = '';
+      $('mgrLadder').innerHTML = C.steps.map((x, i) => {
+        const head = x.skill !== lastSkill ? `<li class="lhead"><span class="ic"></span><span><b>${x.final ? 'Goal' : LL.SKILLS[x.skill].name}</b></span></li>` : ''; lastSkill = x.skill;
+        return head + `<li class="${i < C.step ? 'done' : i === C.step ? 'cur' : ''}"><span class="ic">${i < C.step ? '✓' : i === C.step ? '▶' : '○'}</span><span>${i + 1}. ${x.name.split(': ').slice(-1)[0]}<br><small>${stepWords(x)}</small></span></li>`;
+      }).join('');
     }
   }
   $('mgrLog').innerHTML = mlog.length ? mlog.map(l => `<p><b>gen ${l.gen}</b>${l.text.replace(/</g, '&lt;')}</p>`).join('') : '<p>Nothing yet.</p>';
 }
-
 $('bReal').onclick = () => {
   const best = ev.best || ev.brains[0]; if (!best) return;
   $('realOut').textContent = 'Testing…';
