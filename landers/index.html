@@ -87,7 +87,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .realbox{margin-top:12px;padding:10px 12px;border:1px solid var(--edge);border-radius:10px;background:rgba(120,200,255,.05)} .realbox>b{display:block} .realbox>span{font-size:12px;color:var(--mute)} #realOut{font-size:13px;line-height:1.5;margin-top:6px}
 .turbo.on{background:#ffcf4a;color:#0b1020;border-color:#ffcf4a}
 .mstage{display:grid;gap:2px;margin:6px 0 10px} .mstage>span{font-size:12px;color:var(--mute)} .mstage>b{font-size:17px} .mstage>small{font-size:12.5px;color:var(--mute)}
-.passbox{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0;font-size:14px} .passbox .reqh{flex-basis:100%;font-size:13px;color:var(--acc,#ffcf4a);margin-top:4px} table.rel{width:100%;border-collapse:collapse;font-size:13px} table.rel td,table.rel th{padding:5px 4px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left;vertical-align:top} table.rel small{opacity:.6} .ladder li.lhead{margin-top:10px} .ladder li.lhead b{font-size:14px;color:var(--acc,#ffcf4a)}
+.runbox{margin:14px 0;padding:10px 12px;border:1px solid rgba(255,255,255,.1);border-radius:10px} .runbox h3{margin:6px 0} .over>div{display:flex;gap:10px;align-items:flex-start;margin:8px 0} .over button{flex:0 0 190px} .over span{font-size:13px;opacity:.85} .passbox{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0;font-size:14px} .passbox .reqh{flex-basis:100%;font-size:13px;color:var(--acc,#ffcf4a);margin-top:4px} table.rel{width:100%;border-collapse:collapse;font-size:13px} table.rel td,table.rel th{padding:5px 4px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left;vertical-align:top} table.rel small{opacity:.6} .ladder li.lhead{margin-top:10px} .ladder li.lhead b{font-size:14px;color:var(--acc,#ffcf4a)}
 .mstat{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .mstat div{background:rgba(255,255,255,.04);border:1px solid var(--edge);border-radius:10px;padding:8px 10px}
 .mstat b{display:block;font-size:18px;color:var(--ink)} .mstat span{font-size:12px;color:var(--mute)}
@@ -191,9 +191,19 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
         <details class="adv"><summary>Mission details</summary><div id="s_mission"></div><p class="note">Changes here apply from the next generation.</p></details>
         <details class="adv"><summary>Brain details</summary><div id="s_brain"></div><p class="note" id="pend">Sensor and shape changes need a restart; a same-shape change keeps your trained brain.</p><button id="bApply">Apply brain changes and restart</button></details>
         <details class="adv"><summary>Training details</summary><div id="s_train"></div></details>
-        <details class="adv" id="t_over"><summary>Start over</summary>
-          <div class="bar"><button id="bSeed">Restart from best brain</button><button id="bReset" class="danger">New random population</button></div>
-          <p class="note">Restart from best keeps your progress and breeds a fresh population from the champion. New random population throws everything away.</p></details>
+        <div class="runbox" id="runBox">
+          <h3>Your run</h3>
+          <div class="bar"><button id="bSaveRun">Save run to a file</button><button id="bLoadRun">Load run from a file</button><input type="file" id="fRun" accept=".json,application/json" hidden></div>
+          <p class="note" id="runNote">One file holds everything: every brain in the population, the generation count, the coach (step, progress, log), your settings and requirements, the journal and the certified releases. Load it on this or any other computer to carry on exactly where it was. The page also saves itself in this browser every 30 seconds.</p>
+          <h3>Start over</h3>
+          <div class="over">
+            <div><button data-over="coach">Restart the coach</button><span><b>Keeps</b> the brains and the generation count. <b>Resets</b> the coach to step 1.</span></div>
+            <div><button data-over="breed">Breed from the best ship</button><span><b>Keeps</b> the generation count and the coach’s step. <b>Resets</b> the population: every ship is bred from the current champion.</span></div>
+            <div><button data-over="settings">Reset settings only</button><span><b>Keeps</b> the brains, the generation count and the coach’s step. <b>Resets</b> your own settings to defaults.</span></div>
+            <div><button data-over="fresh" class="danger">Start completely fresh</button><span><b>Keeps</b> your settings and certified releases. <b>Resets</b> the brains (new random ones), the generation count (to 0), the charts, and the coach (to step 1, if it is on).</span></div>
+          </div>
+          <p class="note">Each button needs a second tap within 4 seconds. Certified releases are only cleared from the Coach tab. Saving to a file first is a good habit.</p>
+        </div>
         <p class="note" id="lockNote" hidden>Settings marked <b class="lk">manager</b> are being set by the manager. Pick “Me” above and Apply to take them back; your own values return.</p>
       </section>
 
@@ -1723,8 +1733,7 @@ $('bApply').onclick = () => {
   say(same ? 'Same brain shape, so the new population starts from your best brain.' : 'New brain shape: a brand-new population, starting at generation 0.');
 };
 $('bApplyTop').onclick = () => $('bApply').click();
-$('bSeed').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build({ w: ev.best || ev.brains[0], gen: ev.gen, hist: ev.hist, mutNow: ev.mutNow }); setMode('evolve'); save(); say('New population bred from your best brain.'); };
-$('bReset').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build(null); setMode('evolve'); save(); drawCharts(); stats(); say('Brand-new random population, starting at generation 0.'); if (mgr) mgrUI(); };
+function breedFromBest() { opts.seed = (Math.random() * 1e9) | 0; build({ w: ev.best || ev.brains[0], gen: ev.gen, hist: ev.hist, mutNow: ev.mutNow }); setMode('evolve'); save(); say('New population bred from the best ship. Generation count and coach step kept.'); }
 
 // ---------- save / resume ----------
 const KEY = 'landerlab.v1';
@@ -2830,7 +2839,7 @@ function addResetButtons(tabIds, doReset) {
     armed = 0; label('Reset all settings to defaults'); doReset();
   });
 }
-addResetButtons(['t_over'], () => {
+function resetSettings() {
   const D = Object.assign({}, LL.DEFAULTS, { nLayers: 1, n1: 12, n2: 8, n3: 6, method: 'neat', plan: 'round', gravity: 'random', terrain: 'random', wind: 'random', gravSensor: true, windSensor: true, side: true });
   const method = opts.method, prev = ev.best || ev.brains[0], prevL = ev.L ? ev.L.join() : '', prevA = ev.cfg.act;
   for (const [k] of SETS) opts[k] = D[k];
@@ -2848,7 +2857,7 @@ addResetButtons(['t_over'], () => {
   opts.seed = (Math.random() * 1e9) | 0;
   build({ w: fits ? prev : null, gen: ev.gen, hist: ev.hist }); save();
   say('All settings are back to defaults. ' + (fits ? 'Your trained brain already fits, so it carries on.' : 'The default brain is a different shape, so it starts a brand-new population at generation 0.'));
-});
+}
 
 // ---------- the coach: runs training through small steps, from hovering over the pad to the full goal ----------
 const MGR_EXTRAS_OFF = { focus: null, review: null, reviewP: 0, replay: null, jitter: 0, steady: 0, islands: 1, local: false, fuelX: 1, from: null, hoverAt: null, holdR: 4, holdV: 1, holdTilt: 0.17, wCenter: 0, gRange: null, windMax: null, pushMax: null };
@@ -2981,7 +2990,73 @@ function flyFrom(rel) {
   mgrSay(`Flying from the release certified on step ${rel.step + 1} (generation ${rel.gen}): a new population bred from that ship.`);
   sync(); bg = null; mgrUI(); mgrSave(); save();
 }
-let remSnap = null;   // the population as it was when the running remedy started (kept in memory only)
+let remSnap = null;
+// ---------- your run: save to and load from a file; start over ----------
+async function offerFile(name, text) {   // in claude.ai the page asks the viewer through the downloads capability; elsewhere a plain download
+  let dl = null; try { if (window.claude && typeof window.claude.use === 'function') dl = await window.claude.use('downloads'); } catch (e) { dl = null; }
+  const blob = new Blob([text], { type: 'application/json' });
+  if (dl) { try { await dl.save({ filename: name, data: blob }); return 'saved'; } catch (e) { return e && e.code === 'declined' ? 'declined' : 'failed'; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return 'saved';
+}
+function runState() {
+  const keep = {}; for (const [k] of SETS) keep[k] = opts[k];
+  return { app: 'landerlab', kind: 'run', v: 1, made: new Date().toISOString(), method: opts.method, opts: keep, gen: ev.gen, hist: ev.hist.slice(-1000), mutNow: ev.mutNow,
+    neat: ev.neatMode ? ev.neat.export() : null, w: ev.neatMode ? null : Array.from(ev.best || ev.brains[0]),
+    coach: { on: !!mgr, log: mlog.slice(0, 400), goal: mgr ? mgr.goal : null, state: mgr ? mgr.save() : null }, passMarks, goalMode, journal, releases };
+}
+function loadRun(st) {
+  if (!st || st.app !== 'landerlab' || st.kind !== 'run') throw new Error('that file is not a saved Lander Lab run');
+  Object.assign(opts, st.opts, { method: st.method || st.opts.method || 'neat' }); remSnap = null;
+  build({ w: st.w, neat: st.neat, gen: st.gen, hist: st.hist || [], mutNow: st.mutNow });
+  passMarks = Object.assign({ v: 2, step: 50, final: 90, raise: 45, req: {} }, st.passMarks || {}); if (st.goalMode) goalMode = st.goalMode;
+  journal = Array.isArray(st.journal) ? st.journal : []; releases = Array.isArray(st.releases) ? st.releases : [];
+  mgr = null; mlog = (st.coach && st.coach.log) || [];
+  if (st.coach && st.coach.on && st.coach.goal) { mgr = coachObj(st.coach.goal, st.coach.state); mgrApply(Object.assign(mgr.settings(mgr.step), mgr.base || {})); ev.newGen(); }
+  try { localStorage.setItem(PKEY, JSON.stringify(passMarks)); localStorage.setItem(GKEY, goalMode); } catch (e) {}
+  bg = null; ladderKey = ''; $('passBox').innerHTML = ''; save(); mgrSave(); journalSave(); relSave(); sync(); setMode('evolve'); drawCharts(); stats(); mgrUI();
+  say(`Loaded the run saved ${new Date(st.made).toLocaleString()}: generation ${st.gen}${mgr ? `, coach on step ${mgr.step + 1}` : ''}.`);
+}
+$('bSaveRun').onclick = async () => {
+  const b = $('bSaveRun'); b.textContent = 'Preparing…'; save(); journalSave();
+  const r = await offerFile(`lander-run-gen${ev.gen}-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(runState()));
+  b.textContent = r === 'saved' ? 'Saved' : r === 'declined' ? 'Not saved' : 'Saving is not available here';
+  setTimeout(() => { b.textContent = 'Save run to a file'; }, 2500);
+};
+$('bLoadRun').onclick = () => $('fRun').click();
+$('fRun').onchange = async () => {
+  const f = $('fRun').files[0]; $('fRun').value = ''; if (!f) return;
+  try { loadRun(JSON.parse(await f.text())); } catch (e) { say('Could not load that file: ' + e.message + '.'); }
+};
+function restartCoach() {
+  if (!mgr) { say('The coach is off, so there is nothing to restart. To start it, pick “The coach” above and Apply.'); return; }
+  const base = mgr.base; mgr = coachObj(mgr.goal); if (base) mgr.base = Object.assign({}, base); remSnap = null;
+  mgrApply(Object.assign(mgr.enter(0, t => mgrSay(t)), mgr.base || {})); ev.newGen(); bg = null; ladderKey = '';
+  mgrSay('Coach restarted from step 1 on the current brains; the generation count carries on.'); say('Coach restarted from step 1; the brains and the generation count are kept.');
+  mgrUI(); mgrSave(); save();
+}
+function freshStart() {
+  remSnap = null; opts.seed = (Math.random() * 1e9) | 0;
+  if (mgr) { const base = mgr.base; mgr = coachObj(mgr.goal); if (base) mgr.base = Object.assign({}, base); Object.assign(opts, mgr.enter(0, t => mgrSay(t)), mgr.base || {}); ladderKey = ''; }
+  build(null); setMode('evolve'); save(); drawCharts(); stats();
+  if (mgr) { mgrSay('Started completely fresh: new random brains at generation 0, coach on step 1.'); mgrUI(); mgrSave(); }
+  say('Started completely fresh: new random brains, generation 0' + (mgr ? ', coach on step 1.' : '.'));
+}
+{
+  const OVER = { coach: restartCoach, breed: breedFromBest, settings: () => resetSettings(), fresh: freshStart };
+  let armed = null, armedT = 0;
+  for (const b of document.querySelectorAll('button[data-over]')) {
+    const label = b.textContent;
+    b.onclick = () => {
+      if (armed !== b || Date.now() - armedT > 4000) {
+        for (const o of document.querySelectorAll('button[data-over]')) o.textContent = o.dataset.label || o.textContent;
+        armed = b; armedT = Date.now(); b.textContent = 'Tap again to confirm';
+        setTimeout(() => { if (armed === b && Date.now() - armedT >= 3900) { b.textContent = label; armed = null; } }, 4000); return;
+      }
+      armed = null; b.textContent = label; OVER[b.dataset.over]();
+    };
+    b.dataset.label = label;
+  }
+}   // the population as it was when the running remedy started (kept in memory only)
 function mgrStep(rec) {
   const act = mgr.step1(rec, ev.cfg, ev.mutNow, examBest);
   for (const t of act.log) mgrSay(t, rec.gen + 1);
@@ -3077,10 +3152,7 @@ function runReport() {
     releases: releases.map(x => ({ step: x.step + 1, name: x.name, gen: x.gen, exam: x.exam, earlier: x.reg, t: x.t })),
     log: mlog.slice().reverse(), journal };
 }
-$('bReport').onclick = () => {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(runReport())], { type: 'application/json' }));
-  a.download = `lander-report-gen${ev.gen}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-};
+$('bReport').onclick = async () => { const r = await offerFile(`lander-report-gen${ev.gen}.json`, JSON.stringify(runReport())); if (r !== 'saved') { $('bReport').textContent = r === 'declined' ? 'Not saved' : 'Download not available here: use Copy'; setTimeout(() => { $('bReport').textContent = 'Download run report'; }, 2500); } };
 $('bCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(JSON.stringify(runReport())); $('bCopy').textContent = 'Copied'; } catch (e) { $('bCopy').textContent = 'Copy blocked here: use Download'; }
   setTimeout(() => { $('bCopy').textContent = 'Copy report'; }, 2500);
