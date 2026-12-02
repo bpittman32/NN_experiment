@@ -194,7 +194,10 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
         <div class="runbox" id="runBox">
           <h3>Your run</h3>
           <div class="bar"><button id="bSaveRun">Save run to a file</button><button id="bLoadRun">Load run from a file</button><input type="file" id="fRun" accept=".json,application/json" hidden></div>
-          <p class="note" id="runNote">One file holds everything: every brain in the population, the generation count, the coach (step, progress, log), your settings and requirements, the journal and the certified releases. Load it on this or any other computer to carry on exactly where it was. The page also saves itself in this browser every 30 seconds.</p>
+          <p class="note" id="saveLine"></p>
+          <div class="bar"><button id="bFileKeep" hidden>Keep saving to a file</button><button id="bFileStop" hidden>Stop saving to the file</button></div>
+          <p class="note" id="fileLine"></p>
+          <p class="note" id="runNote">One file holds everything: every brain in the population, the generation count, the coach (step, progress, log), your settings and requirements, the journal and the certified releases. Load it on this or any other computer to carry on exactly where it was. The page also saves the whole run in this browser every 30 seconds and whenever the tab is hidden or closed. On Chrome or Edge (the GitHub Pages version) “Keep saving to a file” also writes it to a file you choose, every save.</p>
           <h3>Start over</h3>
           <div class="over">
             <div><button data-over="coach">Restart the coach</button><span><b>Keeps</b> the brains and the generation count. <b>Resets</b> the coach to step 1.</span></div>
@@ -1739,7 +1742,7 @@ function breedFromBest() { opts.seed = (Math.random() * 1e9) | 0; build({ w: ev.
 // ---------- save / resume ----------
 const KEY = 'landerlab.v1';
 let storeFull = false, shipUpgraded = false;
-function save() {
+function saveLegacy() {
   if (!ev) return;
   const keep = {}; for (const [k] of SETS) keep[k] = opts[k];
   const st = { v: 1, opts: keep, gen: ev.gen, hist: ev.hist.slice(-1000), mutNow: ev.mutNow };
@@ -1751,6 +1754,70 @@ function save() {
     storeFull = true;
   }
 }
+// ---------- persistence: the whole run as one record in IndexedDB (all or nothing), optionally mirrored to a file ----------
+let idb = null, bootDone = false, dirty = false, lastSaved = 0, saveErr = null, saveErrT = 0, persistBusy = false, persistAgain = false, softT = null;
+let fileH = null, fileOk = false, fileErr = null, fileSaved = 0, fileBusy = false;
+function idbOpen() {
+  return new Promise((res, rej) => {
+    if (!window.indexedDB) return rej(new Error('no IndexedDB'));
+    const rq = indexedDB.open('landerlab', 1);
+    rq.onupgradeneeded = () => { const d = rq.result; if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv'); };
+    rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error || new Error('IndexedDB would not open'));
+  });
+}
+const idbGet = k => new Promise((res, rej) => { const rq = idb.transaction('kv').objectStore('kv').get(k); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); });
+const idbPut = (k, v) => new Promise((res, rej) => { const tx = idb.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error || new Error('save failed')); tx.onabort = () => rej(tx.error || new Error('save aborted')); });
+async function persistNow() {
+  if (!bootDone || !ev) return;
+  if (!idb) { saveLegacy(); mgrSaveLegacy(); journalSaveLegacy(); relSaveLegacy(); lastSaved = Date.now(); saveUI(); return; }
+  if (persistBusy) { persistAgain = true; return; }
+  persistBusy = true; dirty = false;
+  try { const st = runState(); await idbPut('current', st); lastSaved = Date.now(); saveErr = null; fileWrite(st); }
+  catch (e) { saveErr = (e && e.message) || 'save failed'; saveErrT = Date.now(); }
+  persistBusy = false; saveUI();
+  if (persistAgain) { persistAgain = false; persistNow(); }
+}
+function persistSoon() { dirty = true; if (!softT) softT = setTimeout(() => { softT = null; persistNow(); }, 5000); }   // after a change: within 5 s
+function save() { if (idb) persistSoon(); else if (bootDone) saveLegacy(); }
+function mgrSave() { if (idb) dirty = true; else if (bootDone) mgrSaveLegacy(); }
+function journalSave() { if (idb) dirty = true; else if (bootDone) journalSaveLegacy(); }
+function relSave() { if (idb) persistSoon(); else if (bootDone) relSaveLegacy(); }
+// the file mirror (Chrome and Edge, on a normal page): the same full snapshot, written every save once you have picked the file
+const fileSupported = () => typeof window.showSaveFilePicker === 'function';
+async function fileWrite(st) {
+  if (!fileH || fileBusy) return;
+  try { if ((await fileH.queryPermission({ mode: 'readwrite' })) !== 'granted') { fileOk = false; saveUI(); return; } } catch (e) { fileOk = false; return; }
+  fileBusy = true;
+  try { const w = await fileH.createWritable(); await w.write(JSON.stringify(st)); await w.close(); fileOk = true; fileErr = null; fileSaved = Date.now(); }
+  catch (e) { fileErr = (e && e.message) || 'could not write the file'; }
+  fileBusy = false; saveUI();
+}
+async function fileKeep() {
+  try {
+    if (fileH && (await fileH.queryPermission({ mode: 'readwrite' })) !== 'granted') {   // after a reload: one click to allow it again
+      if ((await fileH.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
+    } else {
+      fileH = await window.showSaveFilePicker({ suggestedName: 'lander-run.json', types: [{ description: 'Lander Lab run', accept: { 'application/json': ['.json'] } }] });
+      if (idb) await idbPut('fileHandle', fileH);
+    }
+    fileOk = true; fileErr = null; await persistNow();
+  } catch (e) { if (e && e.name === 'AbortError') return; fileErr = e && e.name === 'SecurityError' ? 'not allowed in this view: open the GitHub Pages version to save to a file' : ((e && e.message) || 'could not use that file'); saveUI(); }
+}
+async function fileStop() { fileH = null; fileOk = false; fileErr = null; if (idb) try { await idbPut('fileHandle', null); } catch (e) {} saveUI(); }
+function saveUI() {
+  const el = $('saveLine'); if (!el) return;
+  const t = ms => ms ? new Date(ms).toLocaleTimeString() : 'not yet';
+  let txt = idb ? `Saved in this browser: ${t(lastSaved)} (the whole run, one piece).` : `Saved in this browser (basic storage): ${t(lastSaved)}.`;
+  if (saveErr) txt += ` ⚠ The last save failed at ${t(saveErrT)}: ${saveErr}. Save to a file to be safe.`;
+  if (storeEst) txt += ` Browser storage used: ${storeEst}.`;
+  el.textContent = txt;
+  const fb = $('bFileKeep'), fs = $('fileLine'); if (!fb) return;
+  fb.hidden = !fileSupported(); $('bFileStop').hidden = !fileH;
+  fb.textContent = !fileH ? 'Keep saving to a file' : fileOk ? 'Saving to ' + fileH.name : 'Resume saving to ' + fileH.name;
+  fs.textContent = !fileSupported() ? '' : fileErr ? '⚠ File: ' + fileErr : fileH ? (fileOk ? `Also saved to ${fileH.name}: ${t(fileSaved)}.` : `Saving to ${fileH.name} is paused until you allow it again (one click).`) : '';
+}
+let storeEst = '';
+async function storeEstimate() { try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); storeEst = `${(e.usage / 1048576).toFixed(1)} MB of ${(e.quota / 1048576 / 1024).toFixed(1)} GB available`; } } catch (e) {} saveUI(); }
 function restore() {
   let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
   if (!st || st.v !== 1) return false;
@@ -1768,7 +1835,6 @@ function restore() {
   say(`Picked up where you left off: generation ${st.gen}.`);
   return true;
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
 
 // ---------- drawing ----------
 // Each world: sky (top, middle, horizon), ground (surface, middle, deep), distant ridge colour,
@@ -2766,12 +2832,12 @@ function evalGen(e) {
 }
 function afterGen(r) {
   fitPop(); if (mgr && !mgr.paused) mgrStep(r); journalTick(r); stats(); annealNote();
-  if (Date.now() - lastTurboSave > 30000) { save(); journalSave(); lastTurboSave = Date.now(); }   // save on a timer: saving a big population every generation slows everything down
+  if (Date.now() - lastTurboSave > 30000) { lastTurboSave = Date.now(); if (idb) persistNow(); else { saveLegacy(); journalSaveLegacy(); } }   // save on a timer: saving a big population every generation slows everything down
   if (tab === 'charts') drawCharts();
 }
 // and whenever the page is hidden or closed, so nothing is lost
-document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); journalSave(); mgrSave(); } });
-window.addEventListener('pagehide', () => { save(); journalSave(); mgrSave(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) persistNow(); });
+window.addEventListener('pagehide', () => { persistNow(); });
 async function turboLoop() {
   if (turboBusy) return; turboBusy = true; turboErr = null;
   try {
@@ -2877,7 +2943,7 @@ const goalText = g => `${PLANW[g.plan || 'land']}: ${condWords(g)}, ${g.padW} m 
 function mgrSay(text, gen) { mlog.unshift({ gen: gen == null ? (ev ? ev.gen : 0) : gen, text }); if (mlog.length > 400) mlog.length = 400; }
 function mgrApply(set) { Object.assign(opts, set); if (ev) Object.assign(ev.cfg, set); sync(); }
 function goalUI() { if (qReady) qRender(); }
-function mgrSave() {
+function mgrSaveLegacy() {
   const st = { on: !!mgr, v: 6, log: mlog.slice(0, 400) };
   if (mgr) { st.goal = mgr.goal; st.coach = mgr.save(); }
   try { localStorage.setItem(MKEY, JSON.stringify(st)); } catch (e) {}
@@ -2956,7 +3022,7 @@ const REQROWS = [   // key, label, step, min, max, unit
 const REQ_DEF = { ride: 30, rideT: 100, keep: 90, fin: 200, finT: 99, fuelM: 5, grace: 200 };
 function reqVal(k) { const i = REQROWS.findIndex(x => x[0] === k); if (i < 3) return passMarks[k] != null ? passMarks[k] : { step: 50, final: 90, raise: 45 }[k]; return mgr && mgr.req[k] != null ? mgr.req[k] : passMarks.req[k] != null ? passMarks.req[k] : REQ_DEF[k]; }
 function reqRow(r) { return `<div class="pass">${r[1]} <button data-pk="${r[0]}" data-d="-1">−</button><b id="pm_${r[0]}"></b><button data-pk="${r[0]}" data-d="1">+</button></div>`; }
-function relSave() {
+function relSaveLegacy() {
   for (let tries = 0; tries < 30; tries++) {
     try { localStorage.setItem(RKEY, JSON.stringify(releases)); return; }
     catch (e) { const old = releases.find((x, i) => x.brain && i < releases.length - 3); if (!old) return; old.brain = null; }   // storage full: keep the scores, drop the oldest saved brains
@@ -3005,7 +3071,7 @@ function runState() {
     neat: ev.neatMode ? ev.neat.export() : null, w: ev.neatMode ? null : Array.from(ev.best || ev.brains[0]),
     coach: { on: !!mgr, log: mlog.slice(0, 400), goal: mgr ? mgr.goal : null, state: mgr ? mgr.save() : null }, passMarks, goalMode, journal, releases };
 }
-function loadRun(st) {
+function loadRun(st, quiet) {
   if (!st || st.app !== 'landerlab' || st.kind !== 'run') throw new Error('that file is not a saved Lander Lab run');
   Object.assign(opts, st.opts, { method: st.method || st.opts.method || 'neat' }); remSnap = null;
   build({ w: st.w, neat: st.neat, gen: st.gen, hist: st.hist || [], mutNow: st.mutNow });
@@ -3014,11 +3080,12 @@ function loadRun(st) {
   mgr = null; mlog = (st.coach && st.coach.log) || [];
   if (st.coach && st.coach.on && st.coach.goal) { mgr = coachObj(st.coach.goal, st.coach.state); mgrApply(Object.assign(mgr.settings(mgr.step), mgr.base || {})); ev.newGen(); }
   try { localStorage.setItem(PKEY, JSON.stringify(passMarks)); localStorage.setItem(GKEY, goalMode); } catch (e) {}
-  bg = null; ladderKey = ''; $('passBox').innerHTML = ''; save(); mgrSave(); journalSave(); relSave(); sync(); setMode('evolve'); drawCharts(); stats(); mgrUI();
-  say(`Loaded the run saved ${new Date(st.made).toLocaleString()}: generation ${st.gen}${mgr ? `, coach on step ${mgr.step + 1}` : ''}.`);
+  bg = null; ladderKey = ''; $('passBox').innerHTML = '';
+  if (!quiet) { sync(); setMode('evolve'); drawCharts(); stats(); mgrUI(); }
+  if (!quiet) { say(`Loaded the run saved ${new Date(st.made).toLocaleString()}: generation ${st.gen}${mgr ? `, coach on step ${mgr.step + 1}` : ''}.`); persistNow(); }
 }
 $('bSaveRun').onclick = async () => {
-  const b = $('bSaveRun'); b.textContent = 'Preparing…'; save(); journalSave();
+  const b = $('bSaveRun'); b.textContent = 'Preparing…';
   const r = await offerFile(`lander-run-gen${ev.gen}-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(runState()));
   b.textContent = r === 'saved' ? 'Saved' : r === 'declined' ? 'Not saved' : 'Saving is not available here';
   setTimeout(() => { b.textContent = 'Save run to a file'; }, 2500);
@@ -3144,7 +3211,7 @@ function journalTick(r) {
   if (C) Object.assign(row, { hoverH: c.plan === 'hover' ? c.hoverH : null, held: r.heldPct != null ? +r.heldPct.toFixed(1) : null, step: C.step + 1, stepName: C.steps[C.step].name, pass: C.passFor(C.step), streak: C.streak, gensOnStep: C.gens, remedy: C.rem ? C.rem.id : null, steady: C.steady != null ? +C.steady.toFixed(2) : null, paused: !!C.paused });
   journal.push(row); if (journal.length > 2000) journal.splice(0, journal.length - 2000);
 }
-function journalSave() { try { localStorage.setItem(JKEY, JSON.stringify(journal)); } catch (e) { journal.splice(0, 500); try { localStorage.setItem(JKEY, JSON.stringify(journal)); } catch (e2) {} } }
+function journalSaveLegacy() { try { localStorage.setItem(JKEY, JSON.stringify(journal)); } catch (e) { journal.splice(0, 500); try { localStorage.setItem(JKEY, JSON.stringify(journal)); } catch (e2) {} } }
 function runReport() {
   const o = Object.assign({}, opts); delete o.review;
   const C = mgr;
@@ -3230,11 +3297,25 @@ $('bReal').onclick = () => {
     $('realOut').innerHTML = `<b>${d.pct.toFixed(0)} %</b> landed (autopilot ${a.pct.toFixed(0)} % on the same missions)<br>By world, weakest first: ${row(d.by.body, k => LL.GRAVITY[k].name)}<br>By wind: ${row(d.by.wind)} · by ground: ${row(d.by.terrain)}`;
   }, 30);
 };
-if (!restore()) build(null);
-turboUI(); if (turbo) setTimeout(turboLoop, 300);
-mgrLoad();
-sync(); fit(); buildCharts(); showTab(tab); stats(); mgrUI();
-requestAnimationFrame(frame);
+$('bFileKeep').onclick = fileKeep; $('bFileStop').onclick = fileStop;
+(async () => {
+  try { idb = await idbOpen(); } catch (e) { idb = null; }
+  let st = null; if (idb) { try { st = await idbGet('current'); } catch (e) { st = null; } try { fileH = (await idbGet('fileHandle')) || null; } catch (e) { fileH = null; } }
+  let loaded = false;
+  if (st) { try { loadRun(st, true); loaded = true; say(`Picked up where you left off: generation ${ev.gen}.`); } catch (e) { loaded = false; } }
+  const migrating = !loaded;
+  if (!loaded) { if (!restore()) build(null); mgrLoad(); }
+  turboUI(); if (turbo) setTimeout(turboLoop, 300);
+  sync(); fit(); buildCharts(); showTab(tab); stats(); mgrUI();
+  requestAnimationFrame(frame);
+  bootDone = true;
+  if (fileH) { try { fileOk = (await fileH.queryPermission({ mode: 'readwrite' })) === 'granted'; } catch (e) { fileOk = false; } }
+  if (idb && migrating) {   // move the run out of the old 5 MB storage: write it as one record, read it back, then free the old space
+    await persistNow();
+    try { const back = await idbGet('current'); if (back && back.gen === ev.gen && !saveErr) for (const k of [KEY, MKEY, JKEY, RKEY, 'landerlab.mgr']) localStorage.removeItem(k); } catch (e) {}
+  }
+  saveUI(); storeEstimate(); setInterval(storeEstimate, 60000);
+})();
 }
 </script>
 </body>
