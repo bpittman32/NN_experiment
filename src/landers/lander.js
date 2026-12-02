@@ -462,6 +462,13 @@
       N.species = N.species.filter(s => s.members.length);
       if (N.species.length < cfg.nSpecies) N.compat = Math.max(0.2, N.compat * 0.92); else if (N.species.length > cfg.nSpecies) N.compat = Math.min(20, N.compat * 1.08);
     };
+    // forget innovation and split records for connections no living genome carries any more (numbers keep counting up, so nothing clashes)
+    N.prune = function () {
+      const keep = new Set(), gs = N.genomes.concat(N.species.map(s => s.rep).filter(Boolean), N.champ ? [N.champ] : []);
+      for (const g of gs) for (const c of g.conns) keep.add(c.inn);
+      for (const [k, v] of N.innov) if (!keep.has(v)) N.innov.delete(k);
+      for (const k of N.splits.keys()) if (!keep.has(k)) N.splits.delete(k);
+    };
     N.epoch = function () {
       const gs = N.genomes; let best = gs[0]; for (const g of gs) if (g.fit > best.fit) best = g;
       N.champ = cloneGenome(best);
@@ -549,7 +556,7 @@
       ev.hist.push(rec); if (ev.hist.length > 5000) ev.hist.splice(0, ev.hist.length - 5000);
       ev.best = compileNeat(cloneGenome(champ), nI);
       ev.mutNow = cfg.anneal ? Math.max(cfg.annealMin, ev.mutNow * 0.97) : cfg.mutSize;
-      N.epoch(); compileAll(); ev.gen++;
+      N.epoch(); if (ev.gen % 10 === 0) N.prune(); compileAll(); ev.gen++;
       ev.newGen();
       return rec;
     };

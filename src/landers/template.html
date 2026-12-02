@@ -192,7 +192,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 
       <section class="tab panel" id="t_coach" role="tabpanel">
         <p class="note" id="coachOff">The coach is off. To hand training over to it, open Setup, pick “The coach” and Apply.</p>
-        <div class="bar" id="coachBar"><button id="bPause">Pause the coach</button><button id="bReport">Download run report</button><button id="bCopy">Copy report</button></div>
+        <div class="bar" id="coachBar"><button id="bPause">Pause the coach</button><button id="bReport">Download run report</button><button id="bCopy">Copy report</button><button id="bJClear">Clear journal</button></div>
         <p class="note" id="pauseNote" hidden>Paused: the coach is holding its current step. The missions, the brain and the settings stay exactly as they are, and you can change the training settings yourself. Resume and it carries on from here.</p>
         <div id="mgrStatus"></div>
         <div class="passbox" id="passBox"></div>
@@ -412,12 +412,18 @@ $('bReset').onclick = () => { opts.seed = (Math.random() * 1e9) | 0; build(null)
 
 // ---------- save / resume ----------
 const KEY = 'landerlab.v1';
+let storeFull = false;
 function save() {
   if (!ev) return;
   const keep = {}; for (const [k] of SETS) keep[k] = opts[k];
-  const st = { v: 1, opts: keep, gen: ev.gen, hist: ev.hist.slice(-3000), mutNow: ev.mutNow };
+  const st = { v: 1, opts: keep, gen: ev.gen, hist: ev.hist.slice(-1000), mutNow: ev.mutNow };
   if (ev.neatMode) st.neat = ev.neat.export(); else st.w = Array.from(ev.best || ev.brains[0], v => +v.toFixed(4));
-  try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { try { st.hist = st.hist.slice(-500); localStorage.setItem(KEY, JSON.stringify(st)); } catch (e2) {} }
+  try { localStorage.setItem(KEY, JSON.stringify(st)); storeFull = false; }
+  catch (e) {   // browser storage is full (about 5 MB): drop the saved chart history and try once more
+    st.hist = []; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e2) {}
+    if (!storeFull) say('Browser storage is nearly full, so the saved chart history was dropped. Training is fine; if it keeps happening, clear the journal from the Coach tab.');
+    storeFull = true;
+  }
 }
 function restore() {
   let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
@@ -1360,7 +1366,7 @@ let wcfg = null, wL = null;
 function evoStep() {
   if (ev.flying() === 0) {
     const r = ev.endMission();
-    if (r) { fitPop(); if (mgr && !mgr.paused) mgrStep(r); journalTick(r); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
+    if (r) { afterGen(r); }
   } else ev.tick();
 }
 function stepOnce() {
@@ -1369,7 +1375,7 @@ function stepOnce() {
     if (ev.flying() === 0) {
       last10.push(ev.ships[0].state === 'landed' || ev.ships[0].state === 'held'); if (last10.length > 10) last10.shift();
       const r = ev.endMission(); booms = []; trail = [];
-      if (r) { fitPop(); if (mgr && !mgr.paused) mgrStep(r); journalTick(r); stats(); save(); annealNote(); if (tab === 'charts') drawCharts(); }
+      if (r) { afterGen(r); }
       rest = speed === 'max' ? 0 : 20; return;
     }
     const before = ev.ships.map(s => s.state);
@@ -1421,9 +1427,12 @@ function evalGen(e) {
 }
 function afterGen(r) {
   fitPop(); if (mgr && !mgr.paused) mgrStep(r); journalTick(r); stats(); annealNote();
-  if (!turbo || Date.now() - lastTurboSave > 10000) { save(); lastTurboSave = Date.now(); }   // saving a big population every generation would slow Turbo down
+  if (Date.now() - lastTurboSave > 30000) { save(); journalSave(); lastTurboSave = Date.now(); }   // save on a timer: saving a big population every generation slows everything down
   if (tab === 'charts') drawCharts();
 }
+// and whenever the page is hidden or closed, so nothing is lost
+document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); journalSave(); mgrSave(); } });
+window.addEventListener('pagehide', () => { save(); journalSave(); mgrSave(); });
 async function turboLoop() {
   if (turboBusy) return; turboBusy = true; turboErr = null;
   try {
@@ -1658,9 +1667,9 @@ function journalTick(r) {
   // how the ships that didn't succeed went: %, of all flights
   Object.assign(row, { drift: r.driftPct != null ? +r.driftPct.toFixed(1) : null, crashed: r.crashPct != null ? +r.crashPct.toFixed(1) : null, timeout: r.timePct != null ? +r.timePct.toFixed(1) : null, offpad: r.offPct != null ? +r.offPct.toFixed(1) : null, failHeldS: r.failHeldS != null ? +r.failHeldS.toFixed(1) : null });
   if (C) Object.assign(row, { hoverH: c.plan === 'hover' ? c.hoverH : null, held: r.heldPct != null ? +r.heldPct.toFixed(1) : null, step: C.step + 1, stepName: C.steps[C.step].name, pass: C.passFor(C.step), streak: C.streak, gensOnStep: C.gens, remedy: C.rem ? C.rem.id : null, steady: C.steady != null ? +C.steady.toFixed(2) : null, paused: !!C.paused });
-  journal.push(row); if (journal.length > 3000) journal.splice(0, journal.length - 3000);
-  try { localStorage.setItem(JKEY, JSON.stringify(journal)); } catch (e) { journal.splice(0, 500); }
+  journal.push(row); if (journal.length > 2000) journal.splice(0, journal.length - 2000);
 }
+function journalSave() { try { localStorage.setItem(JKEY, JSON.stringify(journal)); } catch (e) { journal.splice(0, 500); try { localStorage.setItem(JKEY, JSON.stringify(journal)); } catch (e2) {} } }
 function runReport() {
   const o = Object.assign({}, opts); delete o.review;
   const C = mgr;
@@ -1676,6 +1685,7 @@ $('bCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(JSON.stringify(runReport())); $('bCopy').textContent = 'Copied'; } catch (e) { $('bCopy').textContent = 'Copy blocked here: use Download'; }
   setTimeout(() => { $('bCopy').textContent = 'Copy report'; }, 2500);
 };
+$('bJClear').onclick = () => { journal = []; journalSave(); $('bJClear').textContent = 'Journal cleared'; setTimeout(() => { $('bJClear').textContent = 'Clear journal'; }, 2000); };
 $('bPause').onclick = () => {
   if (!mgr) return; mgr.paused = !mgr.paused;
   mgrSay(mgr.paused ? `Paused on step ${mgr.step + 1}, “${mgr.steps[mgr.step].name}”: missions, brain and settings are held as they are.` : 'Resumed.');
