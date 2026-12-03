@@ -2640,7 +2640,7 @@ function drawNeatNN(s, W, H, d) {
     nctx.strokeStyle = sig >= 0 ? `rgba(255,207,74,${a})` : `rgba(95,212,255,${a})`; nctx.lineWidth = (0.8 + Math.min(2.4, Math.abs(c.w))) * d;
     nctx.beginPath(); nctx.moveTo(x1, y1); const mx = (x1 + x2) / 2; nctx.bezierCurveTo(mx, y1, mx, y2, x2, y2); nctx.stroke();
   }
-  const labIn = ['pad ←→', 'height', 'side spd', 'fall spd', 'tilt sin', 'tilt cos', 'spin', 'fuel'].concat(ev.cfg.gravSensor ? ['gravity'] : [], Array.from({ length: ev.cfg.rays }, (_, i) => 'radar ' + (i + 1)), ev.cfg.windSensor ? ['wind'] : [], Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)), ['bias']);
+  const labIn = ['pad ←→', 'height', 'side spd', 'fall spd', 'tilt sin', 'tilt cos', 'spin', 'fuel'].concat(ev.cfg.gravSensor ? ['gravity'] : [], Array.from({ length: ev.cfg.rays }, (_, i) => 'radar ' + (i + 1)), ev.cfg.windSensor ? ['wind'] : [], ev.cfg.fine ? ['close ←→', 'close ↕'] : [], Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)), ['bias']);
   const labOut = ['thrust', 'rotate'].concat(Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)), ev.cfg.side ? ['side jets'] : []);
   const nIns = g.nodes.filter(n => n.t === 'i' || n.t === 'b').length, r = Math.max(3 * d, Math.min(8 * d, (H - top - bot) / nIns / 2.6));
   nctx.font = `${12 * d}px Inter, system-ui, sans-serif`; nctx.textBaseline = 'middle';
@@ -2666,7 +2666,7 @@ function drawNN(s) {
   const X = l => padL + (W - padL - padR) * l / (nL - 1), Y = (l, i) => top + (H - top - bot) * (lay[l] === 1 ? .5 : i / (lay[l] - 1));
   let o = 0; nctx.lineWidth = 1.2 * d;
   for (let l = 0; l < nL - 1; l++) { const ni = lay[l], no = lay[l + 1]; for (let j = 0; j < no; j++) { for (let i = 0; i < ni; i++) { const sig = s.brain[o + i] * rec[l][i], a = Math.min(.85, Math.abs(sig) / 1.6); if (a > .04) { nctx.strokeStyle = sig > 0 ? `rgba(255,207,74,${a})` : `rgba(95,212,255,${a})`; nctx.beginPath(); nctx.moveTo(X(l), Y(l, i)); nctx.lineTo(X(l + 1), Y(l + 1, j)); nctx.stroke(); } } o += ni + 1; } }
-  const labIn = ['pad ←→', 'height', 'side spd', 'fall spd', 'tilt sin', 'tilt cos', 'spin', 'fuel'].concat(ev.cfg.gravSensor ? ['gravity'] : [], Array.from({ length: ev.cfg.rays }, (_, i) => 'radar ' + (i + 1)), ev.cfg.windSensor ? ['wind'] : [], Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)));
+  const labIn = ['pad ←→', 'height', 'side spd', 'fall spd', 'tilt sin', 'tilt cos', 'spin', 'fuel'].concat(ev.cfg.gravSensor ? ['gravity'] : [], Array.from({ length: ev.cfg.rays }, (_, i) => 'radar ' + (i + 1)), ev.cfg.windSensor ? ['wind'] : [], ev.cfg.fine ? ['close ←→', 'close ↕'] : [], Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)));
   const labOut = ['thrust', 'rotate'].concat(Array.from({ length: ev.cfg.memory }, (_, i) => 'mem ' + (i + 1)), ev.cfg.side ? ['side jets'] : []);
   const maxN = Math.max(...lay), r = Math.max(3 * d, Math.min(9 * d, (H - top - bot) / maxN / 2.6));
   nctx.font = `${13 * d}px Inter, system-ui, sans-serif`; nctx.textBaseline = 'middle';
