@@ -152,7 +152,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 <body>
 <div class="wrap">
   <header class="top">
-    <div><a class="back" id="back" href="../">← All experiments</a><h1>Lander Lab <small class="ver" title="Version: when this page was built (US Eastern)">v2026.12.03-0649</small></h1><p>A swarm of tiny brains learns to land on eight worlds by evolution.</p></div>
+    <div><a class="back" id="back" href="../">← All experiments</a><h1>Lander Lab <small class="ver" title="Version: when this page was built (US Eastern)">v2026.12.03-0657</small></h1><p>A swarm of tiny brains learns to land on eight worlds by evolution.</p></div>
     <button id="bWake">Keep screen on</button>
   </header>
 
@@ -161,7 +161,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
       <div class="stage" id="stage">
         <canvas id="cv"></canvas>
         <div class="fsbar"><button id="bFsWake" class="fsonly">Keep screen on</button><button id="bFull" aria-label="Full screen">⛶ Full screen</button></div>
-        <div class="hud"><div><span id="hGen">0</span><small>generation</small></div><div><span id="hMis">1/3</span><small>mission</small></div><div><span id="hFly">0</span><small>flying</small></div><div><span id="hLand">0</span><small>succeeded</small></div><div><span id="hMode">Evolving</span><small id="hCond">Moon</small></div></div>
+        <div class="hud"><div id="hStepBox" hidden><span id="hStep">–</span><small id="hStepL">step</small></div><div><span id="hGen">0</span><small>generation</small></div><div><span id="hMis">1/3</span><small>mission</small></div><div><span id="hFly">0</span><small>flying</small></div><div><span id="hLand">0</span><small>succeeded</small></div><div><span id="hMode">Evolving</span><small id="hCond">Moon</small></div></div>
       </div>
       <div class="ctl">
         <button id="bPlay" class="on play">Pause</button>
@@ -2656,6 +2656,10 @@ function draw() {
   c.drawImage(vg, 0, 0);
   drawCorner(mode === 'watch' ? watch : ev.ships); drawMiniEnds();
   const ct = condText(m) + ' · ' + m.g.toFixed(1) + ' m/s²'; if ($('hCond').textContent !== ct) $('hCond').textContent = ct;
+  // the coach's step (and rung, where the step has a ladder) on the scene, so it shows in full screen too
+  { const on = !!mgr, box = $('hStepBox'); if (box.hidden === on) box.hidden = !on;
+    if (on) { const S = mgr.steps[mgr.step], L = S.set.geo || S.set.heights, st = `${mgr.step + 1}/${mgr.steps.length}`, lb = L && L.length > 1 ? `step · rung ${Math.min((mgr.hIdx || 0) + 1, L.length)}/${L.length}` : 'step';
+      if ($('hStep').textContent !== st) $('hStep').textContent = st; if ($('hStepL').textContent !== lb) $('hStepL').textContent = lb; } }
   if (tab === 'live' && lead) live(lead, m);
 }
 
@@ -3209,7 +3213,7 @@ async function offerFile(name, text) {   // in claude.ai the page asks the viewe
 }
 function runState() {
   const keep = {}; for (const [k] of SETS) keep[k] = opts[k];
-  return { app: 'landerlab', kind: 'run', v: 1, version: '2026.12.03-0649', made: new Date().toISOString(), method: opts.method, opts: keep, gen: ev.gen, hist: ev.hist.slice(-1000), mutNow: ev.mutNow,
+  return { app: 'landerlab', kind: 'run', v: 1, version: '2026.12.03-0657', made: new Date().toISOString(), method: opts.method, opts: keep, gen: ev.gen, hist: ev.hist.slice(-1000), mutNow: ev.mutNow,
     neat: ev.neatMode ? ev.neat.export() : null, w: ev.neatMode ? null : Array.from(ev.best || ev.brains[0]),
     coach: { on: !!mgr, log: mlog.slice(0, 400), goal: mgr ? mgr.goal : null, state: mgr ? mgr.save() : null }, passMarks, goalMode, journal, releases };
 }
@@ -3361,7 +3365,7 @@ function journalSaveLegacy() { try { localStorage.setItem(JKEY, JSON.stringify(j
 function runReport() {
   const o = Object.assign({}, opts); delete o.review;
   const C = mgr;
-  return { app: 'Lander Lab', version: '2026.12.03-0649', made: new Date().toISOString(), gen: ev.gen, settings: o, method: ev.neatMode ? 'neat' : 'fixed', hist: (ev.hist || []).slice(-1000),
+  return { app: 'Lander Lab', version: '2026.12.03-0657', made: new Date().toISOString(), gen: ev.gen, settings: o, method: ev.neatMode ? 'neat' : 'fixed', hist: (ev.hist || []).slice(-1000),
     coach: C ? { goal: C.goal, paused: !!C.paused, step: C.step + 1, stepName: C.steps[C.step].name, steps: C.steps.map(x => x.name), pass: C.passFor(C.step), req: C.req, rides: C.rides, streak: C.streak, gensOnStep: C.gens, remedy: C.rem, done: C.done } : null,
     releases: releases.map(x => ({ step: x.step + 1, name: x.name, gen: x.gen, exam: x.exam, earlier: x.reg, pooled: x.pooled, waivers: x.waivers, t: x.t })),
     log: mlog.slice().reverse(), journal };
