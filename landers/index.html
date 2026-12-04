@@ -156,7 +156,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 <body>
 <div class="wrap">
   <header class="top">
-    <div><a class="back" id="back" href="../">← All experiments</a><h1>Lander Lab <small class="ver" title="Version: when this page was built (US Eastern)">v2026.12.04-0530</small></h1><p>A swarm of tiny brains learns to land on eight worlds by evolution.</p></div>
+    <div><a class="back" id="back" href="../">← All experiments</a><h1>Lander Lab <small class="ver" title="Version: when this page was built (US Eastern)">v2026.12.04-0543</small></h1><p>A swarm of tiny brains learns to land on eight worlds by evolution.</p></div>
     <button id="bWake">Keep screen on</button>
   </header>
 
@@ -1927,6 +1927,15 @@ for (const host of ['mission', 'brain', 'train']) $('s_' + host).innerHTML = SET
     : `<label class="chk" id="w_${k}" for="r_${k}"><input type="checkbox" id="r_${k}"><span>${l}<b class="lk">coach</b>${HINT[k] ? `<br><span class="lab">${HINT[k]}</span>` : ''}${k === 'anneal' ? '<br><span class="lab" id="annealNow" style="color:var(--acc)"></span>' : ''}</span></label>`;
 }).join('');
 const nameOf = (tab, v, lower) => { const n = v === 'random' ? 'random' : tab[v].name; return lower ? n.toLowerCase() : n; };
+// the step box and the conditions line over the flight view. With a mission on screen the line describes that mission; while Turbo
+// trains (no single mission on screen) it describes what the population is training on now. Kept current in every view.
+function hudCoach(m) {
+  const ct = m ? condText(m) + ' · ' + m.g.toFixed(1) + ' m/s²' : mgr ? 'Training on: ' + stepWords(mgr.steps[mgr.step]).split(', ').slice(0, 3).join(' · ') : ev ? 'Training on: ' + [ev.cfg.gravity, ev.cfg.terrain, 'wind ' + ev.cfg.wind].join(' · ') : '';
+  if ($('hCond').textContent !== ct) $('hCond').textContent = ct;
+  const on = !!mgr, box = $('hStepBox'); if (box.hidden === on) box.hidden = !on;
+  if (on) { const S = mgr.steps[mgr.step], L = S.set.geo || S.set.heights, st = `${mgr.step + 1}/${mgr.steps.length}`, lb = L && L.length > 1 ? `step · rung ${Math.min((mgr.hIdx || 0) + 1, L.length)}/${L.length}` : 'step';
+    if ($('hStep').textContent !== st) $('hStep').textContent = st; if ($('hStepL').textContent !== lb) $('hStepL').textContent = lb; }
+}
 function condText(m) { return m ? LL.GRAVITY[m.body].name + ' · ' + LL.TERRAIN[m.terrain].name.toLowerCase() + ' · wind ' + LL.WIND[m.windKey].name.toLowerCase() : ''; }
 function sync() {
   for (const [k, , t, , , , f, , , showIf] of SETS) {
@@ -2780,11 +2789,7 @@ function draw() {
   c.restore();
   c.drawImage(vg, 0, 0);
   drawCorner(one ? watch : ev.ships); drawMiniEnds(); if (mode === 'fly') drawHandHelp();
-  const ct = condText(m) + ' · ' + m.g.toFixed(1) + ' m/s²'; if ($('hCond').textContent !== ct) $('hCond').textContent = ct;
-  // the coach's step (and rung, where the step has a ladder) on the scene, so it shows in full screen too
-  { const on = !!mgr, box = $('hStepBox'); if (box.hidden === on) box.hidden = !on;
-    if (on) { const S = mgr.steps[mgr.step], L = S.set.geo || S.set.heights, st = `${mgr.step + 1}/${mgr.steps.length}`, lb = L && L.length > 1 ? `step · rung ${Math.min((mgr.hIdx || 0) + 1, L.length)}/${L.length}` : 'step';
-      if ($('hStep').textContent !== st) $('hStep').textContent = st; if ($('hStepL').textContent !== lb) $('hStepL').textContent = lb; } }
+  hudCoach(m);
   if (tab === 'live' && lead) live(lead, m);
 }
 
@@ -3239,7 +3244,7 @@ function frame(now) {
     else { acc += dt * 30 * +speed; let n = 0; while (acc >= 1 && n++ < 2000) { acc--; stepOnce(); } }
     if (mode === 'watch' && !turbo) { const t0 = performance.now(); while (performance.now() - t0 < 10) evoStep(); }   // watching: training carries on in the background
   }
-  if (turboView) { if (now - lastPaint > 250) { drawTurbo(); lastPaint = now; } }
+  if (turboView) { if (now - lastPaint > 250) { drawTurbo(); hudCoach(null); lastPaint = now; } }
   else if (!(running && speed === 'max') || now - lastPaint > 66) { const td = performance.now(); draw(); lastPaint = td; drawMs = drawMs * 0.9 + (performance.now() - td) * 0.1; }   // at Max the picture updates about 15 times a second so training gets the time
   if (++frameN % 10 === 0) {
     holdSync();
@@ -3424,7 +3429,7 @@ async function offerFile(name, text) {   // in claude.ai the page asks the viewe
 }
 function runState() {
   const keep = {}; for (const [k] of SETS) keep[k] = opts[k];
-  return { app: 'landerlab', kind: 'run', v: 1, version: '2026.12.04-0530', made: new Date().toISOString(), method: opts.method, opts: keep, gen: ev.gen, hist: ev.hist.slice(-1000), mutNow: ev.mutNow,
+  return { app: 'landerlab', kind: 'run', v: 1, version: '2026.12.04-0543', made: new Date().toISOString(), method: opts.method, opts: keep, gen: ev.gen, hist: ev.hist.slice(-1000), mutNow: ev.mutNow,
     neat: ev.neatMode ? ev.neat.export() : null, w: ev.neatMode ? null : Array.from(ev.best || ev.brains[0]),
     coach: { on: !!mgr, log: mlog.slice(0, 400), goal: mgr ? mgr.goal : null, state: mgr ? mgr.save() : null }, passMarks, goalMode, journal, releases };
 }
@@ -3579,7 +3584,7 @@ function journalSaveLegacy() { try { localStorage.setItem(JKEY, JSON.stringify(j
 function runReport() {
   const o = Object.assign({}, opts); delete o.review;
   const C = mgr;
-  return { app: 'Lander Lab', version: '2026.12.04-0530', made: new Date().toISOString(), gen: ev.gen, settings: o, method: ev.neatMode ? 'neat' : 'fixed', hist: (ev.hist || []).slice(-1000),
+  return { app: 'Lander Lab', version: '2026.12.04-0543', made: new Date().toISOString(), gen: ev.gen, settings: o, method: ev.neatMode ? 'neat' : 'fixed', hist: (ev.hist || []).slice(-1000),
     coach: C ? { goal: C.goal, budget: C.budgets ? C.budgets[C.step] || null : null, stallHold: C.stallAsk || null, paused: !!C.paused, step: C.step + 1, stepName: C.steps[C.step].name, steps: C.steps.map(x => x.name), pass: C.passFor(C.step), req: C.req, rides: C.rides, streak: C.streak, gensOnStep: C.gens, remedy: C.rem, done: C.done } : null,
     releases: releases.map(x => ({ step: x.step + 1, name: x.name, gen: x.gen, exam: x.exam, earlier: x.reg, pooled: x.pooled, waivers: x.waivers, t: x.t })),
     log: mlog.slice().reverse(), journal };
