@@ -156,7 +156,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 <body>
 <div class="wrap">
   <header class="top">
-    <div><a class="back" id="back" href="../">← All experiments</a><h1>Lander Lab <small class="ver" title="Version: when this page was built (US Eastern)">v2026.12.04-0523</small></h1><p>A swarm of tiny brains learns to land on eight worlds by evolution.</p></div>
+    <div><a class="back" id="back" href="../">← All experiments</a><h1>Lander Lab <small class="ver" title="Version: when this page was built (US Eastern)">v2026.12.04-0530</small></h1><p>A swarm of tiny brains learns to land on eight worlds by evolution.</p></div>
     <button id="bWake">Keep screen on</button>
   </header>
 
@@ -2041,6 +2041,8 @@ async function persistNow() {
 }
 function persistSoon() { dirty = true; if (!softT) softT = setTimeout(() => { softT = null; persistNow(); }, 5000); }   // after a change: within 5 s
 function save() { if (idb) persistSoon(); else if (bootDone) saveLegacy(); }
+// for starting over: written straight away, so a reload a second later can't bring back the run you just cleared
+function saveAtOnce() { if (softT) { clearTimeout(softT); softT = null; } dirty = true; if (idb) persistNow(); else if (bootDone) { saveLegacy(); mgrSaveLegacy(); journalSaveLegacy(); relSaveLegacy(); } }
 function mgrSave() { if (idb) dirty = true; else if (bootDone) mgrSaveLegacy(); }
 function journalSave() { if (idb) dirty = true; else if (bootDone) journalSaveLegacy(); }
 function relSave() { if (idb) persistSoon(); else if (bootDone) relSaveLegacy(); }
@@ -3422,7 +3424,7 @@ async function offerFile(name, text) {   // in claude.ai the page asks the viewe
 }
 function runState() {
   const keep = {}; for (const [k] of SETS) keep[k] = opts[k];
-  return { app: 'landerlab', kind: 'run', v: 1, version: '2026.12.04-0523', made: new Date().toISOString(), method: opts.method, opts: keep, gen: ev.gen, hist: ev.hist.slice(-1000), mutNow: ev.mutNow,
+  return { app: 'landerlab', kind: 'run', v: 1, version: '2026.12.04-0530', made: new Date().toISOString(), method: opts.method, opts: keep, gen: ev.gen, hist: ev.hist.slice(-1000), mutNow: ev.mutNow,
     neat: ev.neatMode ? ev.neat.export() : null, w: ev.neatMode ? null : Array.from(ev.best || ev.brains[0]),
     coach: { on: !!mgr, log: mlog.slice(0, 400), goal: mgr ? mgr.goal : null, state: mgr ? mgr.save() : null }, passMarks, goalMode, journal, releases };
 }
@@ -3458,14 +3460,15 @@ function restartCoach() {
   const base = mgr.base; mgr = coachObj(mgr.goal); if (base) mgr.base = Object.assign({}, base); remSnap = null;
   mgrApply(Object.assign(mgr.enter(0, t => mgrSay(t)), mgr.base || {})); ev.newGen(); bg = null; ladderKey = '';
   mgrSay('Coach restarted from step 1 on the current brains; the generation count carries on.'); say('Coach restarted from step 1; the brains and the generation count are kept.');
-  mgrUI(); mgrSave(); save();
+  mgrUI(); saveAtOnce();
 }
 function freshStart() {
   remSnap = null; opts.seed = (Math.random() * 1e9) | 0;
   if (opts.method === 'neat') Object.assign(opts, { gravSensor: true, windSensor: true, side: true, fine: true, contact: true, rays: Math.max(11, +opts.rays || 0), raySpace: typeof opts.raySpace === 'number' ? opts.raySpace : 40 });   // new brains: give them every sense and the thrusters
   if (mgr) { const base = mgr.base; mgr = coachObj(mgr.goal); if (base) mgr.base = Object.assign({}, base); Object.assign(opts, mgr.enter(0, t => mgrSay(t)), mgr.base || {}); ladderKey = ''; }
-  build(null); setMode('evolve'); save(); drawCharts(); stats();
-  if (mgr) { mgrSay('Started completely fresh: new random brains at generation 0, coach on step 1.'); mgrUI(); mgrSave(); }
+  build(null); setMode('evolve'); drawCharts(); stats();
+  if (mgr) { mgrSay('Started completely fresh: new random brains at generation 0, coach on step 1.'); mgrUI(); }
+  saveAtOnce();
   say('Started completely fresh: new random brains, generation 0' + (mgr ? ', coach on step 1.' : '.'));
 }
 {
@@ -3576,7 +3579,7 @@ function journalSaveLegacy() { try { localStorage.setItem(JKEY, JSON.stringify(j
 function runReport() {
   const o = Object.assign({}, opts); delete o.review;
   const C = mgr;
-  return { app: 'Lander Lab', version: '2026.12.04-0523', made: new Date().toISOString(), gen: ev.gen, settings: o, method: ev.neatMode ? 'neat' : 'fixed', hist: (ev.hist || []).slice(-1000),
+  return { app: 'Lander Lab', version: '2026.12.04-0530', made: new Date().toISOString(), gen: ev.gen, settings: o, method: ev.neatMode ? 'neat' : 'fixed', hist: (ev.hist || []).slice(-1000),
     coach: C ? { goal: C.goal, budget: C.budgets ? C.budgets[C.step] || null : null, stallHold: C.stallAsk || null, paused: !!C.paused, step: C.step + 1, stepName: C.steps[C.step].name, steps: C.steps.map(x => x.name), pass: C.passFor(C.step), req: C.req, rides: C.rides, streak: C.streak, gensOnStep: C.gens, remedy: C.rem, done: C.done } : null,
     releases: releases.map(x => ({ step: x.step + 1, name: x.name, gen: x.gen, exam: x.exam, earlier: x.reg, pooled: x.pooled, waivers: x.waivers, t: x.t })),
     log: mlog.slice().reverse(), journal };
