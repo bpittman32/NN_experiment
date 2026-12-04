@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cell Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday lab bench: a toy you poke at, with honest data
+   IDEA a petri dish where one seed grows into a picture and heals when cut
+   PICTURE a pale round dish under a dark bench lamp; the cells shown as real pixels
+   COLOUR dark bench, pale dish, culture green accent
+   TYPE Saira Condensed (figures, headings) + Inter
+   LAYOUT dish left with controls under it, tabs right; on a phone dish, controls, tabs stacked */
+:root{color-scheme:dark;--bg:#0d1214;--panel:#151d20;--edge:#28363b;--ink:#eef4f2;--mute:#a2b2ad;--acc:#7dffb0;--bad:#ff5a4a;--dish:#ebf0f2}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h3,.num{font-family:"Saira Condensed",Inter,sans-serif}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0;font-weight:800}
+h3{font-size:20px;margin:18px 0 6px;font-weight:600}
+.wrap{max-width:1240px;margin:0 auto;padding:16px max(16px,3vw) 40px}
+.top{margin-bottom:12px}.top p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.back{display:none;color:var(--mute);font-size:14px;text-decoration:none;margin-bottom:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(min-width:1000px){.main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.left{position:sticky;top:12px}}
+.stage{position:relative;width:100%;max-width:640px;margin:0 auto;aspect-ratio:1;border-radius:14px;overflow:hidden;border:1px solid var(--edge);background:radial-gradient(circle at 50% 45%,#22302f,#0a0f10 75%)}
+.stage canvas{position:absolute;inset:4%;width:92%;height:92%;image-rendering:pixelated;border-radius:10px;box-shadow:0 0 0 6px rgba(235,240,242,.18),0 10px 40px rgba(0,0,0,.6);touch-action:none;cursor:crosshair}
+.stage.batch canvas{border-radius:8px;cursor:default}
+.hud{position:absolute;left:12px;top:8px;display:flex;flex-wrap:wrap;gap:4px 16px;pointer-events:none;text-shadow:0 1px 4px #000;z-index:2}
+.hud div{font-family:"Saira Condensed",sans-serif;font-size:clamp(15px,2.6vw,21px);font-weight:600;line-height:1.1}
+.hud small{display:block;font:12px Inter,sans-serif;color:#cfdcd8}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+button,select{font:16px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--edge);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover,select:hover{border-color:#4d6168}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.on{background:var(--acc);color:#0d1a12;border-color:var(--acc);font-weight:600}
+button.danger{border-color:#7a3a36;color:#ffb3ad}
+button.armed{background:var(--bad);color:#140806;border-color:var(--bad);font-weight:600}
+.play{min-width:96px;font-weight:600}
+.seg{display:flex;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-width:48px}
+.seg .lab{display:flex;align-items:center;padding:0 10px;font-size:14px;color:var(--mute);background:var(--panel)}
+.msgbar{margin:10px 0 0;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--edge);font-size:15px;min-height:44px}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.tabs button{border-radius:999px;padding:0 4px;font-size:15px}
+.tabs button[aria-selected=true]{background:var(--acc);color:#0d1a12;border-color:var(--acc);font-weight:600}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:14px 16px}
+.tab{display:none}.tab.show{display:block}
+.note{color:var(--mute);font-size:14px;margin:0 0 6px}
+.row{margin:14px 0}
+.row .lbl{display:flex;justify-content:space-between;gap:10px;font-weight:600;font-size:15px}
+.row .lbl output{font-family:"Saira Condensed",sans-serif;font-size:19px;color:var(--acc)}
+.row .hint{font-size:13px;color:var(--mute);margin-top:2px}
+.row input[type=range]{width:100%;accent-color:var(--acc);height:28px;margin:4px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.shapes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.shapes button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;height:auto;font-size:14px}
+.shapes button canvas{width:min(72px,100%);aspect-ratio:1;image-rendering:pixelated;border-radius:8px;background:var(--dish)}
+.shapes button small{color:var(--mute);font-size:12px;line-height:1.2}
+.shapes button.on small{color:#0d1a12}
+.pad{display:block;width:100%;max-width:384px;aspect-ratio:1;image-rendering:pixelated;border-radius:8px;border:1px solid var(--edge);touch-action:none;cursor:crosshair;
+  background-color:var(--dish);background-image:linear-gradient(rgba(0,0,0,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.06) 1px,transparent 1px);background-size:calc(100%/32) calc(100%/32)}
+.pal{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.pal button{width:44px;padding:0;border-width:2px}
+.pal button.on{outline:3px solid var(--acc);outline-offset:1px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.stats div{background:rgba(255,255,255,.04);border:1px solid var(--edge);border-radius:10px;padding:8px 10px}
+.stats b{display:block;font:600 19px "Saira Condensed",sans-serif;color:var(--ink)} .stats span{font-size:12px;color:var(--mute)}
+.chart{width:100%;height:190px;display:block;border-radius:10px;background:#0b1214;border:1px solid var(--edge)}
+textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;color:var(--ink);background:#0b1214;border:1px solid var(--edge);border-radius:8px;padding:8px}
+.howto p{margin:0 0 10px;font-size:15px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a class="back" id="back" href="../">← All experiments</a><h1>Cell Lab</h1><p>Every cell runs the same tiny network and sees only its neighbours. Together they grow a picture from a single seed, and heal it when you cut it.</p></div>
+  <div class="main">
+    <div class="left">
+      <div class="stage" id="stage"><canvas id="cv" width="44" height="44" aria-label="The dish: drag across it to cut the cells"></canvas>
+        <div class="hud"><div><span id="hShape">Fish</span><small id="hShapeSub">shape</small></div><div><span id="hAge">0</span><small id="hAgeSub">ticks since seed</small></div></div>
+      </div>
+      <div class="ctl">
+        <button id="bPlay" class="play on">Pause</button>
+        <button id="bRegrow">Regrow from seed</button>
+        <div class="seg" id="speed"><button data-v="1" class="on">1×</button><button data-v="2">2×</button><button data-v="4">4×</button></div>
+        <div class="seg" id="cutSize"><span class="lab">Cut</span><button data-v="2.5">S</button><button data-v="4.5" class="on">M</button><button data-v="7">L</button></div>
+      </div>
+      <div class="msgbar" id="msg" role="status"></div>
+    </div>
+    <div class="right">
+      <div class="tabs" role="tablist" id="tabs"><button data-tab="shape">Shape</button><button data-tab="train">Train</button><button data-tab="brain">Brain</button><button data-tab="how">How it works</button></div>
+
+      <section class="panel tab" id="t_shape">
+        <p class="note">Each shape keeps its own brain on this device. Pick one to play with it, or draw your own.</p>
+        <div class="shapes" id="shapes"></div>
+        <div id="drawBox" hidden>
+          <h3>Your drawing</h3>
+          <p class="note">32 × 32 cells. One connected shape works best. It must fit in the square; the dish leaves a margin around it for growing room.</p>
+          <canvas class="pad" id="pad" width="32" height="32" aria-label="Drawing pad"></canvas>
+          <div class="pal" id="pal"></div>
+          <div class="ctl" style="margin-top:0">
+            <div class="seg" id="brush"><span class="lab">Brush</span><button data-v="1" class="on">1</button><button data-v="2">2</button><button data-v="3">3</button></div>
+            <select id="copyFrom" aria-label="Start from a built-in shape"><option value="">Start from…</option><option value="fish">Fish</option><option value="lizard">Lizard</option><option value="smiley">Smiley</option></select>
+            <button id="bClear" class="danger">Clear</button>
+          </div>
+          <p class="note" id="drawNote" style="margin-top:8px"></p>
+        </div>
+      </section>
+
+      <section class="panel tab" id="t_train">
+        <p class="note">Training uses TensorFlow.js on your graphics card, so it's meant for a PC. On a decent PC one shape takes very roughly 15 to 45 minutes. Keep this tab visible while it trains; browsers slow down hidden tabs. The brain is saved every 50 steps, so you can stop and come back.</p>
+        <div class="bar"><button id="bTrain" class="play">Start training</button></div>
+        <div class="row"><label class="lbl" for="rGoal"><span>Stop after this many steps</span><output id="oGoal"></output></label><input type="range" id="rGoal" min="1000" max="12000" step="500">
+          <div class="hint">One step grows 4 samples for 48 to 64 ticks, compares them with the picture and nudges every weight. Shapes usually look right somewhere around 3,000 to 6,000 steps.</div></div>
+        <div class="stats" id="trStats"></div>
+        <h3>Error over training</h3>
+        <canvas class="chart" id="chLoss"></canvas>
+        <p class="note" style="margin-top:6px">How far the grown picture is from the target (average squared difference per pixel, log scale). Lower is better. The jump at step 2,000 is the learning rate dropping to a tenth for fine detail.</p>
+        <p class="note" id="trBackend"></p>
+        <div class="bar"><button id="bResetBrain" class="danger">Throw away this shape's brain</button></div>
+      </section>
+
+      <section class="panel tab" id="t_brain">
+        <p class="note">A brain is about 4,000 numbers: 48 senses per cell (its 16 channels plus how each changes left-right and up-down) → 64 hidden neurons → 16 changes. Every cell runs the same copy.</p>
+        <div class="stats" id="brStats"></div>
+        <h3>Move a brain between devices</h3>
+        <p class="note">Train on the PC, then copy the brain here and paste it on your phone, where it plays without TensorFlow.</p>
+        <div class="bar"><button id="bCopy">Copy this brain</button><button id="bDownload">Download</button><button id="bFile" type="button">Load a file…</button><input type="file" id="fileIn" accept=".json,application/json,text/plain" hidden></div>
+        <textarea id="brainText" placeholder="Paste a brain here, then press Load pasted brain" aria-label="Brain text"></textarea>
+        <div class="bar"><button id="bPaste">Load pasted brain</button></div>
+      </section>
+
+      <section class="panel tab howto" id="t_how">
+        <p><b>Every cell is the same.</b> Each square in the dish holds 16 numbers: red, green, blue, how "alive" it is, and 12 hidden ones the network learns to use like chemical signals. No cell knows where it is or what the whole picture looks like.</p>
+        <p><b>Each tick,</b> a cell looks at itself and its 8 neighbours, feeds that into the shared network and adds the answer to its own 16 numbers. Only a random half of the cells update each tick, so nothing is in step. A cell dies if nothing next to it is alive.</p>
+        <p><b>Training</b> is backpropagation, not evolution. The trainer grows the picture from a seed, measures how far off it is, and works backwards through all 48 to 64 ticks to see how every weight should change. Then it adjusts them all at once.</p>
+        <p><b>Healing is trained in.</b> The trainer keeps a pool of 256 grown patterns and keeps growing them further, so they learn to hold their shape instead of growing forever. On each step it also cuts a round hole in one of them, so the network learns to repair damage.</p>
+        <p><b>Based on</b> Mordvintsev, Randazzo, Niklasson and Levin, “Growing Neural Cellular Automata”, Distill (2020).</p>
+      </section>
+    </div>
+  </div>
+</div>
+<script>// Cell Lab engine: neural cellular automata (after Mordvintsev et al., "Growing Neural Cellular Automata", Distill 2020).
+// Every cell holds CH numbers: red, green, blue, alpha (premultiplied colour) and 12 hidden "chemical" channels.
+// Each tick a cell senses its 3x3 neighbourhood (its own value plus Sobel x/y gradients of every channel),
+// runs the shared network (PIN -> HID relu -> CH) and adds the result to itself. Only about half the cells
+// update each tick (random), and a cell is alive only while some neighbour has alpha > 0.1.
+// This file is plain JavaScript (no TensorFlow): it runs a trained brain anywhere, phones included.
+// Training (TensorFlow.js) lives in the page and uses the exact same rule.
+const CL = (() => {
+  'use strict';
+  const CH = 16, HID = 64, TS = 32, PAD = 6, N = TS + 2 * PAD, NN = N * N, PIN = CH * 3, FIRE = 0.5;
+  const SX = [-1, 0, 1, -2, 0, 2, -1, 0, 1].map(v => v / 8);   // [ky*3+kx], correlation like TF
+  const SY = [-1, -2, -1, 0, 0, 0, 1, 2, 1].map(v => v / 8);
+  const SHAPES = ['fish', 'lizard', 'smiley', 'custom'];
+  const LABEL = { fish: 'Fish', lizard: 'Lizard', smiley: 'Smiley', custom: 'Your drawing' };
+
+  // perception kernel for tf.depthwiseConv2d, shape [3,3,CH,3]; output channel c*3+m = identity, Sobel x, Sobel y
+  function kernel() {
+    const k = new Float32Array(9 * CH * 3);
+    for (let t = 0; t < 9; t++) for (let c = 0; c < CH; c++) {
+      const o = (t * CH + c) * 3;
+      k[o] = t === 4 ? 1 : 0; k[o + 1] = SX[t]; k[o + 2] = SY[t];
+    }
+    return k;
+  }
+
+  // ---------- the built-in shapes, drawn at TS x TS ----------
+  function drawPreset(name, x) {
+    x.clearRect(0, 0, TS, TS);
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    if (name === 'fish') {
+      x.fillStyle = '#ff8a1f';
+      x.beginPath(); x.moveTo(8, 16); x.lineTo(1.5, 9); x.lineTo(4, 16); x.lineTo(1.5, 23); x.closePath(); x.fill();   // tail
+      x.beginPath(); x.moveTo(12, 9.6); x.quadraticCurveTo(16, 4.2, 21, 8.7); x.closePath(); x.fill();                 // top fin
+      x.beginPath(); x.ellipse(17, 16, 12, 8, 0, 0, Math.PI * 2); x.fill();                                              // body
+      x.save(); x.beginPath(); x.ellipse(17, 16, 12, 8, 0, 0, Math.PI * 2); x.clip();
+      x.fillStyle = '#ffffff';
+      x.fillRect(19, 6, 3, 20); x.fillRect(11.5, 6, 2.6, 20);                                                            // stripes
+      x.restore();
+      x.fillStyle = '#1b1b1b'; x.beginPath(); x.arc(25.2, 14.2, 1.6, 0, Math.PI * 2); x.fill();                          // eye
+    } else if (name === 'lizard') {
+      const g = '#3fae4a';
+      x.strokeStyle = g; x.fillStyle = g;
+      x.lineWidth = 1.7;
+      x.beginPath(); x.moveTo(14, 12.5); x.lineTo(9.5, 10.5); x.lineTo(8.2, 7.5); x.stroke();                            // front legs
+      x.beginPath(); x.moveTo(18, 12.5); x.lineTo(22.5, 10.5); x.lineTo(23.8, 7.5); x.stroke();
+      x.beginPath(); x.moveTo(14, 20.5); x.lineTo(9.5, 22.5); x.lineTo(8.2, 25.5); x.stroke();                           // back legs
+      x.beginPath(); x.moveTo(18, 20.5); x.lineTo(22.5, 22.5); x.lineTo(23.8, 25.5); x.stroke();
+      for (const [a, b] of [[8.2, 7.5], [23.8, 7.5], [8.2, 25.5], [23.8, 25.5]]) { x.beginPath(); x.arc(a, b, 1.3, 0, Math.PI * 2); x.fill(); }
+      x.lineWidth = 2.6; x.beginPath(); x.moveTo(16, 22); x.quadraticCurveTo(16, 29.5, 22.5, 29.8); x.stroke();        // tail
+      x.beginPath(); x.ellipse(16, 16.5, 3.4, 7, 0, 0, Math.PI * 2); x.fill();                                           // body
+      x.beginPath(); x.ellipse(16, 7.6, 3, 3.6, 0, 0, Math.PI * 2); x.fill();                                            // head
+      x.fillStyle = '#c8e64a';
+      for (const [a, b] of [[16, 13.5], [15, 17], [17, 19.8]]) { x.beginPath(); x.arc(a, b, 0.95, 0, Math.PI * 2); x.fill(); }  // spots
+      x.fillStyle = '#16301a';
+      for (const a of [14.5, 17.5]) { x.beginPath(); x.arc(a, 6.6, 0.75, 0, Math.PI * 2); x.fill(); }                    // eyes
+    } else if (name === 'smiley') {
+      x.fillStyle = '#ffd21f'; x.beginPath(); x.arc(16, 16, 13.2, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = '#e09a00'; x.lineWidth = 1.2; x.beginPath(); x.arc(16, 16, 12.8, 0, Math.PI * 2); x.stroke();
+      x.fillStyle = '#3a2a10';
+      x.beginPath(); x.ellipse(11.6, 12.4, 1.6, 2.6, 0, 0, Math.PI * 2); x.fill();
+      x.beginPath(); x.ellipse(20.4, 12.4, 1.6, 2.6, 0, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = '#3a2a10'; x.lineWidth = 1.8; x.beginPath(); x.arc(16, 16.5, 7.4, 0.16 * Math.PI, 0.84 * Math.PI); x.stroke();
+    }
+  }
+
+  // RGBA bytes (TS*TS*4) -> premultiplied float target on the full N x N grid (NN*4)
+  function targetFrom(px) {
+    const t = new Float32Array(NN * 4);
+    for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) {
+      const s = (y * TS + x) * 4, a = px[s + 3] / 255, o = ((y + PAD) * N + x + PAD) * 4;
+      t[o] = px[s] / 255 * a; t[o + 1] = px[s + 1] / 255 * a; t[o + 2] = px[s + 2] / 255 * a; t[o + 3] = a;
+    }
+    return t;
+  }
+
+  function newWeights() {
+    const w1 = new Float32Array(PIN * HID), lim = Math.sqrt(6 / (PIN + HID));
+    for (let i = 0; i < w1.length; i++) w1[i] = (Math.random() * 2 - 1) * lim;
+    return { w1, b1: new Float32Array(HID), w2: new Float32Array(HID * CH) };   // w2 starts at zero: nothing changes until it learns
+  }
+
+  // one cell grid = Float32Array(NN*CH); `off` lets the same code work on a slot inside a pool
+  function seed(st, off = 0) {
+    st.fill(0, off, off + NN * CH);
+    const o = off + ((N >> 1) * N + (N >> 1)) * CH;
+    for (let c = 3; c < CH; c++) st[o + c] = 1;
+  }
+  function aliveMap(st, out) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let m = 0;
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(N - 1, y + 1); yy++)
+        for (let xx = Math.max(0, x - 1); xx <= Math.min(N - 1, x + 1); xx++) { const a = st[(yy * N + xx) * CH + 3]; if (a > m) m = a; }
+      out[y * N + x] = m > 0.1 ? 1 : 0;
+    }
+  }
+  // round cut: zero every channel within r cells of (cx, cy)
+  function cut(st, cx, cy, r, off = 0) {
+    const r2 = r * r;
+    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(N - 1, Math.ceil(cy + r)); y++)
+      for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(N - 1, Math.ceil(cx + r)); x++)
+        if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r2) st.fill(0, off + (y * N + x) * CH, off + (y * N + x + 1) * CH);
+  }
+  // mean squared error of the visible channels against the target
+  function loss(st, tgt, off = 0) {
+    let s = 0;
+    for (let i = 0; i < NN; i++) for (let c = 0; c < 4; c++) { const d = st[off + i * CH + c] - tgt[i * 4 + c]; s += d * d; }
+    return s / (NN * 4);
+  }
+
+  // a grid that runs a brain forward in plain JS
+  function Grid() {
+    let a = new Float32Array(NN * CH), b = new Float32Array(NN * CH);
+    const pre = new Uint8Array(NN), post = new Uint8Array(NN), p = new Float32Array(PIN), h = new Float32Array(HID);
+    const g = { age: 0, get st() { return a; } };
+    g.seed = () => { seed(a); g.age = 0; };
+    g.cut = (cx, cy, r) => cut(a, cx, cy, r);
+    g.step = W => {
+      const st = a, nx = b, { w1, b1, w2 } = W;
+      aliveMap(st, pre);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const i = y * N + x, o = i * CH;
+        if (!pre[i]) { nx.fill(0, o, o + CH); continue; }                             // dead: stays empty
+        if (Math.random() >= FIRE) { for (let c = 0; c < CH; c++) nx[o + c] = st[o + c]; continue; }   // not its turn
+        for (let c = 0; c < CH; c++) {
+          let gx = 0, gy = 0;
+          for (let ky = 0; ky < 3; ky++) {
+            const yy = y + ky - 1; if (yy < 0 || yy >= N) continue;
+            for (let kx = 0; kx < 3; kx++) {
+              const xx = x + kx - 1; if (xx < 0 || xx >= N) continue;
+              const v = st[(yy * N + xx) * CH + c], t = ky * 3 + kx; gx += v * SX[t]; gy += v * SY[t];
+            }
+          }
+          p[c * 3] = st[o + c]; p[c * 3 + 1] = gx; p[c * 3 + 2] = gy;
+        }
+        for (let j = 0; j < HID; j++) { let s = b1[j]; for (let k = 0; k < PIN; k++) s += p[k] * w1[k * HID + j]; h[j] = s > 0 ? s : 0; }
+        for (let c = 0; c < CH; c++) { let s = 0; for (let j = 0; j < HID; j++) s += h[j] * w2[j * CH + c]; nx[o + c] = st[o + c] + s; }
+      }
+      aliveMap(nx, post);
+      for (let i = 0; i < NN; i++) if (!post[i]) nx.fill(0, i * CH, (i + 1) * CH);
+      a = nx; b = st; g.age++;
+    };
+    g.seed();
+    return g;
+  }
+
+  // draw a grid (at slot offset `off`) into ImageData at (ox, oy), composited over the dish colour
+  const DISH = [0.92, 0.94, 0.95];
+  function paint(st, img, ox, oy, off = 0) {
+    const d = img.data, W = img.width;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const o = off + (y * N + x) * CH, a = Math.min(1, Math.max(0, st[o + 3])), q = ((oy + y) * W + ox + x) * 4;
+      for (let c = 0; c < 3; c++) d[q + c] = 255 * Math.min(1, Math.max(0, st[o + c] + (1 - a) * DISH[c]));
+      d[q + 3] = 255;
+    }
+  }
+
+  return { CH, HID, TS, PAD, N, NN, PIN, FIRE, SHAPES, LABEL, kernel, drawPreset, targetFrom, newWeights, seed, cut, loss, Grid, paint, DISH };
+})();
+if (typeof module !== 'undefined') module.exports = CL;
+</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+if (/github\.io$/.test(location.hostname)) $('back').style.display = 'inline-block';
+const { CH, HID, TS, PAD, N, NN, PIN, FIRE, SHAPES, LABEL } = CL;
+const TF_URL = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js';
+const POOL = 256, BATCH = 4, MINT = 48, MAXT = 64, SAVE_EVERY = 50, LR_DROP = 2000;
+const K = 'celllab.';
+const LS = {
+  get(k) { try { return localStorage.getItem(K + k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(K + k, v); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(K + k); } catch (e) {} },
+};
+const say = t => { $('msg').textContent = t; };
+const fmtN = n => Math.round(n).toLocaleString('en-US');
+const fmtT = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'under a minute' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
+
+// ---------- bytes <-> base64 ----------
+function toB64(arr) { const u = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+function fromB64(b) { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+const f32 = b => { const u = fromB64(b); return new Float32Array(u.buffer, 0, u.length >> 2); };
+
+// ---------- targets ----------
+let drawing = (() => { const b = LS.get('drawing'); if (b) { try { const u = fromB64(b); if (u.length === TS * TS * 4) return new Uint8ClampedArray(u.buffer); } catch (e) {} } return new Uint8ClampedArray(TS * TS * 4); })();
+const presetCache = {};
+function presetPixels(name) {
+  if (presetCache[name]) return presetCache[name];
+  const c = document.createElement('canvas'); c.width = c.height = TS; const x = c.getContext('2d');
+  CL.drawPreset(name, x); return (presetCache[name] = x.getImageData(0, 0, TS, TS).data);
+}
+const targetPixels = s => s === 'custom' ? drawing : presetPixels(s);
+const drawingEmpty = () => { for (let i = 3; i < drawing.length; i += 4) if (drawing[i] > 0) return false; return true; };
+function thumb(canvas, px) {
+  const x = canvas.getContext('2d'), img = x.createImageData(TS, TS), D = CL.DISH.map(v => v * 255);
+  for (let i = 0; i < TS * TS; i++) { const a = px[i * 4 + 3] / 255; for (let c = 0; c < 3; c++) img.data[i * 4 + c] = px[i * 4 + c] * a + D[c] * (1 - a); img.data[i * 4 + 3] = 255; }
+  x.putImageData(img, 0, 0);
+}
+
+// ---------- brains (one per shape, saved on this device) ----------
+// { v, shape, steps, ms, hist: [[step, loss]...], target: b64 RGBA, w1, b1, w2 }
+function packBrain(b) { return JSON.stringify({ v: 1, app: 'Cell Lab', ch: CH, hid: HID, ts: TS, pad: PAD, shape: b.shape, steps: b.steps, ms: Math.round(b.ms), hist: b.hist, target: toB64(b.target), w1: toB64(b.W.w1), b1: toB64(b.W.b1), w2: toB64(b.W.w2) }); }
+function unpackBrain(text) {
+  const o = JSON.parse(text);
+  if (!o || o.v !== 1 || o.ch !== CH || o.hid !== HID || o.ts !== TS || o.pad !== PAD) throw new Error('That isn’t a Cell Lab brain of this version.');
+  if (!SHAPES.includes(o.shape)) throw new Error('Unknown shape in that brain.');
+  const W = { w1: f32(o.w1), b1: f32(o.b1), w2: f32(o.w2) };
+  if (W.w1.length !== PIN * HID || W.b1.length !== HID || W.w2.length !== HID * CH) throw new Error('That brain has the wrong number of weights.');
+  const t = fromB64(o.target);
+  if (t.length !== TS * TS * 4) throw new Error('That brain’s picture is the wrong size.');
+  return { shape: o.shape, steps: o.steps | 0, ms: +o.ms || 0, hist: Array.isArray(o.hist) ? o.hist : [], target: new Uint8ClampedArray(t.buffer), W };
+}
+function loadBrain(s) { const t = LS.get('brain.' + s); if (!t) return null; try { return unpackBrain(t); } catch (e) { return null; } }
+function saveBrain(b) {
+  if (LS.set('brain.' + b.shape, packBrain(b))) return true;
+  b.hist = b.hist.filter((_, i) => i % 2 === 0);   // storage full: thin the chart history and try once more
+  return LS.set('brain.' + b.shape, packBrain(b));
+}
+function freshBrain(s) { return { shape: s, steps: 0, ms: 0, hist: [], target: new Uint8ClampedArray(targetPixels(s)), W: CL.newWeights() }; }
+
+// ---------- state ----------
+let shape = SHAPES.includes(LS.get('shape')) ? LS.get('shape') : 'fish';
+let brain = loadBrain(shape);
+let goal = +LS.get('goal') || 6000;
+let tab = LS.get('tab') || 'shape';
+let running = true, speed = 1, cutR = 4.5;
+const grid = CL.Grid();
+
+// ---------- the dish ----------
+const stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
+let img = ctx.createImageData(N, N), mode = 'play';    // 'play' = the playground, 'batch' = training preview
+function setMode(m) {
+  mode = m; stage.classList.toggle('batch', m === 'batch');
+  const s = m === 'batch' ? 2 * N + 1 : N;
+  cv.width = cv.height = s; img = ctx.createImageData(s, s);
+  if (m === 'batch') img.data.fill(255);
+}
+function hud() {
+  $('hShape').textContent = LABEL[shape];
+  if (mode === 'batch') { $('hShapeSub').textContent = 'training'; $('hAge').textContent = fmtN(brain ? brain.steps : 0); $('hAgeSub').textContent = 'steps'; }
+  else { $('hShapeSub').textContent = brain ? fmtN(brain.steps) + ' training steps' : 'not trained yet'; $('hAge').textContent = fmtN(grid.age); $('hAgeSub').textContent = 'ticks since seed'; }
+}
+function frame() {
+  if (mode === 'play') {
+    if (running && brain) for (let k = 0; k < speed; k++) grid.step(brain.W);
+    CL.paint(grid.st, img, 0, 0); ctx.putImageData(img, 0, 0); hud();
+  }
+  requestAnimationFrame(frame);
+}
+// cutting: drag across the dish
+let cutting = false;
+function cutAt(e) {
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * N, y = (e.clientY - r.top) / r.height * N;
+  grid.cut(x, y, cutR);
+}
+cv.addEventListener('pointerdown', e => { if (mode !== 'play') return; cutting = true; cv.setPointerCapture(e.pointerId); cutAt(e); });
+cv.addEventListener('pointermove', e => { if (cutting) cutAt(e); });
+for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, () => { cutting = false; });
+
+$('bPlay').onclick = () => { running = !running; $('bPlay').textContent = running ? 'Pause' : 'Play'; $('bPlay').classList.toggle('on', running); };
+$('bRegrow').onclick = () => { grid.seed(); };
+function segment(id, fn) { const host = $(id); host.querySelectorAll('button').forEach(b => b.onclick = () => { host.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fn(+b.dataset.v); }); }
+segment('speed', v => { speed = v; });
+segment('cutSize', v => { cutR = v; });
+
+// ---------- tabs ----------
+function showTab(t) {
+  tab = t; LS.set('tab', t);
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('show', s.id === 't_' + t));
+  if (t === 'train') { drawChart(); trainStats(); }
+  if (t === 'brain') brainStats();
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// ---------- shape picker ----------
+function shapeStatus(s) { const b = s === shape ? brain : loadBrain(s); return b ? fmtN(b.steps) + ' steps' : 'not trained'; }
+function buildShapes() {
+  $('shapes').innerHTML = SHAPES.map(s => `<button data-s="${s}" class="${s === shape ? 'on' : ''}"><canvas width="${TS}" height="${TS}"></canvas>${LABEL[s]}<small>${shapeStatus(s)}</small></button>`).join('');
+  $('shapes').querySelectorAll('button').forEach(b => { thumb(b.querySelector('canvas'), targetPixels(b.dataset.s)); b.onclick = () => pickShape(b.dataset.s); });
+  $('drawBox').hidden = shape !== 'custom';
+  drawNote();
+}
+function pickShape(s) {
+  if (T.running) { say('Stop training before switching shapes.'); return; }
+  shape = s; LS.set('shape', s); brain = loadBrain(s); grid.seed(); buildShapes(); greet();
+}
+function greet() {
+  if (!brain) say(shape === 'custom' && drawingEmpty() ? 'Draw a shape below, then train it on the Train tab.' : `No brain for ${LABEL[shape]} on this device yet. Train one on the Train tab (on a PC), or paste one in on the Brain tab.`);
+  else say(`${LABEL[shape]}: drag across the dish to cut it, then watch it heal. Regrow from seed starts over from one cell.`);
+}
+
+// ---------- drawing pad ----------
+const pad = $('pad'), pctx = pad.getContext('2d');
+const COLORS = ['#1b1b1b', '#ffffff', '#e53935', '#ff8a1f', '#ffd21f', '#43a047', '#1e88e5', '#8e24aa', '#8d5a3b', null];
+let ink = 3, brush = 1, painting = false, drawingDirty = false;
+$('pal').innerHTML = COLORS.map((c, i) => c ? `<button data-i="${i}" style="background:${c}" aria-label="Colour ${c}"></button>` : `<button data-i="${i}" aria-label="Eraser">⌫</button>`).join('');
+$('pal').querySelectorAll('button').forEach(b => b.onclick = () => { ink = +b.dataset.i; markPal(); });
+function markPal() { $('pal').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.i === ink)); }
+segment('brush', v => { brush = v; });
+function paintPad() { const im = pctx.createImageData(TS, TS); im.data.set(drawing); pctx.putImageData(im, 0, 0); }
+function dab(e) {
+  const r = pad.getBoundingClientRect(), cx = Math.floor((e.clientX - r.left) / r.width * TS), cy = Math.floor((e.clientY - r.top) / r.height * TS);
+  const c = COLORS[ink], rgb = c ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : null, lo = -Math.floor((brush - 1) / 2), hi = lo + brush - 1;
+  for (let y = cy + lo; y <= cy + hi; y++) for (let x = cx + lo; x <= cx + hi; x++) {
+    if (x < 0 || y < 0 || x >= TS || y >= TS) continue;
+    const o = (y * TS + x) * 4;
+    if (rgb) { drawing[o] = rgb[0]; drawing[o + 1] = rgb[1]; drawing[o + 2] = rgb[2]; drawing[o + 3] = 255; } else drawing.fill(0, o, o + 4);
+  }
+  if (shape === 'custom') drawingDirty = true; paintPad();
+}
+pad.addEventListener('pointerdown', e => { if (T.running) { say('Stop training before changing the drawing.'); return; } painting = true; pad.setPointerCapture(e.pointerId); dab(e); });
+pad.addEventListener('pointermove', e => { if (painting) dab(e); });
+for (const ev of ['pointerup', 'pointercancel']) pad.addEventListener(ev, () => { if (painting) { painting = false; drawingSaved(); } });
+function drawingSaved() { LS.set('drawing', toB64(drawing)); buildShapes(); greet(); }
+$('copyFrom').onchange = e => { const s = e.target.value; e.target.value = ''; if (!s || T.running) return; drawing.set(presetPixels(s)); paintPad(); drawingSaved(); };
+twoTap($('bClear'), 'Clear', 'Tap again to clear', () => { if (T.running) return; drawing.fill(0); paintPad(); drawingSaved(); });
+function drawNote() {
+  if (shape !== 'custom') return;
+  $('drawNote').textContent = brain ? `There's a brain for your drawing (${fmtN(brain.steps)} steps). If you change the drawing, training carries on from that brain toward the new picture; Throw away this shape's brain on the Train tab starts fresh.` : '';
+}
+
+// ---------- two-tap buttons for anything that throws work away ----------
+function twoTap(btn, label, armedLabel, fn) {
+  let t = 0; btn.textContent = label;
+  btn.onclick = () => { if (btn.classList.contains('armed')) { clearTimeout(t); btn.classList.remove('armed'); btn.textContent = label; fn(); } else { btn.classList.add('armed'); btn.textContent = armedLabel; t = setTimeout(() => { btn.classList.remove('armed'); btn.textContent = label; }, 3500); } };
+}
+
+// ---------- training (TensorFlow.js, loaded only when needed) ----------
+const T = { running: false, ready: false, shape: null, V: null, opt: null, K: null, TGT: null, tgt: null, pool: null, alive: null, last: null, rate: 0, lastSave: 0, uid: 0 };
+async function loadTF() {
+  if (!window.tf) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = TF_URL; s.onload = res; s.onerror = () => rej(new Error('Couldn’t load TensorFlow.js. Training needs an internet connection the first time.')); document.head.appendChild(s); });
+  try { await tf.setBackend('webgl'); } catch (e) {}
+  await tf.ready();
+  const be = tf.getBackend(), f32ok = be === 'webgl' && tf.env().getBool('WEBGL_RENDER_FLOAT32_CAPABLE');
+  $('trBackend').textContent = be === 'webgl' ? (f32ok ? 'Running on the graphics card (WebGL, full precision).' : 'Running on the graphics card, but this device only offers reduced precision. Training may come out blurrier; a PC is better.') : 'No graphics card access here, so training runs on the CPU and will be very slow.';
+}
+function teardown() {
+  if (T.V) tf.dispose([T.V.w1, T.V.b1, T.V.w2, T.K, T.TGT]);
+  if (T.opt) T.opt.dispose();
+  Object.assign(T, { ready: false, shape: null, V: null, opt: null, K: null, TGT: null, pool: null, last: null });
+}
+function setup() {
+  teardown();
+  const id = ++T.uid;
+  T.V = { w1: tf.variable(tf.tensor2d(brain.W.w1, [PIN, HID]), true, 'w1_' + id), b1: tf.variable(tf.tensor1d(brain.W.b1), true, 'b1_' + id), w2: tf.variable(tf.tensor2d(brain.W.w2, [HID, CH]), true, 'w2_' + id) };
+  T.K = tf.tensor4d(CL.kernel(), [3, 3, CH, 3]);
+  brain.target = new Uint8ClampedArray(targetPixels(shape));
+  T.tgt = CL.targetFrom(brain.target); T.TGT = tf.tensor4d(T.tgt, [1, N, N, 4]);
+  T.pool = new Float32Array(POOL * NN * CH); for (let i = 0; i < POOL; i++) CL.seed(T.pool, i * NN * CH);
+  T.opt = tf.train.adam(lrFor(brain.steps));
+  // alive mask: some neighbour has alpha > 0.1. Wrapped so backprop treats it as a constant (it has no slope).
+  if (!T.alive) T.alive = tf.customGrad((x, save) => { save([x]); const v = tf.maxPool(x.slice([0, 0, 0, 3], [-1, -1, -1, 1]), 3, 1, 'same').greater(0.1).cast('float32'); return { value: v, gradFunc: (dy, s) => [tf.zerosLike(s[0])] }; });
+  T.shape = shape; T.ready = true; T.lastSave = brain.steps;
+}
+const lrFor = s => s < LR_DROP ? 2e-3 : 2e-4;
+// one tick of the cell rule, same as CL.Grid().step but on a batch, in TensorFlow
+function tfStep(x) {
+  const B = x.shape[0], pre = T.alive(x);
+  const p = tf.depthwiseConv2d(x, T.K, 1, 'same').reshape([-1, PIN]);
+  const dx = tf.matMul(tf.relu(tf.matMul(p, T.V.w1).add(T.V.b1)), T.V.w2).reshape([B, N, N, CH]);
+  const fire = tf.randomUniform([B, N, N, 1]).less(FIRE).cast('float32');
+  const y = x.add(dx.mul(fire));
+  return y.mul(pre.mul(T.alive(y)));
+}
+function pick(n, k) { const s = new Set(); while (s.size < k) s.add(Math.floor(Math.random() * n)); return [...s]; }
+async function trainStep() {
+  const S = NN * CH, idx = pick(POOL, BATCH), ls = idx.map(i => CL.loss(T.pool, T.tgt, i * S));
+  const order = idx.map((_, k) => k).sort((a, b) => ls[b] - ls[a]);
+  CL.seed(T.pool, idx[order[0]] * S);                                       // worst one starts over from a seed
+  const h = N / 2, r = (0.1 + 0.3 * Math.random()) * h;                     // best one gets a round cut
+  CL.cut(T.pool, h + (Math.random() - 0.5) * h, h + (Math.random() - 0.5) * h, r, idx[order[BATCH - 1]] * S);
+  const batch = new Float32Array(BATCH * S);
+  idx.forEach((i, k) => batch.set(T.pool.subarray(i * S, (i + 1) * S), k * S));
+  const ticks = MINT + Math.floor(Math.random() * (MAXT - MINT + 1));
+  T.opt.learningRate = lrFor(brain.steps);
+  const xs = tf.tensor4d(batch, [BATCH, N, N, CH]);
+  let out = null;
+  const { value, grads } = tf.variableGrads(() => {
+    let x = xs; for (let i = 0; i < ticks; i++) x = tfStep(x);
+    out = tf.keep(x);
+    return tf.mean(tf.squaredDifference(x.slice([0, 0, 0, 0], [-1, -1, -1, 4]), T.TGT));
+  }, [T.V.w1, T.V.b1, T.V.w2]);
+  const norm = {}; for (const k in grads) norm[k] = tf.tidy(() => grads[k].div(tf.norm(grads[k]).add(1e-8)));   // each weight group moves by its direction only
+  T.opt.applyGradients(norm);
+  tf.dispose([xs, grads, norm]);
+  const [lv, od] = await Promise.all([value.data(), out.data()]);
+  tf.dispose([value, out]);
+  idx.forEach((i, k) => T.pool.set(od.subarray(k * S, (k + 1) * S), i * S));
+  T.last = od;
+  return lv[0];
+}
+async function pullWeights() {
+  const [w1, b1, w2] = await Promise.all([T.V.w1.data(), T.V.b1.data(), T.V.w2.data()]);
+  brain.W = { w1: new Float32Array(w1), b1: new Float32Array(b1), w2: new Float32Array(w2) };
+  T.lastSave = brain.steps;
+  if (!saveBrain(brain)) say('Couldn’t save the brain: this browser’s storage is full. Copy it out on the Brain tab before closing.');
+}
+async function startTraining() {
+  if (T.running) return;
+  if (shape === 'custom' && drawingEmpty()) { say('Draw a shape first (Shape tab).'); return; }
+  if (brain && brain.steps >= goal) { say(`This brain already has ${fmtN(brain.steps)} steps. Raise "Stop after" to train it further.`); return; }
+  $('bTrain').disabled = true; say('Loading TensorFlow.js…');
+  try { await loadTF(); } catch (e) { say(e.message); $('bTrain').disabled = false; return; }
+  if (!brain) brain = freshBrain(shape);
+  if (!T.ready || T.shape !== shape || drawingDirty) { setup(); drawingDirty = false; }
+  T.running = true; $('bTrain').disabled = false; trainButton(); setMode('batch'); buildShapes();
+  say(`Training ${LABEL[shape]}. The dish shows the 4 patterns being trained right now: one just restarted from a seed, one just cut.`);
+  let lastUi = 0;
+  while (T.running) {
+    if (brain.steps >= goal) { T.running = false; say(`Done: ${fmtN(brain.steps)} steps. Cut it and watch it heal.`); break; }
+    const t0 = performance.now();
+    let loss;
+    try { loss = await trainStep(); }
+    catch (e) { T.running = false; say('Training stopped: ' + (e && e.message || e) + (/memory|OOM|allocate/i.test(String(e && e.message)) ? ' The graphics card ran out of memory.' : '')); teardown(); break; }
+    const dt = performance.now() - t0;
+    brain.steps++; brain.ms += dt; T.rate = T.rate ? T.rate * 0.95 + dt * 0.05 : dt;
+    if (brain.steps % 10 === 0) brain.hist.push([brain.steps, +loss.toPrecision(4)]);
+    if (brain.steps - T.lastSave >= SAVE_EVERY) await pullWeights();
+    if (performance.now() - lastUi > 250) { lastUi = performance.now(); showBatch(); trainStats(loss); if (tab === 'train') drawChart(); }
+  }
+  if (T.ready) await pullWeights();
+  trainButton(); setMode('play'); grid.seed(); buildShapes(); trainStats(); drawChart();
+}
+function trainButton() { $('bTrain').textContent = T.running ? 'Stop training' : brain && brain.steps ? 'Keep training' : 'Start training'; $('bTrain').classList.toggle('on', !T.running); }
+$('bTrain').onclick = () => { if (T.running) { T.running = false; say('Stopping after this step and saving…'); } else startTraining(); };
+function showBatch() {
+  if (!T.last || mode !== 'batch') return;
+  for (let k = 0; k < BATCH; k++) CL.paint(T.last, img, (k % 2) * (N + 1), (k >> 1) * (N + 1), k * NN * CH);
+  ctx.putImageData(img, 0, 0); hud();
+}
+function trainStats(loss) {
+  const b = brain, l = loss != null ? loss : b && b.hist.length ? b.hist[b.hist.length - 1][1] : null;
+  const left = b && T.running && T.rate ? (goal - b.steps) * T.rate : null;
+  $('trStats').innerHTML = [
+    [b ? fmtN(b.steps) + ' / ' + fmtN(goal) : '0 / ' + fmtN(goal), 'steps'],
+    [l != null ? l.toExponential(2) : '–', 'error now'],
+    [T.running && T.rate ? (1000 / T.rate).toFixed(1) + ' / s' : '–', 'steps per second'],
+    [left != null ? fmtT(left) : b ? fmtT(b.ms) + ' so far' : '–', left != null ? 'about this long left' : 'training time'],
+  ].map(([v, s]) => `<div><b>${v}</b><span>${s}</span></div>`).join('');
+}
+function drawChart() {
+  const c = $('chLoss'), r = c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+  c.width = Math.max(1, r.width * d); c.height = Math.max(1, r.height * d);
+  const x = c.getContext('2d'), W = c.width, H = c.height, m = 30 * d;
+  x.clearRect(0, 0, W, H); x.font = `${11 * d}px Inter,sans-serif`; x.fillStyle = '#a2b2ad';
+  const h = brain ? brain.hist : [];
+  if (h.length < 2) { x.fillText('The chart fills in as it trains.', m, H / 2); return; }
+  const ys = h.map(p => Math.log10(Math.max(1e-6, p[1]))), lo = Math.floor(Math.min(...ys)), hi = Math.ceil(Math.max(...ys)) || lo + 1, s1 = h[h.length - 1][0];
+  const X = s => m + (W - m - 8 * d) * s / s1, Y = v => 8 * d + (H - 24 * d) * (hi - v) / Math.max(1, hi - lo);
+  x.strokeStyle = 'rgba(255,255,255,.08)'; x.lineWidth = 1;
+  for (let v = lo; v <= hi; v++) { x.beginPath(); x.moveTo(m, Y(v)); x.lineTo(W, Y(v)); x.stroke(); x.fillText('1e' + v, 2 * d, Y(v) + 4 * d); }
+  x.fillText(fmtN(s1) + ' steps', W - 80 * d, H - 4 * d);
+  x.strokeStyle = '#7dffb0'; x.lineWidth = 1.5 * d; x.beginPath();
+  h.forEach((p, i) => { const px = X(p[0]), py = Y(ys[i]); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke();
+}
+const rGoal = $('rGoal');
+rGoal.value = goal; $('oGoal').textContent = fmtN(goal);
+rGoal.oninput = () => { goal = +rGoal.value; $('oGoal').textContent = fmtN(goal); LS.set('goal', goal); trainStats(); };
+twoTap($('bResetBrain'), 'Throw away this shape’s brain', 'Tap again to throw it away', () => {
+  if (T.running) { say('Stop training first.'); return; }
+  LS.del('brain.' + shape); brain = null; if (window.tf) teardown(); grid.seed(); buildShapes(); trainButton(); trainStats(); drawChart(); greet();
+});
+
+// ---------- brain tab ----------
+function brainStats() {
+  const b = brain;
+  $('brStats').innerHTML = [
+    [LABEL[shape], 'shape'],
+    [b ? fmtN(b.steps) : '–', 'training steps'],
+    [fmtN(PIN * HID + HID + HID * CH), 'weights'],
+    [b ? fmtT(b.ms) : '–', 'training time'],
+  ].map(([v, s]) => `<div><b>${v}</b><span>${s}</span></div>`).join('');
+}
+function need() { if (!brain) { say(`There's no brain for ${LABEL[shape]} yet.`); return false; } return true; }
+$('bCopy').onclick = async () => {
+  if (!need()) return;
+  const t = packBrain(brain); $('brainText').value = t;
+  try { await navigator.clipboard.writeText(t); say('Brain copied. Paste it into Cell Lab on the other device.'); }
+  catch (e) { $('brainText').select(); say('The brain is in the box below; copy it from there.'); }
+};
+$('bDownload').onclick = () => {
+  if (!need()) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([packBrain(brain)], { type: 'application/json' }));
+  a.download = `cell-lab-${shape}-${brain.steps}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+function importBrain(text) {
+  if (T.running) { say('Stop training first.'); return; }
+  let b; try { b = unpackBrain(text.trim()); } catch (e) { say(e instanceof SyntaxError ? 'That text isn’t a brain.' : e.message); return; }
+  if (b.shape === 'custom') { drawing = new Uint8ClampedArray(b.target); LS.set('drawing', toB64(drawing)); paintPad(); drawingDirty = true; }
+  if (!saveBrain(b)) { say('Couldn’t save it: this browser’s storage is full.'); return; }
+  if (window.tf && T.shape === b.shape) teardown();
+  shape = b.shape; LS.set('shape', shape); brain = b; grid.seed(); buildShapes(); brainStats(); trainButton();
+  say(`Loaded a ${LABEL[shape]} brain with ${fmtN(b.steps)} training steps. Watch it grow, then cut it.`);
+}
+$('bPaste').onclick = () => importBrain($('brainText').value);
+$('bFile').onclick = () => $('fileIn').click();
+$('fileIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) importBrain(await f.text()); };
+
+// ---------- go ----------
+markPal(); paintPad(); buildShapes(); trainButton(); greet(); showTab(tab);
+addEventListener('resize', () => { if (tab === 'train') drawChart(); });
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

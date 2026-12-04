@@ -1,6 +1,6 @@
 # Neural network experiments
 
-Small neural networks learning to drive, sweep mines and land on eight worlds, live in the browser.
+Small neural networks learning to drive, sweep mines, land on eight worlds, fight as a squad and grow self-repairing pictures, live in the browser.
 
 **Open:** https://bpittman32.github.io/NN_experiment/ (pick an experiment). On a phone or tablet, use Share → Add to Home Screen for an app icon.
 
@@ -40,10 +40,11 @@ A population of landers learns by evolution to touch down on a pad, sensing only
 Every settings tab has a two-tap reset to defaults. Each experiment saves its progress in the browser on each device. Copy a brain to move it between devices.
 
 ## Files
-- `index.html`: the experiment picker. `race/index.html`, `mines/index.html`, `landers/index.html`: the apps, each a single file.
+- `index.html`: the experiment picker. `race/index.html`, `mines/index.html`, `landers/index.html`, `arena/index.html`, `cells/index.html`: the apps, each a single file.
 - `src/race/`: Race Lab simulation (`sim.js`), page source and build script, headless trainers and experiments, pretrained drivers.
 - `src/mines/`: Mine Lab engine and learners (`ms.js`), page source and build script, training scripts, Claude's trained brain.
 - `src/landers/`: Lander Lab physics, evolution and autopilot (`lander.js`), page source and build script, training script, Claude's three pilots.
+- `src/cells/`: Cell Lab cell rule, shapes and plain-JS playback (`cells.js`), page source with the TensorFlow.js trainer, build script (`python3 build.py` writes `cells/index.html`).
 
 ## Arena Lab (`arena/`)
 
@@ -54,3 +55,13 @@ A squad of ships learns tactics with **NEAT** (NeuroEvolution of Augmenting Topo
 - Four arenas, adjustable sentries, orbs and round length; NEAT settings (population, target species, mutation rates, crossover, stagnation).
 - **Brain** tab: the leader's network drawn live, with every species listed. **Charts**: species over time, score, what the squad does, brain size.
 - Full screen with keep-screen-on, and progress saved on the device.
+
+## Cell Lab (`cells/`)
+
+Neural cellular automata, after Mordvintsev et al., "Growing Neural Cellular Automata" (Distill, 2020). Every cell in a 44 × 44 dish holds 16 numbers (colour, "alive", and 12 hidden chemical channels) and runs the same small network on what it senses from its 8 neighbours. Grown from a single seed, the cells form a picture, and regrow it when you cut a hole.
+
+- **Shapes:** fish, lizard, smiley, or draw your own on a 32 × 32 pad. Each shape keeps its own brain on the device.
+- **Training:** backpropagation with TensorFlow.js on the graphics card (loaded only when you train), so it's meant for a PC. Each step grows 4 patterns from a pool of 256 for 48 to 64 ticks and adjusts every weight; the worst pattern restarts from a seed and the best one gets a round cut, so the network learns to grow, hold its shape and heal. Saved every 50 steps; error chart on the Train tab.
+- **Brain:** 48 senses per cell (each channel plus its left-right and up-down change) → 64 hidden → 16 changes, about 4,000 weights. Random half of cells update each tick.
+- **Playing:** runs the trained brain in plain JavaScript, so it works on a phone without TensorFlow. Drag across the dish to cut, regrow from seed, 1×/2×/4× speed, small/medium/large cuts.
+- **Brain tab:** copy, download, paste or load a brain to move it from the PC to a phone.

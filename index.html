@@ -38,7 +38,7 @@ a.card:focus-visible{outline:3px solid #ffd21f;outline-offset:3px}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .tags span{font-size:13px;color:var(--mute);border:1px solid var(--edge);border-radius:999px;padding:2px 10px}
 .go{margin-top:auto;padding-top:10px;font-weight:600}
-.race .go{color:#ffd21f}.mine .go{color:#ff6a5e}.lander .go{color:#ffcf4a}.arena .go{color:#ff5ad9}
+.race .go{color:#ffd21f}.mine .go{color:#ff6a5e}.lander .go{color:#ffcf4a}.arena .go{color:#ff5ad9}.cells .go{color:#7dffb0}
 .foot{margin-top:26px;font-size:14px;color:var(--mute)}
 .foot a{color:var(--mute)}
 @media(prefers-reduced-motion:reduce){a.card{transition:none}}
@@ -47,7 +47,7 @@ a.card:focus-visible{outline:3px solid #ffd21f;outline-offset:3px}
 <body>
 <div class="wrap">
   <h1>Neural network experiments</h1>
-  <p class="lead">Small neural networks learning to drive, sweep mines, land on other worlds and fight as a squad, live in your browser. Each experiment saves its progress on this device.</p>
+  <p class="lead">Small neural networks learning to drive, sweep mines, land on other worlds, fight as a squad and grow living pictures, live in your browser. Each experiment saves its progress on this device.</p>
   <div class="cards">
     <a class="card race" href="race/">
       <span class="pic"><svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -127,6 +127,21 @@ a.card:focus-visible{outline:3px solid #ffd21f;outline-offset:3px}
         <span class="go">Open Arena Lab →</span>
       </span>
     </a>
+    <a class="card cells" href="cells/">
+      <span class="pic"><svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs><radialGradient id="cbench" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#22302f"/><stop offset="1" stop-color="#0a0f10"/></radialGradient></defs>
+        <rect width="400" height="220" fill="url(#cbench)"/>
+        <circle cx="200" cy="110" r="94" fill="#ebf0f2"/><circle cx="200" cy="110" r="94" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="6"/>
+        <g id="cellfish"></g>
+        <circle cx="236" cy="96" r="17" fill="none" stroke="#7dffb0" stroke-width="2" stroke-dasharray="5 4"/>
+      </svg></span>
+      <span class="body">
+        <h2>Cell Lab</h2>
+        <p>Every cell runs the same tiny network. Together they grow a picture from one seed, and heal it when you cut it.</p>
+        <span class="tags"><span>Backprop</span><span>Self-repair</span><span>Draw your own</span><span>Plays on a phone</span></span>
+        <span class="go">Open Cell Lab →</span>
+      </span>
+    </a>
   </div>
   <p class="foot">Source and notes: <a href="https://github.com/bpittman32/NN_experiment">github.com/bpittman32/NN_experiment</a></p>
 </div>
@@ -148,6 +163,24 @@ a.card:focus-visible{outline:3px solid #ffd21f;outline-offset:3px}
       o += `<rect x="${X}" y="${Y}" width="${C}" height="${C}" fill="#bdbdbd"/><rect x="${X}" y="${Y}" width="${C}" height="3" fill="#f4f4f4"/><rect x="${X}" y="${Y}" width="3" height="${C}" fill="#f4f4f4"/><rect x="${X}" y="${Y + C - 3}" width="${C}" height="3" fill="#7b7b7b"/><rect x="${X + C - 3}" y="${Y}" width="3" height="${C}" fill="#7b7b7b"/>`;
       if (near) o += `<rect x="${X + 3}" y="${Y + 3}" width="${C - 6}" height="${C - 6}" fill="${p < .55 ? 'hsla(130,80%,45%,' + (0.25 + 0.5 * (0.55 - p)) + ')' : 'hsla(2,85%,52%,' + (0.2 + 0.6 * (p - 0.55)) + ')'}"/>`;
     }
+  }
+  g.innerHTML = o;
+}
+</script>
+<script>
+{
+  // a pixel fish in the Cell Lab dish, with a round bite being regrown
+  const g = document.getElementById('cellfish'), C = 6, ox = 200 - 16 * C, oy = 110 - 16 * C;
+  let o = '';
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    const bx = (x - 17) / 12, by = (y - 16) / 8, body = bx * bx + by * by <= 1, tail = x < 8 && x > 1 && Math.abs(y - 16) <= (x - 1) * 0.9;
+    if (!body && !tail) continue;
+    const bite = Math.hypot(x * C + ox + C / 2 - 236, y * C + oy + C / 2 - 96) < 17;
+    let col = '#ff8a1f';
+    if (body && ((x >= 19 && x <= 21) || (x >= 12 && x <= 13))) col = '#ffffff';
+    if (Math.hypot(x - 25, y - 14) < 1.6) col = '#1b1b1b';
+    const op = bite ? (Math.hypot(x * C + ox - 236, y * C + oy - 96) < 9 ? 0 : 0.35) : 1;
+    if (op) o += `<rect x="${ox + x * C}" y="${oy + y * C}" width="${C}" height="${C}" fill="${col}" opacity="${op}"/>`;
   }
   g.innerHTML = o;
 }
