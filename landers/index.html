@@ -83,7 +83,7 @@ button.danger{border-color:#7a3a36;color:#ffb3ad}
 .set select{grid-column:span 2;width:100%}
 .hint{grid-column:1/-1;margin:-6px 0 4px;font-size:13px;color:var(--mute)}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
-.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.chk input{flex:0 0 22px;width:22px;height:22px;min-width:22px;margin:0;accent-color:var(--acc)}   /* fixed size: a long label next to it must not squeeze it */
 input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 #bMgr{width:100%;min-height:52px;font-size:17px;font-weight:700}
@@ -156,7 +156,7 @@ table.cmp td.big{font-family:"Saira Condensed",sans-serif;font-size:22px;font-we
 <body>
 <div class="wrap">
   <header class="top">
-    <div><a class="back" id="back" href="../">← All experiments</a><h1>Lander Lab <small class="ver" title="Version: when this page was built (US Eastern)">v2026.12.03-2231</small></h1><p>A swarm of tiny brains learns to land on eight worlds by evolution.</p></div>
+    <div><a class="back" id="back" href="../">← All experiments</a><h1>Lander Lab <small class="ver" title="Version: when this page was built (US Eastern)">v2026.12.03-2235</small></h1><p>A swarm of tiny brains learns to land on eight worlds by evolution.</p></div>
     <button id="bWake">Keep screen on</button>
   </header>
 
@@ -3409,7 +3409,7 @@ async function offerFile(name, text) {   // in claude.ai the page asks the viewe
 }
 function runState() {
   const keep = {}; for (const [k] of SETS) keep[k] = opts[k];
-  return { app: 'landerlab', kind: 'run', v: 1, version: '2026.12.03-2231', made: new Date().toISOString(), method: opts.method, opts: keep, gen: ev.gen, hist: ev.hist.slice(-1000), mutNow: ev.mutNow,
+  return { app: 'landerlab', kind: 'run', v: 1, version: '2026.12.03-2235', made: new Date().toISOString(), method: opts.method, opts: keep, gen: ev.gen, hist: ev.hist.slice(-1000), mutNow: ev.mutNow,
     neat: ev.neatMode ? ev.neat.export() : null, w: ev.neatMode ? null : Array.from(ev.best || ev.brains[0]),
     coach: { on: !!mgr, log: mlog.slice(0, 400), goal: mgr ? mgr.goal : null, state: mgr ? mgr.save() : null }, passMarks, goalMode, journal, releases };
 }
@@ -3563,7 +3563,7 @@ function journalSaveLegacy() { try { localStorage.setItem(JKEY, JSON.stringify(j
 function runReport() {
   const o = Object.assign({}, opts); delete o.review;
   const C = mgr;
-  return { app: 'Lander Lab', version: '2026.12.03-2231', made: new Date().toISOString(), gen: ev.gen, settings: o, method: ev.neatMode ? 'neat' : 'fixed', hist: (ev.hist || []).slice(-1000),
+  return { app: 'Lander Lab', version: '2026.12.03-2235', made: new Date().toISOString(), gen: ev.gen, settings: o, method: ev.neatMode ? 'neat' : 'fixed', hist: (ev.hist || []).slice(-1000),
     coach: C ? { goal: C.goal, budget: C.budgets ? C.budgets[C.step] || null : null, stallHold: C.stallAsk || null, paused: !!C.paused, step: C.step + 1, stepName: C.steps[C.step].name, steps: C.steps.map(x => x.name), pass: C.passFor(C.step), req: C.req, rides: C.rides, streak: C.streak, gensOnStep: C.gens, remedy: C.rem, done: C.done } : null,
     releases: releases.map(x => ({ step: x.step + 1, name: x.name, gen: x.gen, exam: x.exam, earlier: x.reg, pooled: x.pooled, waivers: x.waivers, t: x.t })),
     log: mlog.slice().reverse(), journal };
