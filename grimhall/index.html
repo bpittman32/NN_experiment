@@ -1060,7 +1060,7 @@ function clearField(){enemies.forEach(removeEnemy);enemies=[];bullets=[];queued=
   if(gate){scene.remove(gate.g);gate.cloth.forEach(function(c){c.material.map.dispose();c.material.dispose()});gate=null}
   if(boss){scene.remove(boss.a.root);boss.a.mat.dispose();boss.gone=true;boss=null}show('bossw',false);show('gatepanel',false);if(wallFx)wallFx.visible=false}
 function theme(){var a=AREAS[areaI];dgWorld(areaI);fxGrade(areaI);M.wall.color.setHex(a.wall);M.floor.color.setHex(a.floor);scene.background=new THREE.Color(a.fog);scene.fog=new THREE.Fog(a.fog,16,62)}
-function startLevel(){t=0;spawnBudget=0;squadPlan();swarmT=5;fillT=0;lastSpawnBeat=-1;nextPick=15;spawnT=0.6;show('gatepanel',false);show('reroll',false);show('keys',!touchFirst);
+function startLevel(){t=0;spawnBudget=0;squadPlan();swarmT=7.5;fillT=0;lastSpawnBeat=-1;nextPick=15;spawnT=0.6;show('gatepanel',false);show('reroll',false);show('keys',!touchFirst);
   if(lvlI<2){phase='combat';show('pickbar',true);flash(AREAS[areaI].name,'Level '+(lvlI+1)+' of 2',2000)}else{phase='boss';show('pickbar',false);spawnBoss()}}
 function levelDone(){if(lvlI<2){phase='gate';show('pickbar',false);spawnGate()}}
 function bossDown(){
@@ -1123,8 +1123,8 @@ function spawnTick(dt){
   if(t>40)return;
   if(squadT.length&&t>=squadT[0]){squadT.shift();spawnSquad()}
   /* nothing in shooting range: fill the gap with a pack of scamps just inside the haze */
-  fillT-=dt;if(t>3&&fillT<=0){var near=false;for(var ni=0;ni<enemies.length;ni++){var ne=enemies[ni];if(!ne.dying&&ne.z>-30){near=true;break}}if(!near){spawnSwarm(-47);fillT=3}}
-  swarmT-=dt*(1+cond.I*0.8);if(swarmT<=0&&t>3){swarmT=(areaI?5:6.5)+Math.random()*3-areaI*0.6;spawnSwarm()}var rush=t>30&&t<34.5,li=areaI*2+lvlI,base=Math.max(0.3,0.9-0.075*li);
+  fillT-=dt;if(t>3&&fillT<=0){var near=false;for(var ni=0;ni<enemies.length;ni++){var ne=enemies[ni];if(!ne.dying&&ne.z>-30){near=true;break}}if(!near){spawnSwarm(-47);fillT=4.5}}
+  swarmT-=dt*(1+cond.I*0.8);if(swarmT<=0&&t>3){swarmT=((areaI?5:6.5)+Math.random()*3-areaI*0.6)*1.5;spawnSwarm()}var rush=t>30&&t<34.5,li=areaI*2+lvlI,base=Math.max(0.3,0.9-0.075*li);
   spawnBudget=Math.min(8,spawnBudget+dt*(1+(0.25+0.35*areaI)*cond.I)/(rush?base/3.5:base));if(t<0.6)return;
   var bi=cond.beatI;if(bi===lastSpawnBeat)return;lastSpawnBeat=bi;if(!rush&&bi%2&&!(areaI>=2&&cond.I>0.7))return;
   var n=Math.min(rush?4:5,Math.floor(spawnBudget));if(n<1)return;
