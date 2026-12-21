@@ -38,7 +38,7 @@ a.card:focus-visible{outline:3px solid #ffd21f;outline-offset:3px}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .tags span{font-size:13px;color:var(--mute);border:1px solid var(--edge);border-radius:999px;padding:2px 10px}
 .go{margin-top:auto;padding-top:10px;font-weight:600}
-.race .go{color:#ffd21f}.mine .go{color:#ff6a5e}.lander .go{color:#ffcf4a}.arena .go{color:#ff5ad9}.cells .go{color:#7dffb0}
+.race .go{color:#ffd21f}.mine .go{color:#ff6a5e}.lander .go{color:#ffcf4a}.arena .go{color:#ff5ad9}.cells .go{color:#7dffb0}.grim .go{color:#f2c14e}
 .foot{margin-top:26px;font-size:14px;color:var(--mute)}
 .foot a{color:var(--mute)}
 @media(prefers-reduced-motion:reduce){a.card{transition:none}}
@@ -47,7 +47,7 @@ a.card:focus-visible{outline:3px solid #ffd21f;outline-offset:3px}
 <body>
 <div class="wrap">
   <h1>Neural network experiments</h1>
-  <p class="lead">Small neural networks learning to drive, sweep mines, land on other worlds, fight as a squad and grow living pictures, live in your browser. Each experiment saves its progress on this device.</p>
+  <p class="lead">Small neural networks learning to drive, sweep mines, land on other worlds, fight as a squad and grow living pictures, live in your browser, plus Grimhall, a crypt-crawling hallway game. Each experiment saves its progress on this device.</p>
   <div class="cards">
     <a class="card race" href="race/">
       <span class="pic"><svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -140,6 +140,37 @@ a.card:focus-visible{outline:3px solid #ffd21f;outline-offset:3px}
         <p>Every cell runs the same tiny network. Together they grow a picture from one seed, and heal it when you cut it.</p>
         <span class="tags"><span>Backprop</span><span>Self-repair</span><span>Draw your own</span><span>Plays on a phone</span></span>
         <span class="go">Open Cell Lab →</span>
+      </span>
+    </a>
+    <a class="card grim" href="grimhall/">
+      <span class="pic"><svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs><linearGradient id="gfl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a1d"/><stop offset="1" stop-color="#8a6a48"/></linearGradient>
+        <linearGradient id="gwl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a1f17"/><stop offset="1" stop-color="#4a3826"/></linearGradient>
+        <linearGradient id="gwr" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#2a1f17"/><stop offset="1" stop-color="#4a3826"/></linearGradient>
+        <radialGradient id="gfog" cx="50%" cy="42%" r="30%"><stop offset="0" stop-color="#d9b47a" stop-opacity=".55"/><stop offset="1" stop-color="#d9b47a" stop-opacity="0"/></radialGradient>
+        <radialGradient id="gtor"><stop offset="0" stop-color="#ffd27a"/><stop offset=".3" stop-color="#ff9a30" stop-opacity=".7"/><stop offset="1" stop-color="#ff7a20" stop-opacity="0"/></radialGradient></defs>
+        <rect width="400" height="220" fill="#120c08"/>
+        <path d="M0 0H400V220H0Z" fill="#1a120c"/>
+        <path d="M0 0L170 80V120L0 220Z" fill="url(#gwl)"/><path d="M400 0L230 80V120L400 220Z" fill="url(#gwr)"/>
+        <path d="M0 220L170 120H230L400 220Z" fill="url(#gfl)"/><path d="M0 0L170 80H230L400 0Z" fill="#0d0907"/>
+        <g stroke="#1a120c" stroke-opacity=".5"><path d="M60 28V192M110 52V160M140 66V140M340 28V192M290 52V160M260 66V140"/><path d="M110 200L180 120M290 200L220 120M200 220V120"/></g>
+        <rect x="170" y="80" width="60" height="40" fill="url(#gfog)"/><ellipse cx="200" cy="96" rx="90" ry="40" fill="url(#gfog)"/>
+        <g><circle cx="74" cy="86" r="22" fill="url(#gtor)"/><circle cx="326" cy="86" r="22" fill="url(#gtor)"/><circle cx="124" cy="96" r="12" fill="url(#gtor)"/><circle cx="276" cy="96" r="12" fill="url(#gtor)"/>
+        <rect x="71" y="88" width="6" height="14" fill="#3a2a1d"/><rect x="323" y="88" width="6" height="14" fill="#3a2a1d"/></g>
+        <g fill="#e6dcc6"><g id="gsk"><circle cx="0" cy="-9" r="3.2"/><rect x="-2.6" y="-6" width="5.2" height="8" rx="1.5"/><rect x="-2.4" y="2" width="1.8" height="6"/><rect x=".6" y="2" width="1.8" height="6"/></g>
+        <use href="#gsk" transform="translate(178 116) scale(.8)"/><use href="#gsk" transform="translate(192 116) scale(.8)"/><use href="#gsk" transform="translate(206 116) scale(.8)"/><use href="#gsk" transform="translate(220 116) scale(.8)"/>
+        <use href="#gsk" transform="translate(160 132) scale(1.15)"/><use href="#gsk" transform="translate(186 132) scale(1.15)"/><use href="#gsk" transform="translate(214 132) scale(1.15)"/><use href="#gsk" transform="translate(240 132) scale(1.15)"/>
+        <use href="#gsk" transform="translate(150 152) scale(1.5)"/><use href="#gsk" transform="translate(250 154) scale(1.5)"/></g>
+        <g transform="translate(205 128)"><circle r="7" fill="#f0cf86" opacity=".35"/><circle r="4" fill="none" stroke="#ffd36b" stroke-width="1.2"/></g>
+        <ellipse cx="200" cy="196" rx="38" ry="12" fill="#f2c14e" opacity=".22"/><ellipse cx="200" cy="196" rx="22" ry="6" fill="none" stroke="#ffe08a" stroke-width="2" opacity=".8"/>
+        <g transform="translate(200 192)"><path d="M-14 -4L-10 -34H10L14 -4Z" fill="#7a1e24"/><circle cy="-40" r="8" fill="#4a3a6a"/><path d="M-12 -42L0 -62L12 -42Z" fill="#3a2a54"/></g>
+        <line x1="200" y1="150" x2="200" y2="132" stroke="#ffd36b" stroke-width="2.5" stroke-linecap="round"/>
+      </svg></span>
+      <span class="body">
+        <h2>Grimhall</h2>
+        <p>Hold the line as skeleton ranks march up a torch-lit crypt to the music. Pick a hero, grab rune buffs and themed upgrades, and break each boss.</p>
+        <span class="tags"><span>Game</span><span>5 heroes</span><span>4 worlds and bosses</span><span>Phone or keyboard</span></span>
+        <span class="go">Play Grimhall →</span>
       </span>
     </a>
   </div>

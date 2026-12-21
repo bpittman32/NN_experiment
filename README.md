@@ -1,8 +1,8 @@
 # Neural network experiments
 
-Small neural networks learning to drive, sweep mines, land on eight worlds, fight as a squad and grow self-repairing pictures, live in the browser.
+Small neural networks learning to drive, sweep mines, land on eight worlds, fight as a squad and grow self-repairing pictures, live in the browser, plus the game Grimhall.
 
-**Open:** https://bpittman32.github.io/NN_experiment/ (pick an experiment). On a phone or tablet, use Share → Add to Home Screen for an app icon.
+**Open:** https://bpittman32.github.io/NN_experiment/ (pick an experiment or game). On a phone or tablet, use Share → Add to Home Screen for an app icon.
 
 ## Race Lab (`race/`)
 Cars that see only distance "eye" rays, plus speed, turn rate and sideways slip, learn to drive by evolution.
@@ -65,3 +65,9 @@ Neural cellular automata, after Mordvintsev et al., "Growing Neural Cellular Aut
 - **Brain:** 48 senses per cell (each channel plus its left-right and up-down change) → 64 hidden → 16 changes, about 4,000 weights. Random half of cells update each tick.
 - **Playing:** runs the trained brain in plain JavaScript, so it works on a phone without TensorFlow. Drag across the dish to cut, regrow from seed, 1×/2×/4× speed, small/medium/large cuts.
 - **Brain tab:** copy, download, paste or load a brain to move it from the PC to a phone.
+
+## Grimhall (`grimhall/`)
+A 3D hallway game: pick one of five heroes and hold the line as skeleton ranks march up a crypt in time with the music, through four worlds, each ending in a boss.
+- Upgrade picks from six themed schools with set bonuses, rune gates, a shop between worlds, and glowing floor pads that give short buffs.
+- Plays on a phone (drag) or a keyboard (←/→ or A/D, Space for the hero's skill). Settings include auto-aim (off by default).
+- Built with three.js; characters and dungeon pieces by Kay Lousberg (KayKit, CC0). Files: `grimhall/index.html` with `charkit.js`, `pack.json` (characters and animations), `dungeon.json` (dungeon pieces) and `lib/` (three.js r128 and add-ons).
