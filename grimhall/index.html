@@ -140,7 +140,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.4.3</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.4.4</p>
 </div>
 
 <style>
@@ -1871,7 +1871,7 @@ function stepParts(list,mesh,dt,lit){var sc0=live()&&!paused?scroll*scrollMul:0;
 var lastT=performance.now(),perfAcc=0,perfN=0,goodWin=0,pxrMax=pxr;
 /* low quality: only the hero and boss cast real shadows (castShadow is per object, so no shader rebuilds) */
 function setCasters(){var keep=function(o){return (heroActor&&o===heroActor.body)||(boss&&o===boss.a.body)};scene.traverse(function(o){if(o.isSkinnedMesh&&o.name!=='glow')o.castShadow=FX.shadows||keep(o)});for(var k in actorPool)actorPool[k].forEach(function(a){if(a.body)a.body.castShadow=FX.shadows})}
-var ecoSkip=0;function frame(now){requestAnimationFrame(frame);if(prefs.eco&&now-lastT<30)return;var dt=Math.min(0.05,(now-lastT)/1000);lastT=now;
+var ecoSkip=0;function frame(now){requestAnimationFrame(frame);if((prefs.eco||!live()||paused)&&now-lastT<30)return;var dt=Math.min(0.05,(now-lastT)/1000);lastT=now;
   if(P)condUpdate(dt);var n=dt>0.025?2:1;for(var i=0;i<n;i++)step(dt/n);
   if(P&&live())hud();renderFrame(dt);
   if(live()&&!paused){perfAcc+=dt;perfN++;if(perfAcc>2){var avg=perfAcc/perfN;perfAcc=0;perfN=0;
