@@ -137,7 +137,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.2.3</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.2.4</p>
 </div>
 
 <style>
@@ -1165,13 +1165,20 @@ function spawnPad(){if(!padGeo){padGeo=new THREE.PlaneGeometry(1.8,1.8);padGeo.r
   var keys=Object.keys(PADS);if(P.hp>=S.maxHp*0.9)keys=keys.filter(function(k){return k!=='mend'});var k=keys[Math.random()*keys.length|0],m=padMat(k);
   var g=new THREE.Group(),d=new THREE.Mesh(padGeo,m.disc),bm=new THREE.Mesh(beamGeo2,m.beam),pl=new THREE.Mesh(poolGeo,m.pool);d.position.y=0.1;d.renderOrder=3;pl.position.y=0.06;pl.renderOrder=2;g.add(pl);g.add(d);g.add(bm);var it=itemMesh(PADITEM[k],k==='volley'?0.9:0.62,PADS[k].col);if(it){it.position.y=1.2;if(k==='volley')it.rotation.z=0.5;g.add(it)}
   var x=LANES[Math.random()*LANES.length|0];g.position.set(x,0,-26);scene.add(g);pads.push({k:k,x:x,z:-26,g:g,d:d,bm:bm,pl:pl,it:it})}
-function padsTick(dt,sp){lootTick(dt,sp);if(phase==='combat'&&t<40&&t>3){padT-=dt*(cond.sprint?1.7:1);if(padT<=0){padT=11+Math.random()*5;spawnPad()}}
+/* a fallen veteran sometimes leaves a potion in its lane: run through it to drink */
+var potions=[];
+var potMat=null;function dropPotion(x,z){var g=itemGeo('i_Potion1_Filled',0.75);if(!g)return;if(!potMat)potMat=new THREE.MeshLambertMaterial({vertexColors:true,color:0xff4a3a,emissive:0x5a0c08});var m=new THREE.Mesh(g,potMat);m.position.set(x,0.9,z);scene.add(m);potions.push({m:m,x:x,z:z,t:0})}
+function potionTick(dt,sp){for(var i=potions.length-1;i>=0;i--){var q=potions[i];q.t+=dt;q.z+=sp*dt;q.m.position.set(q.x,0.9+0.12*Math.sin(q.t*4),q.z);q.m.rotation.y+=dt*2.5;
+    if(q.z>-0.7&&q.z<0.7&&Math.abs(q.x-P.x)<0.9){var amt=Math.round(S.maxHp*0.15);heal(amt);pop('+'+amt+' health','#ff8a8a');SFX.buy();burst(sparks,400,q.x,1,q.z,12,[0xff7a7a,0xffffff],{speed:3,up:2.5,life:0.45,size:0.07,grav:5});scene.remove(q.m);potions.splice(i,1);hud();continue}
+    if(q.z>6){scene.remove(q.m);potions.splice(i,1)}}}
+function clearPotions(){potions.forEach(function(q){scene.remove(q.m)});potions=[]}
+function padsTick(dt,sp){lootTick(dt,sp);potionTick(dt,sp);if(phase==='combat'&&t<40&&t>3){padT-=dt*(cond.sprint?1.7:1);if(padT<=0){padT=11+Math.random()*5;spawnPad()}}
   for(var i=pads.length-1;i>=0;i--){var p=pads[i];p.z+=sp*dt;p.g.position.z=p.z;var ph=cond.beat%1,pu=1+0.12*Math.exp(-ph*5);p.d.scale.set(pu,1,pu);p.d.rotation.y+=dt*0.8;if(p.it){p.it.rotation.y+=dt*2.2;p.it.position.y=1.2+0.12*Math.sin(t*3+p.x)}p.bm.rotation.y=Math.atan2(cam.position.x-p.x,cam.position.z-p.z);var fl=Math.exp(-ph*4);p.bm.material.opacity=0.38+0.17*fl;p.pl.material.opacity=0.55+0.2*fl;p.pl.scale.setScalar(0.92+0.1*fl);
     if(Math.abs(p.z)<0.7&&Math.abs(p.x-P.x)<0.85&&live()){takePad(p.k);burst(sparks,400,p.x,0.4,0,16,[new THREE.Color(PADS[p.k].col).getHex(),0xffffff],{speed:3,up:4,life:0.6,size:0.1,grav:6});scene.remove(p.g);pads.splice(i,1);continue}
     if(p.z>3||(!live()&&phase!=='pick')){scene.remove(p.g);pads.splice(i,1)}}
   for(var kk in pb)if(kk!=='ward'&&pb[kk]>0)pb[kk]=Math.max(0,pb[kk]-dt)}
 function takePad(k){var D=PADS[k];if(D.t)pb[k]=D.t;if(k==='ward')pb.ward=3;if(k==='mend')heal(25);pop(D.name+' · '+D.txt,D.col);SFX.padUp();hud()}
-function clearPads(){clearLoot();clearHaz();pads.forEach(function(p){scene.remove(p.g)});pads=[];padT=8}
+function clearPads(){clearLoot();clearHaz();clearPotions();pads.forEach(function(p){scene.remove(p.g)});pads=[];padT=8}
 function buffsHud(){var el=$('pbuffs');if(!el)return;var h='';for(var k in pb){var v=pb[k];if(!(v>0))continue;var D=PADS[k];h+='<span style="border-color:'+D.col+';color:'+D.col+'">'+D.ic+' '+(k==='ward'?'×'+v:Math.ceil(v)+'s')+'</span>'}
   if(P&&P.shield>0)h+='<span style="border-color:#d0343e;color:#ff8a90">❤ shield '+Math.ceil(P.shield)+'</span>';if(el._h!==h){el._h=h;el.innerHTML=h;el.style.display=h?'flex':'none'}}
 
@@ -1540,7 +1547,7 @@ function onHitFx(b,e){if(S.fire){e.burn=Math.min(e.burn+S.fire,S.fire*6);e.burnT
   if(H.id==='hooded'){e.poison=Math.min(8,e.poison+1);e.poisonT=4}
   if(b.ty==='magic')explode(b.x,b.z,b.dmg,e);
   var kb=b.ty==='axe'?0.6:0.035;if(!e.isBoss&&!e.dying&&e.stopZ==null)e.z=Math.max(FAR,e.z-kb/e.d.scale*0.62)}
-function killEnemy(e,quiet){if(e.dying)return;e.dying=1.3;kills++;P.gold+=Math.round(e.d.gold*(e.elite?4:1)*(pb.magnet>0?1.5:1));if(e.elite)burst(sparks,400,e.x,1.2,e.z,18,[0xffc86a,0xffffff],{speed:4,up:3,life:0.5,size:0.08,grav:6});if(!quiet)themeOnKill(e);if(buff.rage>0)heal(3);var sc=e.d.scale/0.62;
+function killEnemy(e,quiet){if(e.dying)return;e.dying=1.3;kills++;P.gold+=Math.round(e.d.gold*(e.elite?4:1)*(pb.magnet>0?1.5:1));if(e.elite){burst(sparks,400,e.x,1.2,e.z,18,[0xffc86a,0xffffff],{speed:4,up:3,life:0.5,size:0.08,grav:6});if(!quiet&&Math.random()<0.5)dropPotion(e.x,e.z)}if(!quiet)themeOnKill(e);if(buff.rage>0)heal(3);var sc=e.d.scale/0.62;
   play(e.a,Math.random()<0.5?'Death_A':'Death_C_Skeletons',{once:true,restart:true,fade:0.08});e.a.mat.emissive.setRGB(0,0,0);
   burst(parts,PTMAX,e.x,0.7*sc,e.z,Math.round(6+sc*5),[0xe2d9c0,0xcfc4a6,0x3a2a1a],{speed:3+sc,up:3,life:0.9,size:0.07*sc+0.03,spread:0.4*sc});
   burst(parts,PTMAX,e.x,1.1*sc,e.z,1,0xf2c14e,{speed:0.6,up:5,life:0.8,size:0.16,coin:1,grav:16});
