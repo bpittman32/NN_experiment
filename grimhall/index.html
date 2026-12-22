@@ -138,7 +138,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.4</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.5</p>
 </div>
 
 <style>
@@ -1596,9 +1596,9 @@ function launchPoint(a,d,out){var b=a._lp;if(b===undefined){b=a.root.getObjectBy
   if(b){a.root.updateMatrixWorld(true);b.getWorldPosition(out);if(d.spit){out.z+=0.35*d.scale;out.y-=0.1*d.scale}}else out.set(a.root.position.x,1.1,a.root.position.z+0.6);return out}
 var _lpV=new THREE.Vector3();
 var heroDagger=false;
-function qWeapons(){if(heroDagger||!KIT)return;var g=itemGeo('i_Dagger',0.78);if(!g)return;heroDagger=true;var gd=g.clone();gd.rotateX(-Math.PI/2);
-  var pm2=projMeshes.magic,ph=projMeshes.magicHalo;pm2.geometry=gd;pm2.material=new THREE.MeshBasicMaterial({vertexColors:true,color:0xbfe6ff});
-  var gh=gd.clone();gh.scale(1.25,1.25,1.12);ph.geometry=gh;ph.material=new THREE.MeshBasicMaterial({color:0x5aa8ff,transparent:true,opacity:0.4,blending:THREE.AdditiveBlending,depthWrite:false})}
+function qWeapons(){if(heroDagger||!KIT)return;var g=itemGeo('i_Dagger',1.05);if(!g)return;heroDagger=true;var gd=g.clone();gd.rotateX(-Math.PI/2);
+  var pm2=projMeshes.magic,ph=projMeshes.magicHalo;pm2.geometry=gd;pm2.material=new THREE.MeshBasicMaterial({vertexColors:true,color:0xa8dcff});
+  var gh=gd.clone();gh.scale(1.45,1.45,1.15);ph.geometry=gh;ph.material=new THREE.MeshBasicMaterial({color:0x3f8cff,transparent:true,opacity:0.55,blending:THREE.AdditiveBlending,depthWrite:false})}
 function addProj(kind,x,z,vz,vx,y0,col){var m;
   if(kind==='arrow'){m=new THREE.Mesh(A.proj.bolt.geo,projMeshes.bolt.material);m.rotation.y=Math.PI;m.position.set(x,1.1,z);SFX.arrow()}
   else if(kind==='axe'||kind==='bigaxe'){var big=kind==='bigaxe';m=new THREE.Group();var am=new THREE.Mesh(A.proj.boneAxe.geo,projMats.boneAxe);am.rotation.y=Math.PI;m.add(am);m.scale.setScalar(big?1.5:1.05);m.position.set(x,big?1.4:1.15,z);m.userData.spin=1;SFX.bossAxe()}
