@@ -138,7 +138,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.0</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.1</p>
 </div>
 
 <style>
@@ -1199,7 +1199,7 @@ var P,S,H,heroActor=null,phase='title',areaI=0,lvlI=0,t=0,nextPick=15,spawnT=0,e
 var shake=0,hurtA=0,flashA=0,goldShown=0,fireT=0,scroll=1.3,scrollMul=1,buff={invuln:0,wall:0,rage:0};
 var best={area:0,kills:0};try{var b0=JSON.parse(localStorage.getItem('grimhall_best2')||'null');if(b0)best=b0}catch(e){}
 function saveBest(){try{localStorage.setItem('grimhall_best2',JSON.stringify(best))}catch(e){}}
-function showBest(){$('best').textContent=best.kills?('Best run: reached '+(best.area>=AREAS.length?'victory':AREAS[Math.min(AREAS.length-1,best.area)].name)+', '+best.kills+' kills'+(best.hero?' as '+best.hero:'')):''}
+function showBest(){$('best').textContent=best.kills?('Best run: reached '+(best.depth?'depth '+(best.depth+1):best.area>=AREAS.length?'victory':AREAS[Math.min(AREAS.length-1,best.area)].name)+', '+best.kills+' kills'+(best.hero?' as '+best.hero:'')):''}
 showBest();
 function freshStats(h){return{nPick:0,dmg:h.attack.dmg,rate:1,pierce:h.attack.pierce,spread:0,burst:0,silver:0,fire:0,size:1,dmgMul:1,move:1,maxHp:h.hp,armor:h.armor,weight:0,skillCd:h.skill.cd,th:{},burnMul:1,burnAmp:0,pyreBoom:0,chill:0,chillAmp:0,freezeCh:0,arc:0,arcJumps:1,arcMul:0.6,crit:0,critMul:2,vamp:0,killHeal:0,hunger:0,block:0,dodge:0}}
 function totalWeight(){return Math.max(0,S.weight)*(H.id==='knight'?0.5:1)}
@@ -1323,7 +1323,7 @@ function bossDown(){runStat.bosses++;
   shake=Math.max(shake,0.6);flashA=0.7;SFX.bossDie();
   b.dying=1.6;play(b.a,'Death_C_Skeletons',{once:true,restart:true});dyingBoss=b;boss=null;show('bossw',false);
   enemies.forEach(function(e){if(!e.dying)killEnemy(e,true)});projs.forEach(function(p){scene.remove(p.m)});projs=[];
-  best.area=Math.max(best.area,areaI+1);best.kills=Math.max(best.kills,kills);best.hero=H.name;saveBest();
+  best.area=Math.max(best.area,areaI+1);best.depth=Math.max(best.depth||0,depth);best.kills=Math.max(best.kills,kills);best.hero=H.name;saveBest();
   phase='bossdead';t=0;play(heroActor,'Cheer',{part:'upper',once:true,restart:true});heroActor._upperT=1.7;
   if(areaI===AREAS.length-1){flash(b.b.name+' falls','',2000);return}
   flash('Boss slain','+'+reward+' gold',1800);
@@ -1555,7 +1555,7 @@ function killEnemy(e,quiet){if(e.dying)return;e.dying=1.3;kills++;P.gold+=Math.r
   burst(parts,PTMAX,e.x,1.1*sc,e.z,1,0xf2c14e,{speed:0.6,up:5,life:0.8,size:0.16,coin:1,grav:16});
   if(!quiet){SFX.kill(sc>1.4);SFX.coin()}}
 function hurt(e,d,kind){if(e.dying)return;if(e.guarded)d*=0.35;e.hp-=d;dmgNum(e,d,kind||'n');if(kind!=='burn'&&kind!=='poison'&&e.flash<=-0.06)e.flash=0.08;if(e.hp<=0)killEnemy(e)}
-function bossEnrage(b){b.enraged=1;b.a.root.scale.multiplyScalar(1.08);shake=Math.max(shake,0.7);SFX.gate();b.pause=Math.max(b.pause||0,0.9);b.atkT=Math.min(b.atkT,0.9);
+function bossEnrage(b){b.enraged=1;b.a.root.scale.multiplyScalar(1.08);shake=Math.max(shake,0.7);SFX.roar();b.pause=Math.max(b.pause||0,0.9);b.atkT=Math.min(b.atkT,0.9);
   var gc=b.b.glow||b.b.spell||0xff5030;burst(sparks,400,b.x,2.4*b.b.scale/1.9,b.z,36,[gc,0xffffff],{speed:7,up:5,life:0.8,size:0.12,grav:5});burst(parts,PTMAX,b.x,0.3,b.z,20,0x3a3038,{speed:5,up:2,life:0.7,size:0.16})}
 function hurtBoss(d,kind){if(!boss||!boss.arrived)return;boss.hp-=d;dmgNum(boss,d,kind||'n');if(!boss.enraged&&boss.hp>0&&boss.hp<boss.max*0.5)bossEnrage(boss);if(kind!=='burn'&&kind!=='poison'&&boss.flash<=-0.1)boss.flash=0.06;if(boss.hp<=0)bossDown()}
 function damagePlayer(d){if(buff.invuln>0||devGod)return;d=defend(d);if(!(d>0)){hud();return}P.hp-=d*10/(10+S.armor);hurtA=0.85;shake=Math.max(shake,0.3);SFX.hurt();if(P.hp<=0){P.hp=0;hud();endRun(false)}}
