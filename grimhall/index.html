@@ -137,7 +137,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.2.5</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.2.6</p>
 </div>
 
 <style>
@@ -1211,7 +1211,7 @@ function heal(n){var over=P.hp+n-S.maxHp;P.hp=Math.min(S.maxHp,P.hp+n);if(S.bloo
 function live(){return phase==='combat'||phase==='boss'||phase==='gate'||phase==='bossdead'}
 
 /* ================= HUD ================= */
-var msgT=0,skillWasReady=true;
+var msgT=0,msgFix=0,skillWasReady=true;
 function belowHud(el,gap){var h=$('hud');el.style.top=(h.classList.contains('hide')?60:h.getBoundingClientRect().bottom+gap)+'px'}
 function flash(big,small,ms){var m=$('msg');belowHud(m,10);m.textContent='';m.appendChild(document.createTextNode(big));if(small){var e=document.createElement('small');e.textContent=small;m.appendChild(e)}m.style.opacity=1;msgT=ms||1800}
 function hud(){
@@ -1293,10 +1293,10 @@ function levelDone(){if(lvlI<2){phase='gate';show('pickbar',false);spawnGate()}}
 var runStat={time:0,bosses:0,gold:0};
 /* falling hazards in the deep halls: a shadow spreads on the floor, then an urn, a chandelier or a heap of gold
    comes down in that lane. Step out of the shadow. */
-var HAZ={4:{m:'r_Pot1',s:0.85},5:{m:'p_Chandelier',s:0.95},6:{m:'i_Gold_Ingots',s:1.5}},hazards=[],hazT=9,hazGeo={},hazShadowMat=null,hazItemMat=null,hazShadowGeo=null;
+var HAZ={1:{m:'p_Chandelier',s:0.9},2:{m:'p_Chandelier',s:0.95},3:{m:'p_Chandelier',s:1.05},4:{m:'r_Pot1',s:0.85},5:{m:'p_Chandelier',s:0.95},6:{m:'i_Gold_Ingots',s:1.5}},hazards=[],hazT=9,hazGeo={},hazShadowMat=null,hazItemMat=null,hazShadowGeo=null;
 function hazModel(ai){var H2=HAZ[ai];if(!H2||!KIT||!KIT[H2.m])return null;var key=ai;if(!hazGeo[key]){var g=kitGeo(H2.m,'s');if(!g)return null;g=g.clone();var bb=KIT[H2.m].bb;
     g.translate(-(bb[0][0]+bb[1][0])/2,-bb[0][1],-(bb[0][2]+bb[1][2])/2);g.scale(H2.s,H2.s,H2.s);hazGeo[key]=g}
-  var mat;if(H2.m.charAt(0)==='i'){if(!hazItemMat){hazItemMat=new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x2a2418});hazItemMat.color.setRGB(1.3,1.3,1.3)}mat=hazItemMat}else mat=ruinsMat;
+  var mat;if(H2.m.charAt(0)==='i'||!AREAS[areaI].kit){if(!hazItemMat){hazItemMat=new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x2a2418});hazItemMat.color.setRGB(1.3,1.3,1.3)}mat=hazItemMat}else mat=ruinsMat;
   var m=new THREE.Mesh(hazGeo[key],mat);m.castShadow=false;return m}
 function hazSpawn(){var mdl=hazModel(areaI);if(!mdl)return;if(!hazShadowMat){hazShadowMat=new THREE.MeshBasicMaterial({map:canvasTex(64,64,function(x,w,h){var g=x.createRadialGradient(32,32,2,32,32,32);g.addColorStop(0,'rgba(0,0,0,0.85)');g.addColorStop(0.6,'rgba(0,0,0,0.5)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64)}),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
     hazShadowGeo=new THREE.PlaneGeometry(1,1);hazShadowGeo.rotateX(-Math.PI/2)}
@@ -1305,14 +1305,14 @@ function hazSpawn(){var mdl=hazModel(areaI);if(!mdl)return;if(!hazShadowMat){haz
 function scrollNow(){return Math.max(2,lastSp||6)}
 var lastSp=6;
 function hazTick(dt,sp){lastSp=sp;
-  if(phase==='combat'&&areaI>=4&&HAZ[areaI]&&t>6&&t<38){hazT-=dt;if(hazT<=0){hazT=6.5+Math.random()*3.5-Math.min(1.5,(press.d-1)*2);hazSpawn()}}
+  if(phase==='combat'&&areaI>=1&&HAZ[areaI]&&t>6&&t<38){hazT-=dt;if(hazT<=0){hazT=6.5+Math.random()*3.5-Math.min(1.5,(press.d-1)*2);hazSpawn()}}
   for(var i=hazards.length-1;i>=0;i--){var hz=hazards[i];hz.t+=dt;hz.z+=sp*dt;var k=Math.min(1,hz.t/hz.fall);
     hz.sh.position.set(hz.x,0.06,hz.z);var ss=0.4+1.5*k;hz.sh.scale.set(ss,1,ss);
     if(!hz.landed){var y=9*(1-k*k);hz.m.position.set(hz.x,y,hz.z);hz.m.rotation.y+=hz.spin*dt;
       if(k>=1){hz.landed=true;hz.sh.visible=false;hz.m.position.y=0;shake=Math.max(shake,0.28);SFX.block();
         burst(parts,PTMAX,hz.x,0.3,hz.z,16,areaI===6?[0xf2c14e,0xffe28a]:[0x8a8070,0x5c564c],{speed:4,up:3,life:0.6,size:0.12});
 }}
-    else{hz.m.position.z=hz.z;if(!hz.hit&&hz.z>-0.7&&Math.abs(P.x-hz.x)<0.95){hz.hit=true;if(phase==='combat')damagePlayer(18*(1+(areaI-4)*0.3));SFX.block();shake=Math.max(shake,0.35);burst(parts,PTMAX,hz.x,0.6,hz.z,18,areaI===6?[0xf2c14e,0xffe28a]:[0x8a8070,0x5c564c],{speed:5,up:3,life:0.6,size:0.12});hz.m.visible=false}}
+    else{hz.m.position.z=hz.z;if(!hz.hit&&hz.z>-0.7&&Math.abs(P.x-hz.x)<0.95){hz.hit=true;if(phase==='combat')damagePlayer(10+6*areaI);SFX.block();shake=Math.max(shake,0.35);burst(parts,PTMAX,hz.x,0.6,hz.z,18,areaI===6?[0xf2c14e,0xffe28a]:[0x8a8070,0x5c564c],{speed:5,up:3,life:0.6,size:0.12});hz.m.visible=false}}
     if(hz.z>7){scene.remove(hz.m);scene.remove(hz.sh);hazards.splice(i,1)}}}
 function clearHaz(){hazards.forEach(function(h){scene.remove(h.m);scene.remove(h.sh)});hazards=[];hazT=9}
 function bossDown(){runStat.bosses++;
@@ -1810,7 +1810,7 @@ function renderFrame(dt){if(P)cinematic(dt);blobsTick();
   if(wallFx&&wallFx.visible){wallFx.material.opacity=Math.min(1,buff.wall*2)*(0.75+Math.sin(now*0.02)*0.15)}
   if(hurtA>0)hurtA=Math.max(0,hurtA-dt*2.2);$('hurt').style.opacity=hurtA;
   if(flashA>0)flashA=Math.max(0,flashA-dt*2.5);$('flashw').style.opacity=flashA*0.6;
-  if(msgT>0){msgT-=dt*1000;if(msgT<=0)$('msg').style.opacity=0}
+  if(msgT>0){msgT-=dt*1000;if(msgT<=0)$('msg').style.opacity=0;else if((msgFix=(msgFix+1)%10)===0)belowHud($('msg'),10)}
   renderOut();updateNums(simDt);
 }
 var counts={};
