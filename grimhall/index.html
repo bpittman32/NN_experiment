@@ -137,7 +137,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.2.2</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.2.3</p>
 </div>
 
 <style>
@@ -1681,7 +1681,9 @@ function step(dt){
   if(!live()||paused)return;t+=dt;runStat.time+=dt;
   if(phase==='combat'){spawnTick(dt);if(t>=nextPick&&nextPick<=30){nextPick+=15;openPick();return}
     if(t>40){for(var ei=0;ei<enemies.length;ei++)if(enemies[ei].shotsLeft>0)enemies[ei].shotsLeft=0;if(enemies.every(function(e){return e.dying}))levelDone()}}
-  if(phase==='bossdead'&&t>1.8){if(areaI===AREAS.length-1){endRun(true);return}openShop();return}
+  if(phase==='bossdead'&&areaI===AREAS.length-1){if(t<4.2&&Math.floor(t*7)!==Math.floor((t-dt)*7)){for(var gi=0;gi<2;gi++)burst(parts,PTMAX,(Math.random()*2-1)*HALF,5.5+Math.random()*1.5,-4-Math.random()*14,10,[0xf2c14e,0xffe28a,0xd9a82e],{speed:2,up:0.5,life:1.6,size:0.13,coin:1,grav:9});if(Math.random()<0.35)SFX.coin&&SFX.coin()}
+    if(t>4.4){endRun(true);return}}
+  else if(phase==='bossdead'&&t>1.8){openShop();return}
   var kx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);if(kx)P.tx=Math.max(-3.5,Math.min(3.5,P.x+kx*0.6));
   var mv=moveSpeed()*dt,dx=P.tx-P.x;P.x+=Math.abs(dx)<mv?dx:Math.sign(dx)*mv;
   if(kx===0&&!drag&&keys._wasKey){P.tx=P.x}keys._wasKey=!!kx;
