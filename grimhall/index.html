@@ -133,11 +133,24 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.0.0</p>
 </div>
 
 <style>
 #select{position:fixed;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 14px calc(env(safe-area-inset-bottom) + 16px);background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.85) 26%)}
 #selTop{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 14px);text-align:center;font:700 22px Georgia,serif;letter-spacing:.08em;text-shadow:0 2px 6px #000;pointer-events:none}
+#devBtn{background:none;border:1px dashed #6a5640;color:#b9a27d;font:600 12px Georgia,serif;padding:6px 12px;min-height:34px;border-radius:8px;opacity:.8}
+#devPanel{position:fixed;inset:0;z-index:12;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+#devPanel.hide{display:none}
+.dvbox{background:#1d140d;border:1px solid #6a5640;border-radius:12px;padding:16px;width:100%;max-width:420px;color:#f0e4cc;font:14px Georgia,serif;max-height:100%;overflow:auto}
+.dvbox h3{margin:0 0 10px;font-size:18px;letter-spacing:.06em}
+.dvrow{margin:8px 0}.dvrow>span{display:block;font-size:12px;opacity:.75;margin-bottom:4px}
+.dvopts{display:flex;flex-wrap:wrap;gap:6px}
+.dvopts button{background:#2b1f15;color:#f0e4cc;border:1px solid #6a5640;border-radius:8px;padding:8px 10px;min-height:40px;font:13px Georgia,serif}
+.dvopts button.on{background:linear-gradient(#f3d58a,#c9973f);color:#1a120b}
+.dvchk{display:flex;align-items:center;gap:8px;margin:10px 0;min-height:32px}.dvchk input{width:20px;height:20px}
+.dvbtns{display:flex;gap:10px;margin-top:12px}.dvbtns button{flex:1;min-height:44px;border-radius:8px;font:700 15px Georgia,serif;border:1px solid #6a5640;background:#2b1f15;color:#f0e4cc}
+#dvGo{background:linear-gradient(#f3d58a,#c9973f)!important;color:#1a120b!important}
 #selRow{display:flex;align-items:flex-end;gap:12px;width:100%;max-width:560px}
 #selRow button.arrow{padding:10px 14px;font-size:18px;flex:none}
 #selCard{flex:1;background:var(--panel);border:2px solid var(--gold);border-radius:12px;padding:12px 16px;text-align:left}
@@ -150,9 +163,18 @@ body.pz #hud,body.pz #skill{visibility:hidden}
 @media (min-aspect-ratio:21/20){#select{left:auto;right:3vw;top:50%;bottom:auto;transform:translateY(-50%);width:min(430px,44vw);padding:0;background:none}#selTop{left:0;right:auto;width:62vw}}
 </style>
 <div id="selTop" class="hide">CHOOSE YOUR HERO</div>
+<div id="devPanel" class="hide"><div class="dvbox">
+  <h3>Dev start</h3>
+  <div class="dvrow"><span>World</span><div id="dvWorld" class="dvopts"></div></div>
+  <div class="dvrow"><span>Stage</span><div id="dvStage" class="dvopts"></div></div>
+  <label class="dvchk"><input type="checkbox" id="dvCatch" checked> Catch-up upgrades and gold</label>
+  <label class="dvchk"><input type="checkbox" id="dvGod"> Can't die</label>
+  <div class="dvbtns"><button id="dvGo" type="button">Start</button><button id="dvClose" type="button">Close</button></div>
+</div></div>
 <div id="select" class="hide">
   <div id="selRow"><button class="arrow" id="selPrev">◀</button><div id="selCard"></div><button class="arrow" id="selNext">▶</button></div>
   <button id="selGo">Enter the hall</button>
+  <button id="devBtn" type="button">Dev: start anywhere</button>
   <div id="selHint"><kbd>←</kbd> <kbd>→</kbd> browse · <kbd>Space</kbd> choose</div>
 </div>
 
@@ -1037,15 +1059,24 @@ function drawSelect(){var h=HEROES[selI],c=$('selCard');c.textContent='';
 function describeAttack(h){var a=h.attack;return{bolt:'Fast crossbow bolts.',dagger:'Thrown daggers in pairs that pass through an enemy.',magic:'Slower magic bolts that explode on impact.',slash:'Wide sword-slash waves that cut through three enemies but fade at mid range.',axe:'Slow, heavy spinning axes.'}[a.type]+' '+a.dmg+' damage, '+a.rate+' per second.'}
 function selMove(d){selI=(selI+d+HEROES.length)%HEROES.length;drawSelect();SFX.pick()}
 $('selPrev').addEventListener('click',function(){selMove(-1)});$('selNext').addEventListener('click',function(){selMove(1)});
-$('selGo').addEventListener('click',function(){newRun()});if(touchFirst)show('selHint',false);
+$('selGo').addEventListener('click',function(){devGod=false;newRun()});
+/* dev start: jump to any world and stage, optionally with catch-up upgrades and invulnerability */
+var devGod=false,dvW=0,dvS=0;
+function dvDraw(){var w=$('dvWorld'),st=$('dvStage');w.innerHTML='';st.innerHTML='';
+  AREAS.forEach(function(a,i){var b=document.createElement('button');b.type='button';b.textContent=(i+1)+'. '+a.name;b.className=i===dvW?'on':'';b.onclick=function(){dvW=i;dvDraw()};w.appendChild(b)});
+  ['Level 1','Level 2','Boss'].forEach(function(n,i){var b=document.createElement('button');b.type='button';b.textContent=n;b.className=i===dvS?'on':'';b.onclick=function(){dvS=i;dvDraw()};st.appendChild(b)})}
+$('devBtn').addEventListener('click',function(){dvDraw();show('devPanel',true)});
+$('dvClose').addEventListener('click',function(){show('devPanel',false)});
+$('dvGo').addEventListener('click',function(){show('devPanel',false);devGod=$('dvGod').checked;newRun({area:dvW,lvl:dvS,catchUp:$('dvCatch').checked})});if(touchFirst)show('selHint',false);
 
 /* ================= run flow ================= */
-function newRun(){
+function newRun(dev){
   audioInit();prefs.hero=selI;savePrefs();H=HEROES[selI];
   show('select',false);show('selTop',false);selActors.forEach(function(a){a.root.visible=false});
   if(heroActor){scene.remove(heroActor.root);heroActor=null}heroActor=makeActor('hero_'+H.id,'anims_hero');heroActor.root.scale.setScalar(0.72);heroActor.root.rotation.y=Math.PI;scene.add(heroActor.root);
   play(heroActor,'Running_A',{part:'lower'});play(heroActor,H.shootClip,{part:'upper'});
   P={x:0,tx:0,hp:H.hp,gold:0,rerolls:2};scrollMul=1;S=freshStats(H);areaI=0;lvlI=0;kills=0;shots=0;skillT=S.skillCd;goldShown=-1;buff={invuln:0,wall:0,rage:0};pb={fury:0,edge:0,volley:0,magnet:0,ward:0};P.shield=0;vampPool=0;clearPads();setTimeout(themesHud,0);
+  if(dev){areaI=dev.area;lvlI=dev.lvl;if(dev.catchUp){var steps=areaI*6+lvlI*2;for(var ci=0;ci<steps;ci++)takePick(drawPicks()[0]);P.gold+=areaI*150;P.hp=S.maxHp}}
   clearField();theme();startLevel();
   $('skn').textContent=H.skill.name.toUpperCase();$('skill').querySelector('kbd').classList.toggle('hide',touchFirst);
   show('over',false);show('hud',true);show('skill',true);show('keys',!touchFirst);
@@ -1273,7 +1304,7 @@ function killEnemy(e,quiet){if(e.dying)return;e.dying=1.3;kills++;P.gold+=Math.r
   if(!quiet){SFX.kill(sc>1.4);SFX.coin()}}
 function hurt(e,d,kind){if(e.dying)return;if(e.guarded)d*=0.35;e.hp-=d;dmgNum(e,d,kind||'n');if(kind!=='burn'&&kind!=='poison'&&e.flash<=-0.06)e.flash=0.08;if(e.hp<=0)killEnemy(e)}
 function hurtBoss(d,kind){if(!boss||!boss.arrived)return;boss.hp-=d;dmgNum(boss,d,kind||'n');if(kind!=='burn'&&kind!=='poison'&&boss.flash<=-0.1)boss.flash=0.06;if(boss.hp<=0)bossDown()}
-function damagePlayer(d){if(buff.invuln>0)return;d=defend(d);if(!(d>0)){hud();return}P.hp-=d*10/(10+S.armor);hurtA=0.85;shake=Math.max(shake,0.3);SFX.hurt();if(P.hp<=0){P.hp=0;hud();endRun(false)}}
+function damagePlayer(d){if(buff.invuln>0||devGod)return;d=defend(d);if(!(d>0)){hud();return}P.hp-=d*10/(10+S.armor);hurtA=0.85;shake=Math.max(shake,0.3);SFX.hurt();if(P.hp<=0){P.hp=0;hud();endRun(false)}}
 function addProj(kind,x,z,vz,vx,y0){var m;
   if(kind==='arrow'){m=new THREE.Mesh(A.proj.bolt.geo,projMeshes.bolt.material);m.rotation.y=Math.PI;m.position.set(x,1.1,z);SFX.arrow()}
   else if(kind==='axe'||kind==='bigaxe'){var big=kind==='bigaxe';m=new THREE.Group();var am=new THREE.Mesh(A.proj.boneAxe.geo,projMats.boneAxe);am.rotation.y=Math.PI;m.add(am);m.scale.setScalar(big?1.5:1.05);m.position.set(x,big?1.4:1.15,z);m.userData.spin=1;SFX.bossAxe()}
