@@ -67,7 +67,7 @@ Neural cellular automata, after Mordvintsev et al., "Growing Neural Cellular Aut
 - **Brain tab:** copy, download, paste or load a brain to move it from the PC to a phone.
 
 ## Grimhall (`grimhall/`)
-A 3D hallway game: pick one of five heroes and hold the line as skeleton ranks march up a crypt in time with the music, through four worlds, each ending in a boss.
+A 3D hallway game: pick one of five heroes and hold the line as skeletons, then monsters, march up the hall in time with the music, through seven worlds (four crypts, then the Overgrown Ruins, the Haunted Sanctum and the Dragon's Hoard), each ending in a boss.
 - Upgrade picks from six themed schools with set bonuses, rune gates, a shop between worlds, and glowing floor pads that give short buffs.
 - Plays on a phone (drag) or a keyboard (←/→ or A/D, Space for the hero's skill). Settings include auto-aim (off by default).
-- Built with three.js; characters and dungeon pieces by Kay Lousberg (KayKit, CC0). Files: `grimhall/index.html` with `charkit.js`, `pack.json` (characters and animations), `dungeon.json` (dungeon pieces) and `lib/` (three.js r128 and add-ons).
+- Built with three.js; characters and dungeon pieces by Kay Lousberg (KayKit, CC0). Files: `grimhall/index.html` with `charkit.js`, `pack.json` (characters and animations), `dungeon.json` (dungeon pieces), `monsters/` and `kit.json` (Quaternius monsters, Ultimate Modular Ruins, Fantasy Props MegaKit and Ultimate RPG Items, CC0) and `lib/` (three.js r128 and add-ons).
