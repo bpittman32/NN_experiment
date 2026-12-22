@@ -140,7 +140,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.4.2</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.4.3</p>
 </div>
 
 <style>
@@ -1497,7 +1497,7 @@ function markCard(){cardList.forEach(function(b,i){b.classList.toggle('sel',i===
 function openShop(){inputLock=performance.now()+400;phase='shop';clearField();var a=SHOP.slice(),items=[];for(var k=0;k<4;k++)items.push(a.splice(Math.random()*a.length|0,1)[0]);
   $('shopname').textContent='Shop · leaving '+AREAS[areaI].name;
   function draw(){$('shopgold').textContent='You have '+P.gold+' gold · Health '+Math.ceil(P.hp)+' / '+S.maxHp;var box=$('shopcards');box.innerHTML='';
-    items.forEach(function(it,i){var b=cardEl(it,it.cost);b.disabled=P.gold<it.cost;b.onclick=function(){if(P.gold<it.cost)return;P.gold-=it.cost;it.fx(S);items.splice(i,1);SFX.buy();draw();hud()};box.appendChild(b)})}
+    items.forEach(function(it,i){var cost=Math.round(it.cost*(1+0.3*areaI)*(1+0.5*depth)/5)*5;var b=cardEl(it,cost);b.disabled=P.gold<cost;b.onclick=function(){if(P.gold<cost)return;P.gold-=cost;it.fx(S);items.splice(i,1);SFX.buy();draw();hud()};box.appendChild(b)})}
   draw();show('shop',true);show('skill',false);show('keys',false);var nxA=areaI+1;if(nxA<AREAS.length)setTimeout(function(){if(qReady)qPrewarm();if(AREAS[nxA])dgBuild(nxA)},250)}
 $('leave').addEventListener('click',function(){if(locked())return;var nxt=areaI+1>=AREAS.length?4:areaI+1;var go=function(){show('shop',false);show('skill',true);areaI=nxt;lvlI=0;theme();startLevel()};if(AREAS[nxt].kit)qEnsure($('leave'),go);else go()});
 
