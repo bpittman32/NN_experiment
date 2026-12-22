@@ -137,7 +137,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.2.4</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.2.5</p>
 </div>
 
 <style>
@@ -555,9 +555,9 @@ var BOSS=[
   {name:'The Bone Colossus',type:'warrior',attach:[['w_Skeleton_Axe','handslotr'],['w_Skeleton_Shield_Large_A','handslotl']],hp:30000,scale:2.7,r:1.9,tint:0x9a92b0,glow:0xff8a20,shot:'bigaxe',atkClip:'Throw',held:1,patterns:['aim','aim','bounce'],gap:1.6},
   {name:'The Lich',type:'mage',attach:[['w_Skeleton_Staff','handslotr']],hp:65000,scale:2.3,r:1.4,tint:0xd0c8ff,glow:0x7fe6ff,shot:'csword',spell:0x7fe6ff,atkClip:'Spellcast_Shoot',lich:1,patterns:['row','aimed','fan'],gap:2.2}
 ];BOSS[1].hold='Aim_Hold';
-BOSS.push({name:'The Mushroom King',q:'MushroomKing',hp:105000,scale:1.95,r:1.4,shot:'glob',spell:0xc6e86a,spit:1,atkClip:'Throw',patterns:['row','fan','aimed'],gap:2.0,handBone:'Index1R'},
-  {name:'The Sanctum Demon',q:'Demon',hp:165000,scale:2.1,r:1.4,shot:'daxe',atkClip:'Throw',patterns:['aimed','fan','row'],gap:1.8,handBone:'Index1R'},
-  {name:'The Hoard Dragon',q:'Dragon_Evolved',hp:260000,scale:2.5,r:1.6,shot:'breath',spit:1,atkClip:'Throw',patterns:['fan','row','aimed','fan'],gap:1.6,handBone:'Head'});
+BOSS.push({name:'The Mushroom King',q:'MushroomKing',hp:105000,scale:1.95,r:1.4,shot:'glob',spell:0xc6e86a,spit:1,atkClip:'Throw',patterns:['rain','fan','aimed','rain'],gap:2.0,handBone:'Index1R'},
+  {name:'The Sanctum Demon',q:'Demon',hp:165000,scale:2.1,r:1.4,shot:'daxe',atkClip:'Throw',patterns:['aim','bounce','aim','fan'],gap:1.8,handBone:'Index1R'},
+  {name:'The Hoard Dragon',q:'Dragon_Evolved',hp:260000,scale:2.5,r:1.6,shot:'breath',spit:1,atkClip:'Throw',patterns:['sweep','fan','aimed','sweep'],gap:1.6,handBone:'Head'});
 var AREAS=[
   {name:'The Catacombs',wall:0x8c7a66,floor:0x6e6052,fog:0x120c08,pool:['minion','minion','minion','archer']},
   {name:'The Ossuary',wall:0x7c6d63,floor:0x5f554c,fog:0x100b0a,pool:['minion','minion','warrior','archer','warrior']},
@@ -1602,8 +1602,10 @@ function addProj(kind,x,z,vz,vx,y0,col){var m;
 function bossHand(b){if(b.hand===undefined)b.hand=b.a.root.getObjectByName('handslotr')||(b.b.handBone?b.a.root.getObjectByName(b.b.handBone):null)||null;var v=new THREE.Vector3(b.x,2.4*b.b.scale/1.9,b.z+1);
   if(b.hand){b.a.root.updateMatrixWorld(true);b.hand.getWorldPosition(v)}return v}
 function bossShoot(b,pattern){var kind=b.b.shot,h=b.b.spit?launchPoint(b.a,{spit:1,scale:b.b.scale},new THREE.Vector3()):bossHand(b),spd=(9+areaI*1.2)*(kind==='bigaxe'?0.8:1),dz=Math.max(4,-h.z);
-  if(kind==='axe'||kind==='bigaxe'){ /* one axe per throw: aimed at you, or thrown wide to ricochet off a wall */
+  if(kind==='axe'||kind==='bigaxe'||(kind==='daxe'&&pattern!=='fan')){ /* one axe per throw: aimed at you, or thrown wide to ricochet off a wall */
     var vx=pattern==='bounce'?(h.x>0?-1:1)*spd*0.5:(P.x-h.x)/dz*spd;addProj(kind,h.x,h.z,spd,vx,h.y);if(b.a.held)b.a.held.visible=false;return}
+  if(pattern==='sweep'){var dir=Math.random()<0.5?-1:1,nS=9+(b.enraged?4:0);for(var j2=0;j2<nS;j2++){var tgt=dir*(-HALF+0.6+(2*HALF-1.2)*j2/(nS-1));b.volley.push({t:j2*0.09,kind:kind,spd:spd,tx:tgt})}return}
+  if(pattern==='rain'){var nR=5+(b.enraged?3:0);for(var r2=0;r2<nR;r2++){var lx=LANES[Math.random()*5|0]+(Math.random()-0.5)*0.6;b.volley.push({t:r2*0.18,kind:kind,spd:spd*0.75,tx:lx,arc:4.2})}return}
   if(pattern==='row'){var gap=Math.random()*5|0;for(var k=0;k<6;k++)if(k!==gap&&k!==gap+1)addProj(kind,-3.3+k*1.32,b.z+1.5,spd,0,h.y,b.b.spell)}
   else if(pattern==='aimed'){var n=3+Math.min(areaI,4)+(b.enraged?2:0);for(var j=0;j<n;j++)b.volley.push({t:j*0.26,kind:kind,spd:spd+2})}
   else{for(var q=-2;q<=2;q++)addProj(kind,h.x,h.z,spd*0.9,q*1.5+(P.x-h.x)/dz*spd,h.y,b.b.spell)}}
@@ -1617,7 +1619,7 @@ function bossAI(dt){
     if(-17-b.z<0.01){b.arrived=true;b.z=-17;b.pause=0.6;flash(b.b.name,AREAS[areaI].name,2400);SFX.roar();shake=Math.max(shake,0.3);bossAnim(b,b.b.hold||'Idle_Combat',{fade:0.4})}
   }else if(!fz){
     b.summonT-=dt;
-    for(var vi=b.volley.length-1;vi>=0;vi--){b.volley[vi].t-=dt;if(b.volley[vi].t<=0){var hh=b.b.spit?launchPoint(b.a,{spit:1,scale:b.b.scale},new THREE.Vector3()):bossHand(b);addProj(b.volley[vi].kind,hh.x,hh.z,b.volley[vi].spd,(P.x-hh.x)/Math.max(4,-hh.z)*b.volley[vi].spd,hh.y,b.b.spell);b.volley.splice(vi,1)}}
+    for(var vi=b.volley.length-1;vi>=0;vi--){b.volley[vi].t-=dt;if(b.volley[vi].t<=0){var hh=b.b.spit?launchPoint(b.a,{spit:1,scale:b.b.scale},new THREE.Vector3()):bossHand(b);var vv=b.volley[vi],aimX=vv.tx!=null?vv.tx:P.x;addProj(vv.kind,hh.x,hh.z,vv.spd,(aimX-hh.x)/Math.max(4,-hh.z)*vv.spd,hh.y,b.b.spell);if(vv.arc&&projs.length)projs[projs.length-1].arc=vv.arc;b.volley.splice(vi,1)}}
     if(b.throwT>0){
       /* standing still for the whole throw; release halfway through the clip */
       b.throwT-=dt*slowF;if(!b.released&&b.throwT<=b.relAt){b.released=true;bossShoot(b,b.pat)}
