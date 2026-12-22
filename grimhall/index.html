@@ -140,7 +140,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.8</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.9</p>
 </div>
 
 <style>
@@ -1490,7 +1490,7 @@ function openShop(){inputLock=performance.now()+400;phase='shop';clearField();va
   function draw(){$('shopgold').textContent='You have '+P.gold+' gold · Health '+Math.ceil(P.hp)+' / '+S.maxHp;var box=$('shopcards');box.innerHTML='';
     items.forEach(function(it,i){var b=cardEl(it,it.cost);b.disabled=P.gold<it.cost;b.onclick=function(){if(P.gold<it.cost)return;P.gold-=it.cost;it.fx(S);items.splice(i,1);SFX.buy();draw();hud()};box.appendChild(b)})}
   draw();show('shop',true);show('skill',false);show('keys',false);var nxA=areaI+1;if(nxA<AREAS.length)setTimeout(function(){if(qReady)qPrewarm();if(AREAS[nxA])dgBuild(nxA)},250)}
-$('leave').addEventListener('click',function(){if(locked())return;var go=function(){show('shop',false);show('skill',true);areaI++;lvlI=0;theme();startLevel()};if(AREAS[areaI+1]&&AREAS[areaI+1].kit)qEnsure($('leave'),go);else go()});
+$('leave').addEventListener('click',function(){if(locked())return;var nxt=areaI+1>=AREAS.length?4:areaI+1;var go=function(){show('shop',false);show('skill',true);areaI=nxt;lvlI=0;theme();startLevel()};if(AREAS[nxt].kit)qEnsure($('leave'),go);else go()});
 
 /* ================= skills ================= */
 var wallFx=null,ringFx=null,puffs=[],puffTex=canvasTex(128,128,function(g,w,h){var gr=g.createRadialGradient(64,64,4,64,64,62);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.45,'rgba(255,255,255,.6)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,w,h)});
@@ -1697,9 +1697,8 @@ $('quit').addEventListener('click',function(){paused=false;document.body.classLi
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button');if(b)b.blur()});
 var loadFailed=false;$('start').addEventListener('click',function(){if(loadFailed){location.reload();return}audioInit();openSelect()});
 $('again').addEventListener('click',openSelect);
-$('deeper').addEventListener('click',function(){if(phase!=='won')return;depth++;areaI=4;lvlI=0;P.hp=S.maxHp;heroActor._dead=false;
-  play(heroActor,'Running_A',{part:'lower'});play(heroActor,H.shootClip,{part:'upper'});clearField();clearPads();theme();show('over',false);show('hud',true);show('skill',true);show('keys',!touchFirst);
-  startLevel();condReset();mus.on=true;SFX.gate()});
+$('deeper').addEventListener('click',function(){if(phase!=='won')return;depth++;P.hp=S.maxHp;heroActor._dead=false;
+  play(heroActor,'Running_A',{part:'lower'});play(heroActor,H.shootClip,{part:'upper'});clearField();clearPads();show('over',false);show('hud',true);condReset();mus.on=true;SFX.gate();openShop()});
 
 /* ================= simulation step ================= */
 function step(dt){
