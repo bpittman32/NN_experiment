@@ -69,6 +69,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
 #pickfill{height:100%;width:0;background:var(--gold)}
 #skill{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 20px);width:84px;height:84px;border-radius:50%;padding:0;font:700 11px/1.2 Georgia,serif;color:#fff;border:2px solid #e9dcb0;background:conic-gradient(rgba(255,240,180,.85) var(--p,100%),rgba(40,30,20,.78) 0);text-shadow:0 1px 2px #000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 #skill kbd{font-size:9px}
+#skill.pop{animation:skpop .5s ease-out}@keyframes skpop{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,226,150,.9)}40%{transform:scale(1.13)}100%{transform:scale(1);box-shadow:0 0 0 22px rgba(255,226,150,0)}}
 #reroll{position:fixed;left:16px;bottom:calc(env(safe-area-inset-bottom) + 20px);padding:10px 14px}
 #keys{position:fixed;left:16px;bottom:calc(env(safe-area-inset-bottom) + 18px);font:12px Georgia,serif;color:var(--dim);text-shadow:0 1px 2px #000;pointer-events:none}
 </style>
@@ -136,7 +137,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.2.1</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.2.2</p>
 </div>
 
 <style>
@@ -749,6 +750,12 @@ var SFX={
   block:function(){if(!can('block',0.08))return;var t=AC.currentTime;tone('square',1240,1200,0.22,0.03,null,t,4000);tone('square',1873,1850,0.18,0.02,null,t,5000);noise(0.05,0.08,'highpass',3000,3000,1,null,t)},
   arrow:function(){if(!can('arrow',0.1))return;noise(0.16,0.05,'bandpass',4600,2400,8);tone('sine',2900,2200,0.13,0.008)},
   orb:function(){if(!can('orb',0.12))return;tone('sine',320,150,0.3,0.06);tone('triangle',480,220,0.26,0.025)},
+ready:function(){if(!can('ready',0.5))return;var t=AC.currentTime;tone('sine',988,988,0.22,0.03,null,t);tone('sine',1480,1480,0.3,0.022,null,t+0.07)},
+spit:function(){if(!can('spit',0.12))return;noise(0.12,0.06,'lowpass',900,300,1.2);tone('sine',260,110,0.14,0.05)},
+splat:function(){if(!can('splat',0.1))return;noise(0.2,0.07,'lowpass',1400,240,0.9);tone('sine',180,70,0.18,0.05)},
+flame:function(){if(!can('flame',0.09))return;noise(0.34,0.06,'bandpass',600,1700,1.4);noise(0.3,0.03,'lowpass',300,180,0.7)},
+conjure:function(){if(!can('conj',0.1))return;var t=AC.currentTime;tone('triangle',1320,1980,0.16,0.022,null,t);tone('sine',1760,2640,0.2,0.016,null,t+0.03);noise(0.14,0.018,'highpass',6000,6000,1)},
+whirl:function(){if(!can('whirl',0.1))return;noise(0.22,0.05,'bandpass',1800,900,5);tone('sawtooth',140,90,0.2,0.012)},
   /* a spinning axe: noise chopped by a 14 Hz flutter so it goes whum-whum-whum */
   bossAxe:function(){if(!can('baxe',0.09))return;var t=AC.currentTime,s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain(),am=AC.createGain(),l=AC.createOscillator(),lg=AC.createGain();
     s.buffer=noiseBuf;f.type='bandpass';f.frequency.setValueAtTime(700,t);f.frequency.linearRampToValueAtTime(1300,t+0.55);f.Q.value=1.4;env(g,t,0.03,0.17,0.55);
@@ -1197,7 +1204,7 @@ function heal(n){var over=P.hp+n-S.maxHp;P.hp=Math.min(S.maxHp,P.hp+n);if(S.bloo
 function live(){return phase==='combat'||phase==='boss'||phase==='gate'||phase==='bossdead'}
 
 /* ================= HUD ================= */
-var msgT=0;
+var msgT=0,skillWasReady=true;
 function belowHud(el,gap){var h=$('hud');el.style.top=(h.classList.contains('hide')?60:h.getBoundingClientRect().bottom+gap)+'px'}
 function flash(big,small,ms){var m=$('msg');belowHud(m,10);m.textContent='';m.appendChild(document.createTextNode(big));if(small){var e=document.createElement('small');e.textContent=small;m.appendChild(e)}m.style.opacity=1;msgT=ms||1800}
 function hud(){
@@ -1208,6 +1215,8 @@ function hud(){
   $('wtfx').textContent=W>0?'-'+wc.atk+'% attack · -'+wc.mv+'% move':'';$('wtfx').style.color=wc.col;
   var ar=$('arm');if(S.armor>0){ar.style.display='block';ar.innerHTML='';ar.appendChild(document.createTextNode('⛨ '+S.armor));var sm=document.createElement('small');sm.textContent='-'+Math.round((1-10/(10+S.armor))*100)+'% dmg';ar.appendChild(sm)}else ar.style.display='none';
   var p=Math.min(1,skillT/S.skillCd);$('skill').style.setProperty('--p',(p*100)+'%');$('skill').disabled=p<1;
+  /* the moment the skill is ready again: a pop and a soft chime, so you know without looking */
+  if(p>=1&&!skillWasReady&&live()&&phase!=='shop'){var sk=$('skill');sk.classList.remove('pop');void sk.offsetWidth;sk.classList.add('pop');SFX.ready()}skillWasReady=p>=1;
   if(boss)$('bosshp').style.width=Math.max(0,boss.hp/boss.max*100)+'%';
   $('pickfill').style.width=(phase==='combat'?Math.min(100,(t%15)/15*100):0)+'%';
   $('reroll').textContent='Reroll ('+P.rerolls+')';$('reroll').disabled=P.rerolls<=0;
@@ -1316,7 +1325,7 @@ function endRun(win){
   phase=win?'won':'dead';mus.on=false;show('hud',false);show('skill',false);show('reroll',false);show('gatepanel',false);show('pickbar',false);show('keys',false);clearNums();
   if(win)SFX.win();else{SFX.death();play(heroActor,'Death_A',{once:true,restart:true});heroActor._dead=true}
   if(!win){best.kills=Math.max(best.kills,kills);best.area=Math.max(best.area,areaI);saveBest()}
-  $('overt').textContent=win?'The crypt is broken':'You fell';
+  $('overt').textContent=win?'The hoard is yours':'You fell';
   $('overp').textContent=H.name+' · '+(win?'All seven areas cleared. ':'Fell in '+AREAS[areaI].name+'. ')+kills+' kills, '+P.gold+' gold left.';
   var mm=Math.floor(runStat.time/60),ss=Math.floor(runStat.time%60),rows=[['Reached',win?'Victory':AREAS[areaI].name+(phase==='dead'&&boss?' · boss':' · level '+(lvlI+1))],['Time',mm+':'+(ss<10?'0':'')+ss],['Kills',kills],['Bosses slain',runStat.bosses],['Upgrades',S.nPick||0]];
   var sch=Object.keys(S.th||{}).filter(function(k){return S.th[k]>0}).sort(function(a,b){return S.th[b]-S.th[a]}).slice(0,4);
@@ -1577,7 +1586,7 @@ function qWeapons(){if(heroDagger||!KIT)return;var g=itemGeo('i_Dagger',0.78);if
 function addProj(kind,x,z,vz,vx,y0,col){var m;
   if(kind==='arrow'){m=new THREE.Mesh(A.proj.bolt.geo,projMeshes.bolt.material);m.rotation.y=Math.PI;m.position.set(x,1.1,z);SFX.arrow()}
   else if(kind==='axe'||kind==='bigaxe'){var big=kind==='bigaxe';m=new THREE.Group();var am=new THREE.Mesh(A.proj.boneAxe.geo,projMats.boneAxe);am.rotation.y=Math.PI;m.add(am);m.scale.setScalar(big?1.5:1.05);m.position.set(x,big?1.4:1.15,z);m.userData.spin=1;SFX.bossAxe()}
-  else if(WPN[kind]&&(m=wpnMesh(kind,col))){m.position.set(x,1.05,z);if(m.userData.flame)SFX.orb();else if(m.userData.glob)SFX.orb();else SFX.arrow()}
+  else if(WPN[kind]&&(m=wpnMesh(kind,col))){m.position.set(x,1.05,z);if(m.userData.flame)SFX.flame();else if(m.userData.glob)SFX.spit();else if(WPN[kind].glow)SFX.conjure();else if(WPN[kind].spin)SFX.whirl();else SFX.arrow()}
   else if(WPN[kind]&&!WPN[kind].glob&&!WPN[kind].flame){kind='arrow';m=new THREE.Mesh(A.proj.bolt.geo,projMeshes.bolt.material);m.rotation.y=Math.PI;m.position.set(x,1.1,z);SFX.arrow()}
   else{var ok=projMats[kind]?kind:kind==='breath'?'fire':'orb';m=new THREE.Group();m.add(new THREE.Mesh(orbGeo,projMats[ok]));m.add(new THREE.Mesh(haloGeo,projMats[ok+'Halo']));m.position.set(x,1.0,z);SFX.orb()}
   var yT=m.position.y;if(y0!=null)m.position.y=y0;scene.add(m);projs.push({m:m,x:x,z:z,z0:z,age:0,col:col,y:m.position.y,yT:yT,vz:vz,vx:vx||0,arc:WPN[kind]&&WPN[kind].arc||0,r:WPN[kind]?WPN[kind].r:kind==='arrow'?0.15:kind==='axe'?0.42:kind==='bigaxe'?0.62:0.32,kind:kind,dmg:kind==='arrow'||(WPN[kind]&&WPN[kind].tier===0)?7*(1+Math.max(0,areaI-3)*0.25):14*(1+Math.min(areaI,3)*0.5+Math.max(0,areaI-3)*0.3)*(kind==='bigaxe'?1.3:1)})}
@@ -1733,7 +1742,7 @@ function step(dt){
     var spn=ud.spin;if(spn===1||spn==='x')pr.m.rotation.x+=dt*(pr.kind==='bigaxe'||pr.kind==='daxe'?9:13);else if(!ud.point&&!ud.glob&&!ud.flame&&pr.kind!=='arrow'&&pr.m.children[1])pr.m.children[1].scale.setScalar(1+Math.sin(t*20+p)*0.15);
     if(buff.wall>0&&pr.z>-1.9){SFX.block();burst(sparks,400,pr.x,1.1,-1.8,6,[0x8fc8ff,0xffffff],{speed:3,up:2,life:0.3,size:0.06,grav:4});scene.remove(pr.m);projs.splice(p,1);continue}
     if(pr.z>-0.6&&pr.z<0.6&&Math.abs(pr.x-P.x)<0.5+pr.r){if(buff.invuln>0){pr.z+=1.2;continue}damagePlayer(pr.dmg);var hc=pr.kind==='glob'?(pr.col||0x8fe04a):pr.kind==='breath'||pr.kind==='fire'?0xff6a1f:WPN[pr.kind]&&WPN[pr.kind].glow?(pr.col||0x7fe6ff):0xd0c8b8;burst(pr.kind==='glob'?parts:sparks,pr.kind==='glob'?PTMAX:400,pr.x,1.1,pr.z,pr.kind==='glob'?12:8,hc,{speed:pr.kind==='glob'?4:3,up:2,life:0.35,size:pr.kind==='glob'?0.1:0.07,grav:6});scene.remove(pr.m);projs.splice(p,1);if(phase==='dead')return;continue}
-    if(pr.kind==='glob'&&pr.z>0.8){burst(parts,PTMAX,pr.x,0.15,pr.z,10,pr.col||0x8fe04a,{speed:3,up:1.5,life:0.4,size:0.09,grav:8});scene.remove(pr.m);projs.splice(p,1);continue}
+    if(pr.kind==='glob'&&pr.z>0.8){SFX.splat();burst(parts,PTMAX,pr.x,0.15,pr.z,10,pr.col||0x8fe04a,{speed:3,up:1.5,life:0.4,size:0.09,grav:8});scene.remove(pr.m);projs.splice(p,1);continue}
     if(pr.kind==='breath'&&pr.age>2.2){scene.remove(pr.m);projs.splice(p,1);continue}
     if(pr.z>8){scene.remove(pr.m);projs.splice(p,1)}}
   hazTick(dt,sp);
