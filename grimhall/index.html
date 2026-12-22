@@ -135,7 +135,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.6</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.7</p>
 </div>
 
 <style>
@@ -427,7 +427,7 @@ function makeQActor(name){var g=QM[name],I=QINFO[name]||[3,0],fam=QFAM[name]||'b
   return{root:root,inner:inner,body:body,mat:mat,mixer:new THREE.AnimationMixer(inner),clips:clips,acts:{},qm:name,fam:fam,nat:nat,td:td}}
 /* compile every new shader while a menu is up, so the deep worlds never stall mid-fight */
 function qPrewarm(){if(qWarm||!qReady)return;qWarm=true;qProg(1,"All worlds ready");var tmp=[];
-  Object.keys(ENEMY).forEach(function(k,i){var d=ENEMY[k];if(!d.q)return;for(var j=0;j<2;j++){var a=makeQActor(d.q);a.root.scale.setScalar(d.scale);a.root.position.set((i%5-2)*1.5,0,-8-j);scene.add(a.root);play(a,d.walk,{fade:0});a.mixer.update(0.1);tmp.push([k,a])}});
+  Object.keys(ENEMY).forEach(function(k,i){var d=ENEMY[k];if(!d.q)return;for(var j=0;j<3;j++){var a=makeQActor(d.q);a.root.scale.setScalar(d.scale);a.root.position.set((i%5-2)*1.5,0,-8-j);scene.add(a.root);play(a,d.walk,{fade:0});a.mixer.update(0.1);tmp.push([k,a])}});
   BOSS.forEach(function(b){if(!b.q)return;var a=makeQActor(b.q);a.root.position.set(0,0,-14);scene.add(a.root);play(a,'Idle',{fade:0});a.mixer.update(0.1);tmp.push([null,a])});
   var v=ruinsVariant(RDECOR[4],1);['orb','spore','fire','dagger','dart'].forEach(function(k,i){var pm3=projItem(k);if(pm3){pm3.position.set(i-2,1,-10);scene.add(pm3);tmp.push([null,{root:pm3}])}});[new THREE.Mesh(v.geo,ruinsMat),new THREE.Mesh(v.leaf||kitEmpty,leafMat),new THREE.Mesh(v.emis||kitEmpty,emisMat),new THREE.Mesh(orbGeo,projMats.spore),new THREE.Mesh(haloGeo,projMats.sporeHalo),new THREE.Mesh(orbGeo,projMats.fire),new THREE.Mesh(haloGeo,projMats.fireHalo)].forEach(function(m,i){m.position.set(0,0,-12-i);scene.add(m);tmp.push([null,{root:m}])});
   try{renderer.compile(scene,cam)}catch(e){}
@@ -1308,9 +1308,9 @@ function pressTick(dt){var f=frontZ();press.front=f;if(t<4)return;press.acc+=f;p
 AREAS.forEach(function(A2){if(A2.roles)for(var rk in A2.roles)ENEMY[A2.roles[rk]].role=rk});ENEMY.champion.noMix=ENEMY.scamp.noMix=true;
 function spawnEnemy(type,x,z){
   var RL=AREAS[areaI].roles;if(RL&&RL[type])type=RL[type];
-  if(qReady&&!ENEMY[type].noMix&&areaI>=1&&Math.random()<(AREAS[areaI].kit?0.28:0.18)){var base=ENEMY[type].role||type,opts=[];
+  if(qReady&&!ENEMY[type].noMix&&areaI>=1&&phase!=='boss'&&Math.random()<(AREAS[areaI].kit?0.28:0.18)){var base=ENEMY[type].role||type,opts=[];
     for(var ai2=4;ai2<AREAS.length;ai2++){var r2=AREAS[ai2].roles;if(ai2!==areaI&&r2&&r2[base])opts.push(r2[base])}if(AREAS[areaI].kit&&ENEMY[base])opts.push(base);
-    if(opts.length)type=opts[Math.random()*opts.length|0]}
+    opts=opts.filter(function(o){return actorPool[o]&&actorPool[o].length});if(opts.length)type=opts[Math.random()*opts.length|0]}
   var d=ENEMY[type],a=getActor(type);a.root.scale.setScalar(d.scale);if(d.tint)a.mat.color.setHex(d.tint);
   x=Math.max(-HALF+d.r+0.1,Math.min(HALF-d.r-0.1,x));a.root.position.set(x,0,z);scene.add(a.root);
   var sp=d.speed*(0.9+Math.random()*0.2)*(1+0.2*Math.min(1,press.d-1));play(a,d.walk,{speed:sp/(d.walk==='Walking_A'?2.2:2.6),fade:0});a.mixer.update(Math.random()*2);
