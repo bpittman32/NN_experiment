@@ -138,7 +138,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.2</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.3</p>
 </div>
 
 <style>
@@ -190,6 +190,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <div class="set">
     <label>Auto-aim <button class="tg" id="tgAim"></button></label>
     <label>Battery saver <button class="tg" id="tgEco"></button></label>
+    <label>Screen shake <button class="tg" id="tgShk"></button></label>
     <label>Sound <button class="tg" id="tgSfx"></button></label>
     <label>Music <button class="tg" id="tgMus"></button></label>
     <label>Drag speed <input type="range" id="sens" min="0.7" max="2.4" step="0.1"></label>
@@ -216,8 +217,8 @@ function show(id,on){$(id).classList.toggle('hide',!on)}
 if(!window.THREE||!window.CharKit){$('title').querySelector('p').textContent='The game files did not load. Check your connection and reload.';show('start',false);return}
 
 /* ================= preferences ================= */
-var prefs={sfx:true,music:true,sens:1.4,hero:0,aim:false,eco:false};
-try{var pr0=JSON.parse(localStorage.getItem('grimhall_prefs')||'null');if(pr0){if(typeof pr0.sfx==='boolean')prefs.sfx=pr0.sfx;if(typeof pr0.aim==='boolean')prefs.aim=pr0.aim;if(typeof pr0.eco==='boolean')prefs.eco=pr0.eco;if(typeof pr0.music==='boolean')prefs.music=pr0.music;if(typeof pr0.sens==='number')prefs.sens=Math.max(0.7,Math.min(2.4,pr0.sens));if(typeof pr0.hero==='number')prefs.hero=pr0.hero|0}}catch(e){}
+var prefs={sfx:true,music:true,sens:1.4,hero:0,aim:false,eco:false,shake:true};
+try{var pr0=JSON.parse(localStorage.getItem('grimhall_prefs')||'null');if(pr0){if(typeof pr0.sfx==='boolean')prefs.sfx=pr0.sfx;if(typeof pr0.aim==='boolean')prefs.aim=pr0.aim;if(typeof pr0.eco==='boolean')prefs.eco=pr0.eco;if(typeof pr0.shake==='boolean')prefs.shake=pr0.shake;if(typeof pr0.music==='boolean')prefs.music=pr0.music;if(typeof pr0.sens==='number')prefs.sens=Math.max(0.7,Math.min(2.4,pr0.sens));if(typeof pr0.hero==='number')prefs.hero=pr0.hero|0}}catch(e){}
 function savePrefs(){try{localStorage.setItem('grimhall_prefs',JSON.stringify(prefs))}catch(e){}}
 var touchFirst=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
 
@@ -1483,7 +1484,7 @@ function openShop(){inputLock=performance.now()+400;phase='shop';clearField();va
   $('shopname').textContent='Shop · leaving '+AREAS[areaI].name;
   function draw(){$('shopgold').textContent='You have '+P.gold+' gold · Health '+Math.ceil(P.hp)+' / '+S.maxHp;var box=$('shopcards');box.innerHTML='';
     items.forEach(function(it,i){var b=cardEl(it,it.cost);b.disabled=P.gold<it.cost;b.onclick=function(){if(P.gold<it.cost)return;P.gold-=it.cost;it.fx(S);items.splice(i,1);SFX.buy();draw();hud()};box.appendChild(b)})}
-  draw();show('shop',true);show('skill',false);show('keys',false);if(areaI+1<AREAS.length)setTimeout(function(){if(qReady)qPrewarm();dgBuild(areaI+1)},250)}
+  draw();show('shop',true);show('skill',false);show('keys',false);var nxA=areaI+1;if(nxA<AREAS.length)setTimeout(function(){if(qReady)qPrewarm();if(AREAS[nxA])dgBuild(nxA)},250)}
 $('leave').addEventListener('click',function(){if(locked())return;var go=function(){show('shop',false);show('skill',true);areaI++;lvlI=0;theme();startLevel()};if(AREAS[areaI+1]&&AREAS[areaI+1].kit)qEnsure($('leave'),go);else go()});
 
 /* ================= skills ================= */
@@ -1671,8 +1672,9 @@ window.addEventListener('keydown',function(e){
 window.addEventListener('keyup',function(e){keys[e.code]=false});
 window.addEventListener('blur',function(){keys={}});
 document.addEventListener('visibilitychange',function(){if(document.hidden){if(live())openPause();if(AC&&AC.state==='running')AC.suspend()}else if(AC&&!paused)AC.resume()});
-function syncSettings(){$('tgAim').textContent=prefs.aim?'On':'Off';$('tgAim').classList.toggle('on',prefs.aim);$('tgEco').textContent=prefs.eco?'On':'Off';$('tgEco').classList.toggle('on',prefs.eco);$('tgSfx').textContent=prefs.sfx?'On':'Off';$('tgSfx').classList.toggle('on',prefs.sfx);$('tgMus').textContent=prefs.music?'On':'Off';$('tgMus').classList.toggle('on',prefs.music);$('sens').value=prefs.sens}
+function syncSettings(){$('tgAim').textContent=prefs.aim?'On':'Off';$('tgAim').classList.toggle('on',prefs.aim);$('tgEco').textContent=prefs.eco?'On':'Off';$('tgEco').classList.toggle('on',prefs.eco);$('tgShk').textContent=prefs.shake?'On':'Off';$('tgShk').classList.toggle('on',prefs.shake);$('tgSfx').textContent=prefs.sfx?'On':'Off';$('tgSfx').classList.toggle('on',prefs.sfx);$('tgMus').textContent=prefs.music?'On':'Off';$('tgMus').classList.toggle('on',prefs.music);$('sens').value=prefs.sens}
 $('tgAim').addEventListener('click',function(){prefs.aim=!prefs.aim;savePrefs();syncSettings()});
+$('tgShk').addEventListener('click',function(){prefs.shake=!prefs.shake;savePrefs();syncSettings()});
 $('tgEco').addEventListener('click',function(){prefs.eco=!prefs.eco;savePrefs();syncSettings();ecoApply()});
 /* battery saver: draw at most 30 times a second and at a lower resolution; the game itself still runs at full rate */
 function ecoApply(){var cap=prefs.eco?Math.min(1.25,prCap):prCap;pxrMax=Math.min(pxrMax,cap);if(prefs.eco&&pxr>cap){pxr=cap;renderer.setPixelRatio(pxr);resize()}else if(!prefs.eco&&pxr<Math.min(prCap,1.75)){pxrMax=Math.min(prCap,1.75)}}
@@ -1790,7 +1792,7 @@ function blobsTick(){var n=0;if(heroActor&&heroActor.root.visible){blobPut(n++,h
   blobs.count=n;blobs.instanceMatrix.needsUpdate=true}
 function renderFrame(dt){if(P)cinematic(dt);blobsTick();
   var now=performance.now();
-  var sx=0,sy=0;if(shake>0){shake=Math.max(0,shake-dt*1.6);var a=shake*shake*0.6;sx=(Math.random()-0.5)*a;sy=(Math.random()-0.5)*a}
+  var sx=0,sy=0;if(shake>0){shake=Math.max(0,shake-dt*1.6);var a=prefs.shake?shake*shake*0.6:0;sx=(Math.random()-0.5)*a;sy=(Math.random()-0.5)*a}
   var simDt=paused||phase==='pick'?0:dt;
   if(phase==='select'){
     /* the chosen hero walks toward you; the hall slides away behind them at walking pace */
