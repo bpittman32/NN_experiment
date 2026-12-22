@@ -133,7 +133,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.1</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.2</p>
 </div>
 
 <style>
@@ -1241,7 +1241,7 @@ function newRun(dev){
   show('select',false);show('selTop',false);selActors.forEach(function(a){a.root.visible=false});
   if(heroActor){scene.remove(heroActor.root);heroActor=null}heroActor=makeActor('hero_'+H.id,'anims_hero');heroActor.root.scale.setScalar(0.72);heroActor.root.rotation.y=Math.PI;scene.add(heroActor.root);
   play(heroActor,'Running_A',{part:'lower'});play(heroActor,H.shootClip,{part:'upper'});
-  P={x:0,tx:0,hp:H.hp,gold:0,rerolls:2};scrollMul=1;S=freshStats(H);areaI=0;lvlI=0;kills=0;shots=0;skillT=S.skillCd;goldShown=-1;buff={invuln:0,wall:0,rage:0};pb={fury:0,edge:0,volley:0,magnet:0,ward:0};P.shield=0;vampPool=0;clearPads();setTimeout(themesHud,0);
+  P={x:0,tx:0,hp:H.hp,gold:0,rerolls:2};scrollMul=1;S=freshStats(H);press.d=1;areaI=0;lvlI=0;kills=0;shots=0;skillT=S.skillCd;goldShown=-1;buff={invuln:0,wall:0,rage:0};pb={fury:0,edge:0,volley:0,magnet:0,ward:0};P.shield=0;vampPool=0;clearPads();setTimeout(themesHud,0);
   if(dev){areaI=dev.area;lvlI=dev.lvl;if(dev.catchUp){var steps=areaI*6+lvlI*2;for(var ci=0;ci<steps;ci++)takePick(drawPicks()[0]);P.gold+=areaI*150;P.hp=S.maxHp}}
   clearField();theme();startLevel();
   $('skn').textContent=H.skill.name.toUpperCase();$('skill').querySelector('kbd').classList.toggle('hide',touchFirst);
@@ -1265,7 +1265,7 @@ function clearField(){enemies.forEach(removeEnemy);enemies=[];bullets=[];queued=
   if(gate){scene.remove(gate.g);gate=null}
   if(boss){scene.remove(boss.a.root);boss.a.mat.dispose();boss.gone=true;boss=null}show('bossw',false);show('gatepanel',false);if(wallFx)wallFx.visible=false}
 function theme(){var a=AREAS[areaI];dgWorld(areaI);fxGrade(areaI);hemi.color.setHex(a.hemi||0xffe2b8);tLights.forEach(function(l){l.color.setHex(a.torch||0xff8a30)});mist.material.color.setHex(a.mist||0xb8a890);if(a.kit==='ruins'&&RDECOR[areaI]){ruinsMat.color.setHex(RDECOR[areaI].tint);floorMat.map=ruinsFloorTex(areaI);floorMat.needsUpdate=true;ruinsMat.emissive.setHex(a.hemi).multiplyScalar(0.075);leafMat.emissive.setHex(a.hemi).multiplyScalar(0.06);leafMat.color.setHex(RDECOR[areaI].leaf)}M.wall.color.setHex(a.wall);M.floor.color.setHex(a.floor);if(!scene.background||!scene.background.isColor)scene.background=new THREE.Color();scene.background.setHex(a.fog);if(!scene.fog)scene.fog=new THREE.Fog(a.fog,16,62);else scene.fog.color.setHex(a.fog)}
-function startLevel(){t=0;spawnBudget=0;squadPlan();swarmT=7.5;fillT=0;lastSpawnBeat=-1;nextPick=15;spawnT=0.6;show('gatepanel',false);show('reroll',false);show('keys',!touchFirst);
+function startLevel(){t=0;press.acc=press.n=press.tm=0;if(lvlI===0)press.d=Math.max(1,press.d*0.85);spawnBudget=0;squadPlan();swarmT=7.5;fillT=0;lastSpawnBeat=-1;nextPick=15;spawnT=0.6;show('gatepanel',false);show('reroll',false);show('keys',!touchFirst);
   if(lvlI<2){phase='combat';show('pickbar',true);flash(AREAS[areaI].name,'Level '+(lvlI+1)+' of 2',2000)}else{phase='boss';show('pickbar',false);spawnBoss()}}
 function levelDone(){if(lvlI<2){phase='gate';show('pickbar',false);spawnGate()}}
 function bossDown(){
@@ -1291,13 +1291,21 @@ function endRun(win){
 }
 
 /* ================= spawning ================= */
-function hpMul(){return Math.pow(1.95,Math.min(areaI,3))*Math.pow(1.6,Math.max(0,areaI-3))*(1+0.4*Math.min(lvlI,1))*powerMul()}
-function powerMul(){return 1+0.05*((S&&S.nPick)||0)}
+function hpMul(){return Math.pow(1.95,Math.min(areaI,3))*Math.pow(1.6,Math.max(0,areaI-3))*(1+0.4*Math.min(lvlI,1))*press.d}
+/* pressure: watches how close the nearest enemy gets. If you clear everything far up the hall it
+   toughens and thickens the ranks until they reach you; if they pile onto you it backs off.
+   Falling behind charges your skill faster so it can win the lane back. */
+var press={d:1,acc:0,n:0,tm:0,front:-60};
+function frontZ(){var f=-60;for(var i=0;i<enemies.length;i++){var e=enemies[i];if(!e.dying&&e.z>f)f=e.z}return f}
+function pressTick(dt){var f=frontZ();press.front=f;if(t<4)return;press.acc+=f;press.n++;press.tm+=dt;
+  if(press.tm>=2){var avg=press.acc/press.n;press.acc=press.n=press.tm=0;
+    if(avg<-20)press.d+=0.07;else if(avg<-14)press.d+=0.03;else if(avg>-6)press.d-=0.08;else if(avg>-9)press.d-=0.03;
+    press.d=Math.max(0.85,Math.min(2.6,press.d))}}
 function spawnEnemy(type,x,z){
   var RL=AREAS[areaI].roles;if(RL&&RL[type])type=RL[type];
   var d=ENEMY[type],a=getActor(type);a.root.scale.setScalar(d.scale);if(d.tint)a.mat.color.setHex(d.tint);
   x=Math.max(-HALF+d.r+0.1,Math.min(HALF-d.r-0.1,x));a.root.position.set(x,0,z);scene.add(a.root);
-  var sp=d.speed*(0.9+Math.random()*0.2);play(a,d.walk,{speed:sp/(d.walk==='Walking_A'?2.2:2.6),fade:0});a.mixer.update(Math.random()*2);
+  var sp=d.speed*(0.9+Math.random()*0.2)*(1+0.2*Math.min(1,press.d-1));play(a,d.walk,{speed:sp/(d.walk==='Walking_A'?2.2:2.6),fade:0});a.mixer.update(Math.random()*2);
   var hp=d.hp*hpMul();
   enemies.push({id:++eid,type:type,d:d,a:a,x:x,z:z,hp:hp,max:hp,r:d.r,speed:sp,burn:0,burnT:0,poison:0,poisonT:0,slow:0,freeze:0,top:1.75*d.scale/0.62*0.62*1.0+0.3*d.scale,
     stopZ:d.ranged?-(24+Math.random()*6):null,shotT:1+Math.random(),shotsLeft:3,flash:-1,dying:0,shooting:0});
@@ -1314,7 +1322,7 @@ function guardTick(){if(!teth){var g=new THREE.BufferGeometry();g.setAttribute('
   for(var i=0;i<enemies.length;i++){var c=enemies[i];if(!c.esc)continue;var live=false;
     for(var j=0;j<c.esc.length;j++){var m=c.esc[j];if(m.dying||m.gone)continue;live=true;
       if(!c.dying&&n<64){var y=0.9;pos.set([m.x,y*m.d.scale/0.62,m.z,c.x,1.3,c.z],n*6);n++}}
-    if(c.guarded&&!live&&!c.dying){pop('Ward broken!','#ffc860');SFX.block();burst(sparks,400,c.x,1.3,c.z,14,[0xffc860,0xffffff],{speed:4,up:2,life:0.5,size:0.1,grav:3})}
+    if(c.guarded&&!live&&!c.dying){SFX.block();burst(sparks,400,c.x,1.3,c.z,14,[0xffc860,0xffffff],{speed:4,up:2,life:0.5,size:0.1,grav:3})}
     c.guarded=live&&!c.dying;if(c.guarded&&c.freeze<=0)c.a.mat.emissive.setRGB(0.09+0.07*pulse,0.055+0.045*pulse,0)}
   teth.geometry.setDrawRange(0,n*2);teth.geometry.attributes.position.needsUpdate=true;teth.material.opacity=0.45+0.4*pulse}
 function squadPlan(){var li=areaI*2+lvlI;squadT=li===0?[]:li<=2?[22]:li<=4?[16,31]:[12,24,35]}
@@ -1323,16 +1331,16 @@ function spawnSquad(){var cx=LANES[1+(Math.random()*3|0)],z=FAR,sup=areaI>=2?'ma
   var mates=[[grd,cx-1.55,z+1.4],[grd,cx+1.55,z+1.4],[sup,cx-1.2,z-2.6],[sup,cx+1.2,z-2.6]];if(areaI>=3)mates.push(['mage',cx,z-3.6]);
   mates.forEach(function(m){if(Math.abs(m[1])>HALF-0.4)m[1]=cx-(m[1]-cx)*0.5;spawnEnemy(m[0],m[1],m[2]);var e=enemies[enemies.length-1];if(!e)return;e.guard=c;e.row=c.row;c.esc.push(e);
     if(!e.d.ranged){e.gait=['Walking_A',2*0.92/e.d.scale]}});
-  flash('A Champion approaches','Kill its guards to break its ward',1800);SFX.gate()}
+  SFX.gate()}
 function spawnSwarm(z0){var n=Math.min(7,2+areaI+(cond.I>0.6?1:0)+(Math.random()*2|0));for(var i=0;i<n;i++){var x=LANES[Math.random()*5|0]+(Math.random()-0.5)*0.9;
   spawnEnemy('scamp',x,(z0||FAR)-Math.random()*(z0?4:7));var e=enemies[enemies.length-1];if(e){e.x0=e.x;e.wob=1.5+Math.random()*2.5;e.jit=0.85+Math.random()*0.35;e.row=++rowId}}}
 function spawnTick(dt){
-  if(t>40)return;
+  pressTick(dt);if(t>40)return;
   if(squadT.length&&t>=squadT[0]){squadT.shift();spawnSquad()}
   /* nothing in shooting range: fill the gap with a pack of scamps just inside the haze */
   fillT-=dt;if(t>3&&fillT<=0){var near=false;for(var ni=0;ni<enemies.length;ni++){var ne=enemies[ni];if(!ne.dying&&ne.z>-30){near=true;break}}if(!near){spawnSwarm(-47);fillT=4.5}}
-  swarmT-=dt*(1+cond.I*0.8);if(swarmT<=0&&t>3){swarmT=((areaI?5:6.5)+Math.random()*3-areaI*0.6)*1.5;spawnSwarm()}var rush=t>30&&t<34.5,li=areaI*2+lvlI,base=Math.max(0.3,0.9-0.075*li);
-  spawnBudget=Math.min(8,spawnBudget+dt*(1+(0.25+0.35*areaI)*cond.I)/(rush?base/3.5:base));if(t<0.6)return;
+  swarmT-=dt*(1+cond.I*0.8)*Math.sqrt(press.d);if(swarmT<=0&&t>3){swarmT=((areaI?5:6.5)+Math.random()*3-areaI*0.6)*1.5;spawnSwarm()}var rush=t>30&&t<34.5,li=areaI*2+lvlI,base=Math.max(0.3,0.9-0.075*li);
+  spawnBudget=Math.min(8,spawnBudget+dt*Math.sqrt(press.d)*(1+(0.25+0.35*areaI)*cond.I)/(rush?base/3.5:base));if(t<0.6)return;
   var bi=cond.beatI;if(bi===lastSpawnBeat)return;lastSpawnBeat=bi;if(!rush&&bi%2&&!(areaI>=2&&cond.I>0.7))return;
   var n=Math.min(rush?4:5,Math.floor(spawnBudget));if(n<1)return;
   var pool=AREAS[areaI].pool,type=rush?'minion':pool[Math.random()*pool.length|0];if(type==='brute'||type==='mage')n=Math.min(n,3);
@@ -1344,7 +1352,7 @@ function spawnTick(dt){
 function spawnBoss(){
   var b=BOSS[areaI],d=ENEMY[b.type],a=b.q?makeQActor(b.q):makeActor('b_'+areaI,'anims_skeleton');a.root.scale.setScalar(b.scale);if(b.tint)a.mat.color.setHex(b.tint);a.root.position.set(0,0,-52);scene.add(a.root);
   var walkAct=play(a,'Skeletons_Awaken_Standing',{once:true,fade:0});
-  boss={b:b,a:a,x:0,z:-52,waiting:true,gaitOn:true,hp:b.hp*(1+0.03*((S&&S.nPick)||0)),max:b.hp,r:b.r,atkT:3,vx:1.6+areaI*0.4,burn:0,burnT:0,poison:0,poisonT:0,slow:0,freeze:0,flash:-1,ph:0,summonT:9,volley:[],throwT:0,pause:0,tx:0,anim:null,isBoss:true,top:2.6*b.scale,arrived:false,walkAct:walkAct};boss.anim='Walking_A';
+  boss={b:b,a:a,x:0,z:-52,waiting:true,gaitOn:true,hp:b.hp*Math.sqrt(press.d),max:b.hp*Math.sqrt(press.d),r:b.r,atkT:3,vx:1.6+areaI*0.4,burn:0,burnT:0,poison:0,poisonT:0,slow:0,freeze:0,flash:-1,ph:0,summonT:9,volley:[],throwT:0,pause:0,tx:0,anim:null,isBoss:true,top:2.6*b.scale,arrived:false,walkAct:walkAct};boss.anim='Walking_A';
   $('bossn').textContent=b.name;show('bossw',false);shake=Math.max(shake,0.2);
 }
 
@@ -1573,7 +1581,7 @@ function step(dt){
   var scTarget=(phase==='boss'&&(!boss||boss.z>-21))||phase==='bossdead'?0:1;scrollMul+=Math.max(-dt/0.6,Math.min(dt/0.6,scTarget-scrollMul));
   var sp=(phase==='gate'?9.5:scroll)*scrollMul;
   segs.forEach(function(s){s.position.z+=sp*dt;if(s.position.z>12)wrapSeg(s,-SEG*NSEG)});sceneryTick(dt,sp);padsTick(dt,sp);if(vampPool>0){heal(Math.min(vampPool,6*dt));vampPool=0}buffsHud();
-  if(skillT<S.skillCd)skillT+=dt;
+  if(skillT<S.skillCd)skillT+=dt*(press.front>-9?2.2:press.front>-14?1.5:1);
   ['invuln','wall','rage'].forEach(function(k){if(buff[k]>0){buff[k]-=dt;if(buff[k]<=0){buff[k]=0;if(k==='wall'&&wallFx)wallFx.visible=false;if(k==='rage')$('tintfx').style.opacity=0}}});
   if(phase!=='gate'&&phase!=='bossdead'&&!(phase==='boss'&&boss&&!boss.arrived)){fireT-=dt;if(fireT<=0){fire();fireT+=fireInterval();if(fireT<0)fireT=0}}
   for(var q=queued.length-1;q>=0;q--){queued[q].t-=dt;if(queued[q].t<=0){addBullet(H.attack.type,P.x,-1.1,aimVx(P.x,-1.1),queued[q].dmg,queued[q].pierce,0);queued.splice(q,1)}}
