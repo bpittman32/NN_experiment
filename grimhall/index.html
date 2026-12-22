@@ -115,6 +115,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
 #loadbar{width:220px;height:6px;background:#2a1712;border:1px solid var(--edge);border-radius:4px;overflow:hidden}
 #loadfill{height:100%;width:0;background:var(--gold);transition:width .2s}
 .bgload{display:flex;align-items:center;gap:8px;justify-content:center;font:12px Georgia,serif;color:var(--ink);opacity:.85;margin-top:6px;pointer-events:none}.bgload .bar{width:120px;height:4px;background:#2a1712;border:1px solid var(--edge);border-radius:3px;overflow:hidden}.bgload .fill{height:100%;width:0;background:#8fd0a0;transition:width .25s}.bgload.done .fill{background:var(--gold)}
+#oversum{font:13px/1.55 Georgia,serif;color:var(--ink);background:var(--panel);border:2px solid var(--edge);border-radius:10px;padding:10px 16px;min-width:240px;margin:-4px 0 14px}#oversum div{display:flex;justify-content:space-between;gap:22px}#oversum b{color:var(--gold);font-weight:700}#oversum .sch{display:flex;gap:10px;justify-content:center;margin-top:4px}
 #stats{font:13px/1.6 Georgia,serif;color:var(--ink);background:var(--panel);border:2px solid var(--edge);border-radius:10px;padding:12px 16px;text-align:left;min-width:220px}
 #stats div{display:flex;justify-content:space-between;gap:20px}
 @media (max-height:760px){#stats{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;font-size:12px;line-height:1.5}#stats div{gap:8px}}
@@ -135,7 +136,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.8</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.9</p>
 </div>
 
 <style>
@@ -186,12 +187,13 @@ body.pz #hud,body.pz #skill{visibility:hidden}
 <div id="paused" class="ov hide"><h2>Paused</h2><div id="stats"></div>
   <div class="set">
     <label>Auto-aim <button class="tg" id="tgAim"></button></label>
+    <label>Battery saver <button class="tg" id="tgEco"></button></label>
     <label>Sound <button class="tg" id="tgSfx"></button></label>
     <label>Music <button class="tg" id="tgMus"></button></label>
     <label>Drag speed <input type="range" id="sens" min="0.7" max="2.4" step="0.1"></label>
   </div>
   <div class="btns"><button id="resume">Resume</button><button id="quit">Give up run</button></div></div>
-<div id="over" class="ov hide"><h2 id="overt"></h2><p id="overp"></p><button id="again">Choose a hero</button></div>
+<div id="over" class="ov hide"><h2 id="overt"></h2><p id="overp"></p><div id="oversum"></div><button id="again">Choose a hero</button></div>
 
 <script src="lib/three.min.js"></script>
 <script src="lib/GLTFLoader.js"></script>
@@ -212,8 +214,8 @@ function show(id,on){$(id).classList.toggle('hide',!on)}
 if(!window.THREE||!window.CharKit){$('title').querySelector('p').textContent='The game files did not load. Check your connection and reload.';show('start',false);return}
 
 /* ================= preferences ================= */
-var prefs={sfx:true,music:true,sens:1.4,hero:0,aim:false};
-try{var pr0=JSON.parse(localStorage.getItem('grimhall_prefs')||'null');if(pr0){if(typeof pr0.sfx==='boolean')prefs.sfx=pr0.sfx;if(typeof pr0.aim==='boolean')prefs.aim=pr0.aim;if(typeof pr0.music==='boolean')prefs.music=pr0.music;if(typeof pr0.sens==='number')prefs.sens=Math.max(0.7,Math.min(2.4,pr0.sens));if(typeof pr0.hero==='number')prefs.hero=pr0.hero|0}}catch(e){}
+var prefs={sfx:true,music:true,sens:1.4,hero:0,aim:false,eco:false};
+try{var pr0=JSON.parse(localStorage.getItem('grimhall_prefs')||'null');if(pr0){if(typeof pr0.sfx==='boolean')prefs.sfx=pr0.sfx;if(typeof pr0.aim==='boolean')prefs.aim=pr0.aim;if(typeof pr0.eco==='boolean')prefs.eco=pr0.eco;if(typeof pr0.music==='boolean')prefs.music=pr0.music;if(typeof pr0.sens==='number')prefs.sens=Math.max(0.7,Math.min(2.4,pr0.sens));if(typeof pr0.hero==='number')prefs.hero=pr0.hero|0}}catch(e){}
 function savePrefs(){try{localStorage.setItem('grimhall_prefs',JSON.stringify(prefs))}catch(e){}}
 var touchFirst=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
 
@@ -1182,7 +1184,7 @@ var P,S,H,heroActor=null,phase='title',areaI=0,lvlI=0,t=0,nextPick=15,spawnT=0,e
 var shake=0,hurtA=0,flashA=0,goldShown=0,fireT=0,scroll=1.3,scrollMul=1,buff={invuln:0,wall:0,rage:0};
 var best={area:0,kills:0};try{var b0=JSON.parse(localStorage.getItem('grimhall_best2')||'null');if(b0)best=b0}catch(e){}
 function saveBest(){try{localStorage.setItem('grimhall_best2',JSON.stringify(best))}catch(e){}}
-function showBest(){$('best').textContent=best.kills?('Best run: reached '+(best.area>=4?'victory':AREAS[Math.min(3,best.area)].name)+', '+best.kills+' kills'+(best.hero?' as '+best.hero:'')):''}
+function showBest(){$('best').textContent=best.kills?('Best run: reached '+(best.area>=AREAS.length?'victory':AREAS[Math.min(AREAS.length-1,best.area)].name)+', '+best.kills+' kills'+(best.hero?' as '+best.hero:'')):''}
 showBest();
 function freshStats(h){return{nPick:0,dmg:h.attack.dmg,rate:1,pierce:h.attack.pierce,spread:0,burst:0,silver:0,fire:0,size:1,dmgMul:1,move:1,maxHp:h.hp,armor:h.armor,weight:0,skillCd:h.skill.cd,th:{},burnMul:1,burnAmp:0,pyreBoom:0,chill:0,chillAmp:0,freezeCh:0,arc:0,arcJumps:1,arcMul:0.6,crit:0,critMul:2,vamp:0,killHeal:0,hunger:0,block:0,dodge:0}}
 function totalWeight(){return Math.max(0,S.weight)*(H.id==='knight'?0.5:1)}
@@ -1245,7 +1247,7 @@ function newRun(dev){
   show('select',false);show('selTop',false);selActors.forEach(function(a){a.root.visible=false});
   if(heroActor){scene.remove(heroActor.root);heroActor=null}heroActor=makeActor('hero_'+H.id,'anims_hero');heroActor.root.scale.setScalar(0.72);heroActor.root.rotation.y=Math.PI;scene.add(heroActor.root);
   play(heroActor,'Running_A',{part:'lower'});play(heroActor,H.shootClip,{part:'upper'});
-  P={x:0,tx:0,hp:H.hp,gold:0,rerolls:2};scrollMul=1;S=freshStats(H);press.d=1;areaI=0;lvlI=0;kills=0;shots=0;skillT=S.skillCd;goldShown=-1;buff={invuln:0,wall:0,rage:0};pb={fury:0,edge:0,volley:0,magnet:0,ward:0};P.shield=0;vampPool=0;clearPads();setTimeout(themesHud,0);
+  P={x:0,tx:0,hp:H.hp,gold:0,rerolls:2};scrollMul=1;S=freshStats(H);press.d=1;runStat={time:0,bosses:0,gold:0};areaI=0;lvlI=0;kills=0;shots=0;skillT=S.skillCd;goldShown=-1;buff={invuln:0,wall:0,rage:0};pb={fury:0,edge:0,volley:0,magnet:0,ward:0};P.shield=0;vampPool=0;clearPads();setTimeout(themesHud,0);
   if(dev){areaI=dev.area;lvlI=dev.lvl;if(dev.catchUp){var steps=areaI*6+lvlI*2;for(var ci=0;ci<steps;ci++)takePick(drawPicks()[0]);P.gold+=areaI*150;P.hp=S.maxHp}}
   clearField();theme();startLevel();
   $('skn').textContent=H.skill.name.toUpperCase();$('skill').querySelector('kbd').classList.toggle('hide',touchFirst);
@@ -1272,7 +1274,8 @@ function theme(){var a=AREAS[areaI];dgWorld(areaI);fxGrade(areaI);hemi.color.set
 function startLevel(){t=0;press.acc=press.n=press.tm=0;if(lvlI===0)press.d=Math.max(1,press.d*0.85);spawnBudget=0;squadPlan();swarmT=7.5;fillT=0;lastSpawnBeat=-1;nextPick=15;spawnT=0.6;show('gatepanel',false);show('reroll',false);show('keys',!touchFirst);
   if(lvlI<2){phase='combat';show('pickbar',true);flash(AREAS[areaI].name,'Level '+(lvlI+1)+' of 2',2000)}else{phase='boss';show('pickbar',false);spawnBoss()}}
 function levelDone(){if(lvlI<2){phase='gate';show('pickbar',false);spawnGate()}}
-function bossDown(){
+var runStat={time:0,bosses:0,gold:0};
+function bossDown(){runStat.bosses++;
   var reward=60+40*areaI;P.gold+=reward;var b=boss;
   burst(parts,PTMAX,b.x,2.5,b.z,60,[0xe2d9c0,0x3a2a1a,0xffffff],{speed:7,up:5,life:1.4,size:0.22,spread:1.5});
   burst(parts,PTMAX,b.x,3,b.z,16,0xf2c14e,{speed:4,up:6,life:1.2,size:0.14,coin:1});
@@ -1291,6 +1294,9 @@ function endRun(win){
   if(!win){best.kills=Math.max(best.kills,kills);best.area=Math.max(best.area,areaI);saveBest()}
   $('overt').textContent=win?'The crypt is broken':'You fell';
   $('overp').textContent=H.name+' · '+(win?'All seven areas cleared. ':'Fell in '+AREAS[areaI].name+'. ')+kills+' kills, '+P.gold+' gold left.';
+  var mm=Math.floor(runStat.time/60),ss=Math.floor(runStat.time%60),rows=[['Reached',win?'Victory':AREAS[areaI].name+(phase==='dead'&&boss?' · boss':' · level '+(lvlI+1))],['Time',mm+':'+(ss<10?'0':'')+ss],['Kills',kills],['Bosses slain',runStat.bosses],['Upgrades',S.nPick||0]];
+  var sch=Object.keys(S.th||{}).filter(function(k){return S.th[k]>0}).sort(function(a,b){return S.th[b]-S.th[a]}).slice(0,4);
+  $('oversum').innerHTML=rows.map(function(r){return '<div><span>'+r[0]+'</span><b>'+r[1]+'</b></div>'}).join('')+(sch.length?'<div class="sch">'+sch.map(function(k){return '<span style="color:'+THEMES[k].col+'">'+THEMES[k].ic+' '+THEMES[k].name+' '+S.th[k]+'</span>'}).join('')+'</div>':'');
   setTimeout(function(){show('over',true)},win?600:1200);showBest();
 }
 
@@ -1493,7 +1499,9 @@ function killEnemy(e,quiet){if(e.dying)return;e.dying=1.3;kills++;P.gold+=Math.r
   burst(parts,PTMAX,e.x,1.1*sc,e.z,1,0xf2c14e,{speed:0.6,up:5,life:0.8,size:0.16,coin:1,grav:16});
   if(!quiet){SFX.kill(sc>1.4);SFX.coin()}}
 function hurt(e,d,kind){if(e.dying)return;if(e.guarded)d*=0.35;e.hp-=d;dmgNum(e,d,kind||'n');if(kind!=='burn'&&kind!=='poison'&&e.flash<=-0.06)e.flash=0.08;if(e.hp<=0)killEnemy(e)}
-function hurtBoss(d,kind){if(!boss||!boss.arrived)return;boss.hp-=d;dmgNum(boss,d,kind||'n');if(kind!=='burn'&&kind!=='poison'&&boss.flash<=-0.1)boss.flash=0.06;if(boss.hp<=0)bossDown()}
+function bossEnrage(b){b.enraged=1;b.a.root.scale.multiplyScalar(1.08);shake=Math.max(shake,0.7);SFX.gate();b.pause=Math.max(b.pause||0,0.9);b.atkT=Math.min(b.atkT,0.9);
+  var gc=b.b.glow||b.b.spell||0xff5030;burst(sparks,400,b.x,2.4*b.b.scale/1.9,b.z,36,[gc,0xffffff],{speed:7,up:5,life:0.8,size:0.12,grav:5});burst(parts,PTMAX,b.x,0.3,b.z,20,0x3a3038,{speed:5,up:2,life:0.7,size:0.16})}
+function hurtBoss(d,kind){if(!boss||!boss.arrived)return;boss.hp-=d;dmgNum(boss,d,kind||'n');if(!boss.enraged&&boss.hp>0&&boss.hp<boss.max*0.5)bossEnrage(boss);if(kind!=='burn'&&kind!=='poison'&&boss.flash<=-0.1)boss.flash=0.06;if(boss.hp<=0)bossDown()}
 function damagePlayer(d){if(buff.invuln>0||devGod)return;d=defend(d);if(!(d>0)){hud();return}P.hp-=d*10/(10+S.armor);hurtA=0.85;shake=Math.max(shake,0.3);SFX.hurt();if(P.hp<=0){P.hp=0;hud();endRun(false)}}
 /* ---------- what enemies throw: real weapons from the RPG pack, weapons a caster calls up, or something a creature spits ----------
    tier 0 = arrow-weight hit, tier 1 = heavy hit. point: flies point-first. glow: conjured, tinted in the caster's spell colour. */
@@ -1543,7 +1551,7 @@ function bossShoot(b,pattern){var kind=b.b.shot,h=b.b.spit?launchPoint(b.a,{spit
   if(kind==='axe'||kind==='bigaxe'){ /* one axe per throw: aimed at you, or thrown wide to ricochet off a wall */
     var vx=pattern==='bounce'?(h.x>0?-1:1)*spd*0.5:(P.x-h.x)/dz*spd;addProj(kind,h.x,h.z,spd,vx,h.y);if(b.a.held)b.a.held.visible=false;return}
   if(pattern==='row'){var gap=Math.random()*5|0;for(var k=0;k<6;k++)if(k!==gap&&k!==gap+1)addProj(kind,-3.3+k*1.32,b.z+1.5,spd,0,h.y,b.b.spell)}
-  else if(pattern==='aimed'){var n=3+Math.min(areaI,4);for(var j=0;j<n;j++)b.volley.push({t:j*0.26,kind:kind,spd:spd+2})}
+  else if(pattern==='aimed'){var n=3+Math.min(areaI,4)+(b.enraged?2:0);for(var j=0;j<n;j++)b.volley.push({t:j*0.26,kind:kind,spd:spd+2})}
   else{for(var q=-2;q<=2;q++)addProj(kind,h.x,h.z,spd*0.9,q*1.5+(P.x-h.x)/dz*spd,h.y,b.b.spell)}}
 function bossAnim(b,name,opt){if(b.anim===name&&!(opt&&opt.restart))return;b.anim=name;return play(b.a,name,opt)}
 function bossAI(dt){
@@ -1563,11 +1571,11 @@ function bossAI(dt){
     }else{
       b.atkT-=dt*slowF;
       if(b.atkT<=0&&b.pause<=0.2){var clip=a.clips[b.b.atkClip],st0=b.b.hold?0.25:0;b.throwT=clip.duration*(1-st0)/1.3;b.relAt=b.throwT*(b.b.hold?0.66:0.5);b.released=false;b.pat=b.b.patterns[Math.random()*b.b.patterns.length|0];
-        b.atkT=b.b.gap*(1-areaI*0.06);SFX.windup();var ba=bossAnim(b,b.b.atkClip,{once:true,restart:true,speed:1.3,fade:0.15});if(ba&&st0)ba.time=clip.duration*st0}
+        b.atkT=b.b.gap*(1-areaI*0.06)*(b.enraged?0.68:1);SFX.windup();var ba=bossAnim(b,b.b.atkClip,{once:true,restart:true,speed:1.3,fade:0.15});if(ba&&st0)ba.time=clip.duration*st0}
       else if(b.pause>0){b.pause-=dt;if(b.anim!==(b.b.hold||'Idle_Combat'))bossAnim(b,b.b.hold||'Idle_Combat',{fade:0.25});if(b.pause<=0){var lim=HALF-b.r-0.3;b.tx=Math.max(-lim,Math.min(lim,(Math.random()*2-1)*lim));if(Math.abs(b.tx-b.x)<1)b.tx=b.x>0?-lim*0.6:lim*0.6}}
       else{
         /* step sideways to a new spot with a real sidestep, then pause */
-        var dx=b.tx-b.x,stepV=(3.0+areaI*0.4)*slowF,mv=Math.min(Math.abs(dx),stepV*dt);b.x+=Math.sign(dx)*mv;
+        var dx=b.tx-b.x,stepV=(3.0+areaI*0.4)*slowF*(b.enraged?1.3:1),mv=Math.min(Math.abs(dx),stepV*dt);b.x+=Math.sign(dx)*mv;
         var clipName=dx>0?'Running_Strafe_Left':'Running_Strafe_Right';var ac=bossAnim(b,clipName,{fade:0.2});var cur=b.a._slot&&b.a._slot.full;if(cur)cur.timeScale=stepV/(((a.nat&&a.nat.Running_C)||2.78)*b.b.scale);b.strafe=Math.sign(dx);
         if(Math.abs(dx)<0.05){b.pause=0.5+Math.random()*0.5}
       }
@@ -1575,7 +1583,7 @@ function bossAI(dt){
     if(b.summonT<=0){var pool=AREAS[areaI].pool;for(var s2=0;s2<3+Math.min(areaI,4);s2++)spawnEnemy(pool[Math.random()*pool.length|0],(Math.random()*2-1)*3.2,b.z-2-s2);b.summonT=10}
   }
   if(b.flash>-0.1)b.flash-=dt;var f=Math.max(0,b.flash/0.06)*0.35,w=(b.throwT>0&&!b.released)?(1-(b.throwT-b.relAt)/(b.throwT+0.001))*0.3:0;w=Math.max(0,Math.min(0.35,w));
-  if(fz)a.mat.emissive.setRGB(0.1,0.25,0.45);else a.mat.emissive.setRGB(f+w,f+w*0.25,f+w*0.1);
+  var eg=b.enraged?0.07+0.05*Math.sin(t*6):0;if(fz)a.mat.emissive.setRGB(0.1,0.25,0.45);else a.mat.emissive.setRGB(f+w+eg,f+w*0.25+eg*0.15,f+w*0.1+eg*0.1);
   var by=b.throwT>0?Math.atan2(P.x-b.x,-b.z):(a.qm&&b.strafe&&b.pause<=0?b.strafe*1.1:0);if(b.pause>0||b.throwT>0)b.strafe=0;a.root.rotation.y+=(by-a.root.rotation.y)*Math.min(1,dt*7);
   a.root.position.set(b.x,0,b.z);
 }
@@ -1602,8 +1610,11 @@ window.addEventListener('keydown',function(e){
 window.addEventListener('keyup',function(e){keys[e.code]=false});
 window.addEventListener('blur',function(){keys={}});
 document.addEventListener('visibilitychange',function(){if(document.hidden){if(live())openPause();if(AC&&AC.state==='running')AC.suspend()}else if(AC&&!paused)AC.resume()});
-function syncSettings(){$('tgAim').textContent=prefs.aim?'On':'Off';$('tgAim').classList.toggle('on',prefs.aim);$('tgSfx').textContent=prefs.sfx?'On':'Off';$('tgSfx').classList.toggle('on',prefs.sfx);$('tgMus').textContent=prefs.music?'On':'Off';$('tgMus').classList.toggle('on',prefs.music);$('sens').value=prefs.sens}
+function syncSettings(){$('tgAim').textContent=prefs.aim?'On':'Off';$('tgAim').classList.toggle('on',prefs.aim);$('tgEco').textContent=prefs.eco?'On':'Off';$('tgEco').classList.toggle('on',prefs.eco);$('tgSfx').textContent=prefs.sfx?'On':'Off';$('tgSfx').classList.toggle('on',prefs.sfx);$('tgMus').textContent=prefs.music?'On':'Off';$('tgMus').classList.toggle('on',prefs.music);$('sens').value=prefs.sens}
 $('tgAim').addEventListener('click',function(){prefs.aim=!prefs.aim;savePrefs();syncSettings()});
+$('tgEco').addEventListener('click',function(){prefs.eco=!prefs.eco;savePrefs();syncSettings();ecoApply()});
+/* battery saver: draw at most 30 times a second and at a lower resolution; the game itself still runs at full rate */
+function ecoApply(){var cap=prefs.eco?Math.min(1.25,prCap):prCap;pxrMax=Math.min(pxrMax,cap);if(prefs.eco&&pxr>cap){pxr=cap;renderer.setPixelRatio(pxr);resize()}else if(!prefs.eco&&pxr<Math.min(prCap,1.75)){pxrMax=Math.min(prCap,1.75)}}
 $('tgSfx').addEventListener('click',function(){prefs.sfx=!prefs.sfx;savePrefs();applyAudio();syncSettings()});
 $('tgMus').addEventListener('click',function(){prefs.music=!prefs.music;savePrefs();applyAudio();syncSettings()});
 $('sens').addEventListener('input',function(){prefs.sens=parseFloat(this.value)||1.4;savePrefs()});
@@ -1620,7 +1631,7 @@ $('again').addEventListener('click',openSelect);
 
 /* ================= simulation step ================= */
 function step(dt){
-  if(!live()||paused)return;t+=dt;
+  if(!live()||paused)return;t+=dt;runStat.time+=dt;
   if(phase==='combat'){spawnTick(dt);if(t>=nextPick&&nextPick<=30){nextPick+=15;openPick();return}
     if(t>40){for(var ei=0;ei<enemies.length;ei++)if(enemies[ei].shotsLeft>0)enemies[ei].shotsLeft=0;if(enemies.every(function(e){return e.dying}))levelDone()}}
   if(phase==='bossdead'&&t>1.8){if(areaI===AREAS.length-1){endRun(true);return}openShop();return}
@@ -1768,15 +1779,15 @@ function stepParts(list,mesh,dt,lit){var sc0=live()&&!paused?scroll*scrollMul:0;
 var lastT=performance.now(),perfAcc=0,perfN=0,goodWin=0,pxrMax=pxr;
 /* low quality: only the hero and boss cast real shadows (castShadow is per object, so no shader rebuilds) */
 function setCasters(){var keep=function(o){return (heroActor&&o===heroActor.body)||(boss&&o===boss.a.body)};scene.traverse(function(o){if(o.isSkinnedMesh&&o.name!=='glow')o.castShadow=FX.shadows||keep(o)});for(var k in actorPool)actorPool[k].forEach(function(a){if(a.body)a.body.castShadow=FX.shadows})}
-function frame(now){requestAnimationFrame(frame);var dt=Math.min(0.05,(now-lastT)/1000);lastT=now;
+var ecoSkip=0;function frame(now){requestAnimationFrame(frame);if(prefs.eco&&now-lastT<30)return;var dt=Math.min(0.05,(now-lastT)/1000);lastT=now;
   if(P)condUpdate(dt);var n=dt>0.025?2:1;for(var i=0;i<n;i++)step(dt/n);
   if(P&&live())hud();renderFrame(dt);
   if(live()&&!paused){perfAcc+=dt;perfN++;if(perfAcc>2){var avg=perfAcc/perfN;perfAcc=0;perfN=0;
-    if(avg>1/40&&FX.shadows){FX.shadows=false;setCasters();goodWin=0}
-    else if(avg>1/45&&pxr>1){pxr=Math.max(1,pxr-0.25);pxrMax=pxr;renderer.setPixelRatio(pxr);resize();goodWin=0}
-    else if(avg>1/45&&FX.bloom&&FX.bloom.enabled){FX.bloom.enabled=false;goodWin=0}
-    else if(avg<1/57){goodWin++;if(goodWin>=3&&pxr<pxrMax){pxr=Math.min(prCap,pxr+0.25);renderer.setPixelRatio(pxr);resize();goodWin=0}}else goodWin=0}}}
-setupFX();theme();requestAnimationFrame(frame);
+    if(avg>(prefs.eco?1/24:1/40)&&FX.shadows){FX.shadows=false;setCasters();goodWin=0}
+    else if(avg>(prefs.eco?1/26:1/45)&&pxr>1){pxr=Math.max(1,pxr-0.25);pxrMax=pxr;renderer.setPixelRatio(pxr);resize();goodWin=0}
+    else if(avg>(prefs.eco?1/26:1/45)&&FX.bloom&&FX.bloom.enabled){FX.bloom.enabled=false;goodWin=0}
+    else if(avg<(prefs.eco?1/28:1/57)){goodWin++;if(goodWin>=3&&pxr<pxrMax){pxr=Math.min(prCap,pxr+0.25);renderer.setPixelRatio(pxr);resize();goodWin=0}}else goodWin=0}}}
+setupFX();theme();ecoApply();requestAnimationFrame(frame);
 loadAll().then(buildEnemyTemplates).then(function(){initProjMeshes();prewarm();$('start').disabled=false;$('start').textContent='Enter the hall';show('loadbar',false);setTimeout(function(){qLoad().catch(function(){})},1200)})
   .catch(function(err){loadFailed=true;$('start').disabled=false;$('start').textContent='Try again';$('title').querySelector('p').textContent='Some game files failed to load: '+err.message});
 })();
