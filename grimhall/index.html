@@ -140,7 +140,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.4.5</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.4.6</p>
 </div>
 
 <style>
@@ -1173,6 +1173,10 @@ function spawnPad(){if(!padGeo){padGeo=new THREE.PlaneGeometry(1.8,1.8);padGeo.r
 /* a fallen veteran sometimes leaves a potion in its lane: run through it to drink */
 var potions=[];
 /* Frost Nova throws real snowflakes from the RPG pack out across the hall */
+var flasks=[],flaskMat=null;
+function flaskToss(){var g=itemGeo('i_Potion4_Filled',0.5);if(!g)return;if(!flaskMat)flaskMat=new THREE.MeshLambertMaterial({vertexColors:true,color:0x9aa890,emissive:0x101410});var m=new THREE.Mesh(g,flaskMat);m.position.set(P.x,1.3,-0.4);scene.add(m);flasks.push({m:m,t:0,x:P.x})}
+function flaskTick(dt){for(var i=flasks.length-1;i>=0;i--){var q=flasks[i];q.t+=dt;var k=q.t/0.32;q.m.position.set(q.x,1.3+2.2*k-2.9*k*k,-0.4-2.2*k);q.m.rotation.x+=dt*14;
+    if(k>=1){burst(parts,PTMAX,q.x,0.4,-2.6,14,[0x6e7a68,0xb8c4b0,0x3e463a],{speed:4,up:2,life:0.7,size:0.14,grav:2});scene.remove(q.m);flasks.splice(i,1)}}}
 var snows=[],snowMat=null,floats=[],heartMat=null;
 /* Rage: every kill sends a little heart up from the fallen enemy */
 function floatHeart(x,z){if(floats.length>10)return;var g=itemGeo('i_Heart',0.65);if(!g)return;if(!heartMat)heartMat=new THREE.MeshBasicMaterial({vertexColors:true,color:0xff9a9a,transparent:true,depthWrite:false});var m=new THREE.Mesh(g,heartMat);m.position.set(x,1.6,z);scene.add(m);floats.push({m:m,t:0})}
@@ -1186,7 +1190,7 @@ function potionTick(dt,sp){for(var i=potions.length-1;i>=0;i--){var q=potions[i]
     if(q.z>-0.7&&q.z<0.7&&Math.abs(q.x-P.x)<0.9){var amt=Math.round(S.maxHp*0.15);heal(amt);pop('+'+amt+' health','#ff8a8a');SFX.buy();burst(sparks,400,q.x,1,q.z,12,[0xff7a7a,0xffffff],{speed:3,up:2.5,life:0.45,size:0.07,grav:5});scene.remove(q.m);potions.splice(i,1);hud();continue}
     if(q.z>6){scene.remove(q.m);potions.splice(i,1)}}}
 function clearPotions(){potions.forEach(function(q){scene.remove(q.m)});potions=[]}
-function padsTick(dt,sp){lootTick(dt,sp);potionTick(dt,sp);snowTick(dt);floatTick(dt,sp);if(phase==='combat'&&t<40&&t>3){padT-=dt*(cond.sprint?1.7:1);if(padT<=0){padT=11+Math.random()*5;spawnPad()}}
+function padsTick(dt,sp){lootTick(dt,sp);potionTick(dt,sp);snowTick(dt);floatTick(dt,sp);flaskTick(dt);if(phase==='combat'&&t<40&&t>3){padT-=dt*(cond.sprint?1.7:1);if(padT<=0){padT=11+Math.random()*5;spawnPad()}}
   for(var i=pads.length-1;i>=0;i--){var p=pads[i];p.z+=sp*dt;p.g.position.z=p.z;var ph=cond.beat%1,pu=1+0.12*Math.exp(-ph*5);p.d.scale.set(pu,1,pu);p.d.rotation.y+=dt*0.8;if(p.it){p.it.rotation.y+=dt*2.2;p.it.position.y=1.2+0.12*Math.sin(t*3+p.x)}p.bm.rotation.y=Math.atan2(cam.position.x-p.x,cam.position.z-p.z);var fl=Math.exp(-ph*4);p.bm.material.opacity=0.38+0.17*fl;p.pl.material.opacity=0.55+0.2*fl;p.pl.scale.setScalar(0.92+0.1*fl);
     if(Math.abs(p.z)<0.7&&Math.abs(p.x-P.x)<0.85&&live()){takePad(p.k);burst(sparks,400,p.x,0.4,0,16,[new THREE.Color(PADS[p.k].col).getHex(),0xffffff],{speed:3,up:4,life:0.6,size:0.1,grav:6});scene.remove(p.g);pads.splice(i,1);continue}
     if(p.z>3||(!live()&&phase!=='pick')){scene.remove(p.g);pads.splice(i,1)}}
@@ -1516,7 +1520,7 @@ function useSkill(){if(!P||paused||skillT<S.skillCd||!(phase==='combat'||phase==
   var dmg=S.dmg*S.dmgMul;
   if(H.id==='rogue'){for(var i=0;i<21;i++){var vx=-0.55+i*0.055;addBullet('bolt',P.x,-1.1,vx,dmg*1.5,S.pierce+1,0)}SFX.fan();shake=Math.max(shake,0.2)}
   else if(H.id==='hooded'){buff.invuln=2;enemies.forEach(function(e){if(e.z>-14&&!e.dying)e.slow=4});if(boss&&boss.z>-20)boss.slow=4;
-    smoke(P.x);SFX.smoke()}
+    flaskToss();smoke(P.x);SFX.smoke()}
   else if(H.id==='mage'){enemies.forEach(function(e){if(e.z>-34&&!e.dying)e.freeze=3});if(boss&&boss.z>-40)boss.freeze=1.5;projs.forEach(function(p){scene.remove(p.m)});projs=[];
     ring(0x9fdcff);snowBurst();flashA=0.4;$('tintfx').style.background='radial-gradient(ellipse at 50% 50%,rgba(140,200,255,0) 40%,rgba(140,200,255,.45) 100%)';$('tintfx').style.opacity=1;setTimeout(function(){$('tintfx').style.opacity=0},500);SFX.frost()}
   else if(H.id==='knight'){buff.wall=3;enemies.forEach(function(e){if(e.z>-8&&!e.dying){e.z=Math.max(FAR+2,e.z-6)}});
