@@ -114,6 +114,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
 #title h1{margin:0;font:700 44px Georgia,serif;letter-spacing:.14em;color:#f3d58a;text-shadow:0 3px 0 #5a3d1c,0 6px 18px #000}
 #loadbar{width:220px;height:6px;background:#2a1712;border:1px solid var(--edge);border-radius:4px;overflow:hidden}
 #loadfill{height:100%;width:0;background:var(--gold);transition:width .2s}
+.bgload{display:flex;align-items:center;gap:8px;justify-content:center;font:12px Georgia,serif;color:var(--ink);opacity:.85;margin-top:6px;pointer-events:none}.bgload .bar{width:120px;height:4px;background:#2a1712;border:1px solid var(--edge);border-radius:3px;overflow:hidden}.bgload .fill{height:100%;width:0;background:#8fd0a0;transition:width .25s}.bgload.done .fill{background:var(--gold)}
 #stats{font:13px/1.6 Georgia,serif;color:var(--ink);background:var(--panel);border:2px solid var(--edge);border-radius:10px;padding:12px 16px;text-align:left;min-width:220px}
 #stats div{display:flex;justify-content:space-between;gap:20px}
 @media (max-height:760px){#stats{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;font-size:12px;line-height:1.5}#stats div{gap:8px}}
@@ -130,10 +131,11 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p>The dead are marching up the hall. Pick a hero, hold the line, and break the crypt.</p>
   <div id="loadbar"><div id="loadfill"></div></div>
   <button id="start" disabled>Loading…</button>
+  <div class="bgload hide"><div class="bar"><div class="fill"></div></div><span class="lbl">Worlds 5–7</span></div>
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.4</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.5</p>
 </div>
 
 <style>
@@ -174,6 +176,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
 <div id="select" class="hide">
   <div id="selRow"><button class="arrow" id="selPrev">◀</button><div id="selCard"></div><button class="arrow" id="selNext">▶</button></div>
   <button id="selGo">Enter the hall</button>
+  <div class="bgload hide"><div class="bar"><div class="fill"></div></div><span class="lbl">Worlds 5–7</span></div>
   <button id="devBtn" type="button">Dev: start anywhere</button>
   <div id="selHint"><kbd>←</kbd> <kbd>→</kbd> browse · <kbd>Space</kbd> choose</div>
 </div>
@@ -401,16 +404,17 @@ var QALIAS={
  big:{Walking_A:'Walk',Walking_D_Skeletons:'Walk',Running_A:'Run',Running_C:'Run',Running_Strafe_Left:'Run',Running_Strafe_Right:'Run',Idle:'Idle',Idle_Combat:'Idle',Death_A:'Death',Death_C_Skeletons:'Death',Skeletons_Awaken_Standing:'Jump_Land',Throw:'Weapon','1H_Ranged_Shoot':'Weapon',Spellcast_Shoot:'Weapon'},
  blob:{Walking_A:'Walk',Walking_D_Skeletons:'Walk',Running_A:'Walk',Running_C:'Walk',Running_Strafe_Left:'Walk',Running_Strafe_Right:'Walk',Idle:'Idle',Idle_Combat:'Idle',Death_A:'Death',Death_C_Skeletons:'Death',Skeletons_Awaken_Standing:'Dance',Throw:'Bite_Front','1H_Ranged_Shoot':'Bite_Front',Spellcast_Shoot:'Bite_Front'},
  fly:{Walking_A:'Flying_Idle',Walking_D_Skeletons:'Flying_Idle',Running_A:'Fast_Flying',Running_C:'Fast_Flying',Running_Strafe_Left:'Fast_Flying',Running_Strafe_Right:'Fast_Flying',Idle:'Flying_Idle',Idle_Combat:'Flying_Idle',Death_A:'Death',Death_C_Skeletons:'Death',Skeletons_Awaken_Standing:'Flying_Idle',Throw:'Punch','1H_Ranged_Shoot':'Punch',Spellcast_Shoot:'Punch'}};
-function qLoad(){if(qLoading)return qLoading;
+function qProg(f,txt){var els=document.querySelectorAll('.bgload');for(var i=0;i<els.length;i++){var e=els[i];e.classList.remove('hide');e.querySelector('.fill').style.width=Math.round(f*100)+'%';e.querySelector('.lbl').textContent=txt;e.classList.toggle('done',f>=1)}}
+function qLoad(){if(qLoading)return qLoading;var qDone=0;qProg(0,'Worlds 5–7 loading 0%');
   var names=[];Object.keys(ENEMY).forEach(function(k){if(ENEMY[k].q&&names.indexOf(ENEMY[k].q)<0)names.push(ENEMY[k].q)});BOSS.forEach(function(b){if(b.q&&names.indexOf(b.q)<0)names.push(b.q)});
   var L=new THREE.GLTFLoader();
-  function get(n){return new Promise(function(res,rej){var tries=0;(function go(){L.load('monsters/'+n+'.glb',function(g){QM[n]=g;res()},undefined,function(e){if(++tries<4)setTimeout(go,600*tries);else rej(new Error('monsters/'+n+'.glb'))})})()})}
+  function get(n){return new Promise(function(res,rej){var tries=0;(function go(){L.load('monsters/'+n+'.glb',function(g){QM[n]=g;qDone++;var f=0.3+0.65*qDone/names.length;qProg(f,'Worlds 5–7 loading '+Math.round(f*100)+'%');res()},undefined,function(e){if(++tries<4)setTimeout(go,600*tries);else rej(new Error('monsters/'+n+'.glb'))})})()})}
   var kit=new Promise(function(res,rej){var tries=0;(function go(){var x=new XMLHttpRequest();x.open('GET','kit.json');x.responseType='json';
-    x.onload=function(){if(x.status>=200&&x.status<300&&x.response){KIT=x.response;res()}else if(++tries<4)setTimeout(go,600*tries);else rej(new Error('kit.json: '+x.status))};
+    x.onprogress=function(ev){if(ev.lengthComputable){var f=0.3*ev.loaded/ev.total;qProg(f,'Worlds 5–7 loading '+Math.round(f*100)+'%')}};x.onload=function(){if(x.status>=200&&x.status<300&&x.response){KIT=x.response;res()}else if(++tries<4)setTimeout(go,600*tries);else rej(new Error('kit.json: '+x.status))};
     x.onerror=function(){if(++tries<4)setTimeout(go,600*tries);else rej(new Error('kit.json: failed to fetch'))};x.send()})()});
   /* one model at a time so the crypt keeps the connection */
-  qLoading=kit.then(function(){return names.reduce(function(p,n){return p.then(function(){return get(n)})},Promise.resolve())}).then(function(){qSetup();qReady=true;qWeapons();if(phase==='title'||phase==='select')setTimeout(qPrewarm,50)});
-  qLoading.catch(function(){qLoading=null});return qLoading}
+  qLoading=kit.then(function(){return names.reduce(function(p,n){return p.then(function(){return get(n)})},Promise.resolve())}).then(function(){qSetup();qReady=true;qWeapons();if(phase==='title'||phase==='select')setTimeout(function(){qPrewarm();qProg(1,'All worlds ready')},50);else qProg(0.97,'Worlds 5–7 almost ready')});
+  qLoading.catch(function(){qLoading=null;qProg(0,'Worlds 5–7 will retry')});return qLoading}
 function qSetup(){var TL=new THREE.TextureLoader();qAtlas=KIT._atlas.map(function(u){var t=TL.load(u);t.flipY=false;t.encoding=THREE.sRGBEncoding;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;return t});
   qLeafTex=TL.load(KIT._leaf);qLeafTex.encoding=THREE.sRGBEncoding;leafMat.map=qLeafTex;leafMat.needsUpdate=true}
 function makeQActor(name){var g=QM[name],I=QINFO[name]||[3,0],fam=QFAM[name]||'big',inner=THREE.SkeletonUtils.clone(g.scene),root=new THREE.Group(),k=2.6/I[0];inner.scale.setScalar(k);root.add(inner);
@@ -422,7 +426,7 @@ function makeQActor(name){var g=QM[name],I=QINFO[name]||[3,0],fam=QFAM[name]||'b
   else{var sp=fam==='blob'?5.8:3.0;['Walking_A','Walking_D_Skeletons','Running_A','Running_C'].forEach(function(c){nat[c]=sp;td[c]=0})}
   return{root:root,inner:inner,body:body,mat:mat,mixer:new THREE.AnimationMixer(inner),clips:clips,acts:{},qm:name,fam:fam,nat:nat,td:td}}
 /* compile every new shader while a menu is up, so the deep worlds never stall mid-fight */
-function qPrewarm(){if(qWarm||!qReady)return;qWarm=true;var tmp=[];
+function qPrewarm(){if(qWarm||!qReady)return;qWarm=true;qProg(1,"All worlds ready");var tmp=[];
   Object.keys(ENEMY).forEach(function(k,i){var d=ENEMY[k];if(!d.q)return;for(var j=0;j<2;j++){var a=makeQActor(d.q);a.root.scale.setScalar(d.scale);a.root.position.set((i%5-2)*1.5,0,-8-j);scene.add(a.root);play(a,d.walk,{fade:0});a.mixer.update(0.1);tmp.push([k,a])}});
   BOSS.forEach(function(b){if(!b.q)return;var a=makeQActor(b.q);a.root.position.set(0,0,-14);scene.add(a.root);play(a,'Idle',{fade:0});a.mixer.update(0.1);tmp.push([null,a])});
   var v=ruinsVariant(RDECOR[4],1);['orb','spore','fire','dagger','dart'].forEach(function(k,i){var pm3=projItem(k);if(pm3){pm3.position.set(i-2,1,-10);scene.add(pm3);tmp.push([null,{root:pm3}])}});[new THREE.Mesh(v.geo,ruinsMat),new THREE.Mesh(v.leaf||kitEmpty,leafMat),new THREE.Mesh(v.emis||kitEmpty,emisMat),new THREE.Mesh(orbGeo,projMats.spore),new THREE.Mesh(haloGeo,projMats.sporeHalo),new THREE.Mesh(orbGeo,projMats.fire),new THREE.Mesh(haloGeo,projMats.fireHalo)].forEach(function(m,i){m.position.set(0,0,-12-i);scene.add(m);tmp.push([null,{root:m}])});
