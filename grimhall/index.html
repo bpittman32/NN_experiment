@@ -133,7 +133,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.0</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.1</p>
 </div>
 
 <style>
@@ -282,7 +282,15 @@ function Co(r,h,s){return new THREE.ConeGeometry(r,h,s||8)}
    Every segment is one merged mesh drawn from a handful of pre-built variants per world. */
 var HALF=4,SEG=8,NSEG=11,FAR=-(SEG*(NSEG-2)),DS=2/3,WX=5;
 var DG=null,dgCache={},dgVariants=[],dgShafts=[],dgFlames=null;
-var dgMat=new THREE.MeshLambertMaterial({color:0xffffff});var ruinsMat=new THREE.MeshLambertMaterial({vertexColors:true}),leafMat=new THREE.MeshLambertMaterial({alphaTest:0.45,side:THREE.DoubleSide,color:0xc8e0a0}),emisMat=new THREE.MeshBasicMaterial({vertexColors:true});
+var dgMat=new THREE.MeshLambertMaterial({color:0xffffff});var floorTex={},floorMat=new THREE.MeshLambertMaterial({color:0xffffff}),floorGeo=(function(){var g=new THREE.PlaneGeometry(10.9,8);g.rotateX(-Math.PI/2);g.translate(0,0.04,0);var uv=g.attributes.uv;for(var i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*4.1,uv.getY(i)*3);return g})();
+function ruinsFloorTex(ai){if(floorTex[ai])return floorTex[ai];var pal={4:['#68705c','#5a6150','#737b66','#30352a'],5:['#4f5064','#45465a','#5a5c70','#24253a'],6:['#6a5546','#5c4a3d','#76604f','#33261e']}[ai]||['#777','#666','#888','#333'];
+  var t=canvasTex(512,512,function(x,W,H){var rr=rng(ai*31+5);x.fillStyle=pal[3];x.fillRect(0,0,W,H);var n=4,c=W/n;
+    for(var i=0;i<n;i++)for(var j=0;j<n;j++){var big=((i>>1)+(j>>1))%2===0&&ai!==5;x.fillStyle=pal[rr()*3|0];x.fillRect(i*c+4,j*c+4,c-8,c-8);
+      var g=x.createLinearGradient(i*c,j*c,i*c+c,j*c+c);g.addColorStop(0,'rgba(255,255,255,0.07)');g.addColorStop(1,'rgba(0,0,0,0.12)');x.fillStyle=g;x.fillRect(i*c+4,j*c+4,c-8,c-8);
+      for(var k=0;k<14;k++){x.fillStyle='rgba(0,0,0,'+(0.05+rr()*0.07)+')';x.beginPath();x.arc(i*c+8+rr()*(c-16),j*c+8+rr()*(c-16),2+rr()*7,0,6.3);x.fill()}
+      if(rr()<0.18){x.strokeStyle='rgba(0,0,0,0.3)';x.lineWidth=2;x.beginPath();var px=i*c+10+rr()*(c-20),py=j*c+8;x.moveTo(px,py);for(var q=0;q<4;q++){px+=(rr()-0.5)*30;py+=c/5;x.lineTo(px,py)}x.stroke()}}});
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.encoding=THREE.sRGBEncoding;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());t.needsUpdate=true;return floorTex[ai]=t}
+var ruinsMat=new THREE.MeshLambertMaterial({vertexColors:true}),leafMat=new THREE.MeshLambertMaterial({alphaTest:0.45,side:THREE.DoubleSide,color:0xc8e0a0}),emisMat=new THREE.MeshBasicMaterial({vertexColors:true});
 function glowTex(r0,g0,b0){var c=document.createElement('canvas');c.width=c.height=64;var x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba('+r0+','+g0+','+b0+',1)');g.addColorStop(0.25,'rgba('+r0+','+g0+','+b0+',0.55)');g.addColorStop(1,'rgba('+r0+','+g0+','+b0+',0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
 var haloTMat=new THREE.PointsMaterial({size:1.5,map:glowTex(255,170,80),transparent:true,opacity:0.85,depthWrite:false,blending:THREE.AdditiveBlending});
 var haloCMat=new THREE.PointsMaterial({size:0.7,map:glowTex(255,210,120),transparent:true,opacity:0.8,depthWrite:false,blending:THREE.AdditiveBlending});
@@ -352,12 +360,12 @@ var dgByWorld={},dgCur=-1;function dgBuild(ai){if(!dgByWorld[ai]){var v=[];if(AR
 function dgWorld(ai){if(!DG||dgCur===ai)return;if(AREAS[ai].kit==='ruins'&&!KIT)return;dgCur=ai;var D=DECOR[ai]||DECOR[0];dgMat.color.setHex(D.tint);shaftMat.color.setHex(D.shaft);
   dgVariants=dgBuild(ai);
   segs.forEach(function(s,i){dgAssign(s,i%6)})}
-function dgAssign(s,k){var v=dgVariants[k==null?Math.random()*dgVariants.length|0:k];if(!v)return;s.userData.dg.geometry=v.geo;s.userData.sh.geometry=v.shaft||s.userData.empty;s.userData.sh.visible=!!v.shaft;s.userData.hc.geometry=v.candles;s.userData.pool.geometry=v.pools;var U=s.userData,rv=!!v.ruins;U.rm.geometry=rv&&v.geo?v.geo:U.empty;U.lm.geometry=rv&&v.leaf?v.leaf:U.empty;U.em.geometry=rv&&v.emis?v.emis:U.empty;if(rv)U.dg.geometry=U.empty;U.beam.visible=!rv;if(U.fl)U.fl.visible=!rv}
+function dgAssign(s,k){var v=dgVariants[k==null?Math.random()*dgVariants.length|0:k];if(!v)return;s.userData.dg.geometry=v.geo;s.userData.sh.geometry=v.shaft||s.userData.empty;s.userData.sh.visible=!!v.shaft;s.userData.hc.geometry=v.candles;s.userData.pool.geometry=v.pools;var U=s.userData,rv=!!v.ruins;U.rm.geometry=rv&&v.geo?v.geo:U.empty;U.lm.geometry=rv&&v.leaf?v.leaf:U.empty;U.em.geometry=rv&&v.emis?v.emis:U.empty;if(rv)U.dg.geometry=U.empty;U.beam.visible=!rv;U.fm.visible=rv;if(U.fl)U.fl.visible=!rv}
 function wrapSeg(s,dir){s.position.z+=dir;dgAssign(s)}
 for(var si0=0;si0<NSEG;si0++){var sg=new THREE.Group(),em=new THREE.BufferGeometry();
   var dm=new THREE.Mesh(em,dgMat);dm.receiveShadow=true;sg.add(dm);var shm=new THREE.Mesh(em,shaftMat);shm.renderOrder=2;sg.add(shm);
-  var bmM=new THREE.Mesh(beamGeo,beamMat);sg.add(bmM);var rmM=new THREE.Mesh(em,ruinsMat),lmM=new THREE.Mesh(em,leafMat),emM=new THREE.Mesh(em,emisMat);rmM.receiveShadow=true;sg.add(rmM);sg.add(lmM);sg.add(emM);var hT=new THREE.Points(torchHaloGeo,haloTMat),hC=new THREE.Points(em,haloCMat),pl2=new THREE.Mesh(em,poolMat);hT.frustumCulled=hC.frustumCulled=false;pl2.renderOrder=1;sg.add(hT);sg.add(hC);sg.add(pl2);
-  sg.userData={dg:dm,sh:shm,empty:em,fl:null,hc:hC,pool:pl2,beam:bmM,rm:rmM,lm:lmM,em:emM};
+  var bmM=new THREE.Mesh(beamGeo,beamMat);sg.add(bmM);var fmM=new THREE.Mesh(floorGeo,floorMat);fmM.visible=false;fmM.receiveShadow=true;sg.add(fmM);var rmM=new THREE.Mesh(em,ruinsMat),lmM=new THREE.Mesh(em,leafMat),emM=new THREE.Mesh(em,emisMat);rmM.receiveShadow=true;sg.add(rmM);sg.add(lmM);sg.add(emM);var hT=new THREE.Points(torchHaloGeo,haloTMat),hC=new THREE.Points(em,haloCMat),pl2=new THREE.Mesh(em,poolMat);hT.frustumCulled=hC.frustumCulled=false;pl2.renderOrder=1;sg.add(hT);sg.add(hC);sg.add(pl2);
+  sg.userData={dg:dm,sh:shm,empty:em,fl:null,hc:hC,pool:pl2,beam:bmM,fm:fmM,rm:rmM,lm:lmM,em:emM};
   sg.position.z=8-si0*SEG;scene.add(sg);segs.push(sg)}
 function dgReady(){var tex=new THREE.TextureLoader().load(DG.atlas);tex.flipY=false;tex.encoding=THREE.sRGBEncoding;dgMat.map=tex;dgMat.needsUpdate=true;
   dgFlames=buildFlames();segs.forEach(function(s){var f=new THREE.Mesh(dgFlames,dgFlameMat);s.add(f);s.userData.fl=f});dgWorld(areaI||0)}
@@ -455,7 +463,6 @@ RDECOR[6]={tint:0xf3d6bc,leaf:0x8a7a50,row1:['r_Wall','r_Wall_Broken','r_Wall_Ho
 var kitTorch=null;
 function ruinsVariant(D,seed){var r=rng(seed),acc={s:[],l:[],e:[]},w=4*DS,glow=[];
   /* floor: four tiles across, three along */
-  for(var iz=0;iz<3;iz++)for(var ix=0;ix<4;ix++)kitPut(acc,pick(r,D.floor),-4+ix*2.667,0,-w+iz*w,Math.floor(r()*4)*Math.PI/2,1);
   [-1,1].forEach(function(sd){var ry=sd<0?Math.PI/2:-Math.PI/2,x=sd*(WX+0.04),usedBig=false;
     for(var k=0;k<3;k++){var z=-w+k*w;kitPut(acc,pick(r,D.row1),x,0,z,ry,1);kitPut(acc,pick(r,D.row2),x,w,z,ry,1);if(r()<D.row3)kitPut(acc,'r_Wall_Double_Broken',x,2*w,z,ry,1);
       var zs=k===0?0.45:k===2?-0.45:0;
@@ -1065,7 +1072,7 @@ var PICKS=[
   {ic:'⇣',name:'Lighter Pack',txt:'-30 weight',fx:function(s){s.weight-=30}}
 ];
 function thCount(k){return (S.th&&S.th[k])||0}
-function takePick(it){it.fx(S);if(!it.th)return;var k=it.th,T=THEMES[k];S.th[k]=thCount(k)+1;var c=S.th[k];
+function takePick(it){it.fx(S);S.nPick=(S.nPick||0)+1;if(!it.th)return;var k=it.th,T=THEMES[k];S.th[k]=thCount(k)+1;var c=S.th[k];
   if(c===2){T.b2.fx(S);flash(T.name+' set (2)',T.b2.txt,2000);SFX.rune()}else if(c===4){T.b4.fx(S);flash(T.name+' set (4)',T.b4.txt,2400);SFX.rune()}themesHud()}
 /* draw 3 distinct picks, leaning toward schools already started so a build can come together */
 function drawPicks(){var pool=PICKS.filter(function(p){return !(p.name==='Bandage'&&P.hp>=S.maxHp)&&!(p.name==='Cinder Burst'&&S.pyreBoom)}),out=[],neutral=0;
@@ -1110,7 +1117,7 @@ var PADITEM={fury:'i_Sword',edge:'i_Crystal1',ward:'i_Armor_Metal',mend:'i_Heart
 function itemGeo(name,size){var key=name+'|'+size;if(itemGeoC[key])return itemGeoC[key];if(!KIT||!KIT[name])return null;var g=kitGeo(name,'s');if(!g)return null;
   var bb=KIT[name].bb,d=Math.max(bb[1][0]-bb[0][0],bb[1][1]-bb[0][1],bb[1][2]-bb[0][2]),k=size/d;g=g.clone();
   g.translate(-(bb[0][0]+bb[1][0])/2,-(bb[0][1]+bb[1][1])/2,-(bb[0][2]+bb[1][2])/2);g.scale(k,k,k);return itemGeoC[key]=g}
-function itemMesh(name,size){var g=itemGeo(name,size);if(!g)return null;if(!itemMat)itemMat=new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x2a2418});return new THREE.Mesh(g,itemMat)}
+var padItemMat={};function itemMesh(name,size,col){var g=itemGeo(name,size);if(!g)return null;var key=col||'x';if(!padItemMat[key]){var c=new THREE.Color(col||'#ffffff');padItemMat[key]=new THREE.MeshLambertMaterial({vertexColors:true,color:new THREE.Color(1,1,1).lerp(c,0.55),emissive:c.clone().multiplyScalar(0.5)})}return new THREE.Mesh(g,padItemMat[key])}
 function dropLoot(x,z,names){names.forEach(function(n,i){var m=itemMesh(n,i?0.55:1.1);if(!m)return;m.position.set(x+(i?(i%2?1:-1)*0.9:0),2.2,z);scene.add(m);loot.push({m:m,t:0,vy:3+i*0.6,y:2.2,sp:2+i})})}
 function lootTick(dt,sp){for(var i=loot.length-1;i>=0;i--){var L=loot[i];L.t+=dt;L.vy-=6*dt;L.y=Math.max(0.7,L.y+L.vy*dt);if(L.y<=0.7)L.vy=Math.abs(L.vy)*0.3;L.m.position.y=L.y;L.m.rotation.y+=dt*L.sp;L.m.position.z+=sp*dt;
   if(L.t>3.2){var s2=Math.max(0,1-(L.t-3.2)/0.5);L.m.scale.setScalar(s2);if(s2<=0){scene.remove(L.m);loot.splice(i,1)}}}}
@@ -1143,7 +1150,7 @@ function padMat(k){if(padTex[k])return padTex[k];var c=document.createElement('c
     pool:new THREE.MeshBasicMaterial({map:padGlow().pool,color:new THREE.Color(P0.col),transparent:true,opacity:0.55,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,toneMapped:false})};return padTex[k]}
 function spawnPad(){if(!padGeo){padGeo=new THREE.PlaneGeometry(1.8,1.8);padGeo.rotateX(-Math.PI/2);beamGeo2=new THREE.PlaneGeometry(1.3,2.6);beamGeo2.translate(0,1.3,0);poolGeo=new THREE.PlaneGeometry(3.2,3.2);poolGeo.rotateX(-Math.PI/2)}
   var keys=Object.keys(PADS);if(P.hp>=S.maxHp*0.9)keys=keys.filter(function(k){return k!=='mend'});var k=keys[Math.random()*keys.length|0],m=padMat(k);
-  var g=new THREE.Group(),d=new THREE.Mesh(padGeo,m.disc),bm=new THREE.Mesh(beamGeo2,m.beam),pl=new THREE.Mesh(poolGeo,m.pool);d.position.y=0.1;d.renderOrder=3;pl.position.y=0.06;pl.renderOrder=2;g.add(pl);g.add(d);g.add(bm);var it=itemMesh(PADITEM[k],k==='volley'?0.9:0.62);if(it){it.position.y=1.2;if(k==='volley')it.rotation.z=0.5;g.add(it)}
+  var g=new THREE.Group(),d=new THREE.Mesh(padGeo,m.disc),bm=new THREE.Mesh(beamGeo2,m.beam),pl=new THREE.Mesh(poolGeo,m.pool);d.position.y=0.1;d.renderOrder=3;pl.position.y=0.06;pl.renderOrder=2;g.add(pl);g.add(d);g.add(bm);var it=itemMesh(PADITEM[k],k==='volley'?0.9:0.62,PADS[k].col);if(it){it.position.y=1.2;if(k==='volley')it.rotation.z=0.5;g.add(it)}
   var x=LANES[Math.random()*LANES.length|0];g.position.set(x,0,-26);scene.add(g);pads.push({k:k,x:x,z:-26,g:g,d:d,bm:bm,pl:pl,it:it})}
 function padsTick(dt,sp){lootTick(dt,sp);if(phase==='combat'&&t<40&&t>3){padT-=dt*(cond.sprint?1.7:1);if(padT<=0){padT=11+Math.random()*5;spawnPad()}}
   for(var i=pads.length-1;i>=0;i--){var p=pads[i];p.z+=sp*dt;p.g.position.z=p.z;var ph=cond.beat%1,pu=1+0.12*Math.exp(-ph*5);p.d.scale.set(pu,1,pu);p.d.rotation.y+=dt*0.8;if(p.it){p.it.rotation.y+=dt*2.2;p.it.position.y=1.2+0.12*Math.sin(t*3+p.x)}p.bm.rotation.y=Math.atan2(cam.position.x-p.x,cam.position.z-p.z);var fl=Math.exp(-ph*4);p.bm.material.opacity=0.38+0.17*fl;p.pl.material.opacity=0.55+0.2*fl;p.pl.scale.setScalar(0.92+0.1*fl);
@@ -1173,7 +1180,7 @@ var best={area:0,kills:0};try{var b0=JSON.parse(localStorage.getItem('grimhall_b
 function saveBest(){try{localStorage.setItem('grimhall_best2',JSON.stringify(best))}catch(e){}}
 function showBest(){$('best').textContent=best.kills?('Best run: reached '+(best.area>=4?'victory':AREAS[Math.min(3,best.area)].name)+', '+best.kills+' kills'+(best.hero?' as '+best.hero:'')):''}
 showBest();
-function freshStats(h){return{dmg:h.attack.dmg,rate:1,pierce:h.attack.pierce,spread:0,burst:0,silver:0,fire:0,size:1,dmgMul:1,move:1,maxHp:h.hp,armor:h.armor,weight:0,skillCd:h.skill.cd,th:{},burnMul:1,burnAmp:0,pyreBoom:0,chill:0,chillAmp:0,freezeCh:0,arc:0,arcJumps:1,arcMul:0.6,crit:0,critMul:2,vamp:0,killHeal:0,hunger:0,block:0,dodge:0}}
+function freshStats(h){return{nPick:0,dmg:h.attack.dmg,rate:1,pierce:h.attack.pierce,spread:0,burst:0,silver:0,fire:0,size:1,dmgMul:1,move:1,maxHp:h.hp,armor:h.armor,weight:0,skillCd:h.skill.cd,th:{},burnMul:1,burnAmp:0,pyreBoom:0,chill:0,chillAmp:0,freezeCh:0,arc:0,arcJumps:1,arcMul:0.6,crit:0,critMul:2,vamp:0,killHeal:0,hunger:0,block:0,dodge:0}}
 function totalWeight(){return Math.max(0,S.weight)*(H.id==='knight'?0.5:1)}
 /* what a given weight costs: fewer attacks per second, slower sidestep */
 function wtCost(W){return{atk:Math.round((1-1/(1+W/300))*100),mv:Math.round((1-1/(1+W/400))*100),col:W<60?'#6fbf5a':W<150?'#e3c64a':W<225?'#e8893a':'#e0503c'}}
@@ -1257,7 +1264,7 @@ function prewarm(){var tmp=[];Object.keys(ENEMY).forEach(function(k,i){if(ENEMY[
 function clearField(){enemies.forEach(removeEnemy);enemies=[];bullets=[];queued=[];projs.forEach(function(p){scene.remove(p.m)});projs=[];parts=[];sparks=[];clearNums();
   if(gate){scene.remove(gate.g);gate=null}
   if(boss){scene.remove(boss.a.root);boss.a.mat.dispose();boss.gone=true;boss=null}show('bossw',false);show('gatepanel',false);if(wallFx)wallFx.visible=false}
-function theme(){var a=AREAS[areaI];dgWorld(areaI);fxGrade(areaI);hemi.color.setHex(a.hemi||0xffe2b8);tLights.forEach(function(l){l.color.setHex(a.torch||0xff8a30)});mist.material.color.setHex(a.mist||0xb8a890);if(a.kit==='ruins'&&RDECOR[areaI]){ruinsMat.color.setHex(RDECOR[areaI].tint);ruinsMat.emissive.setHex(a.hemi).multiplyScalar(0.075);leafMat.emissive.setHex(a.hemi).multiplyScalar(0.06);leafMat.color.setHex(RDECOR[areaI].leaf)}M.wall.color.setHex(a.wall);M.floor.color.setHex(a.floor);if(!scene.background||!scene.background.isColor)scene.background=new THREE.Color();scene.background.setHex(a.fog);if(!scene.fog)scene.fog=new THREE.Fog(a.fog,16,62);else scene.fog.color.setHex(a.fog)}
+function theme(){var a=AREAS[areaI];dgWorld(areaI);fxGrade(areaI);hemi.color.setHex(a.hemi||0xffe2b8);tLights.forEach(function(l){l.color.setHex(a.torch||0xff8a30)});mist.material.color.setHex(a.mist||0xb8a890);if(a.kit==='ruins'&&RDECOR[areaI]){ruinsMat.color.setHex(RDECOR[areaI].tint);floorMat.map=ruinsFloorTex(areaI);floorMat.needsUpdate=true;ruinsMat.emissive.setHex(a.hemi).multiplyScalar(0.075);leafMat.emissive.setHex(a.hemi).multiplyScalar(0.06);leafMat.color.setHex(RDECOR[areaI].leaf)}M.wall.color.setHex(a.wall);M.floor.color.setHex(a.floor);if(!scene.background||!scene.background.isColor)scene.background=new THREE.Color();scene.background.setHex(a.fog);if(!scene.fog)scene.fog=new THREE.Fog(a.fog,16,62);else scene.fog.color.setHex(a.fog)}
 function startLevel(){t=0;spawnBudget=0;squadPlan();swarmT=7.5;fillT=0;lastSpawnBeat=-1;nextPick=15;spawnT=0.6;show('gatepanel',false);show('reroll',false);show('keys',!touchFirst);
   if(lvlI<2){phase='combat';show('pickbar',true);flash(AREAS[areaI].name,'Level '+(lvlI+1)+' of 2',2000)}else{phase='boss';show('pickbar',false);spawnBoss()}}
 function levelDone(){if(lvlI<2){phase='gate';show('pickbar',false);spawnGate()}}
@@ -1265,7 +1272,6 @@ function bossDown(){
   var reward=60+40*areaI;P.gold+=reward;var b=boss;
   burst(parts,PTMAX,b.x,2.5,b.z,60,[0xe2d9c0,0x3a2a1a,0xffffff],{speed:7,up:5,life:1.4,size:0.22,spread:1.5});
   burst(parts,PTMAX,b.x,3,b.z,16,0xf2c14e,{speed:4,up:6,life:1.2,size:0.14,coin:1});
-  dropLoot(b.x,Math.max(b.z,-14),[areaI>=6?'i_Crown':'i_Chest_Ingots','i_Coin','i_Gold_Ingots',areaI>=4?'i_Chalice':'i_Coin_Skull']);
   shake=Math.max(shake,0.6);flashA=0.7;SFX.bossDie();
   b.dying=1.6;play(b.a,'Death_C_Skeletons',{once:true,restart:true});dyingBoss=b;boss=null;show('bossw',false);
   enemies.forEach(function(e){if(!e.dying)killEnemy(e,true)});projs.forEach(function(p){scene.remove(p.m)});projs=[];
@@ -1285,7 +1291,8 @@ function endRun(win){
 }
 
 /* ================= spawning ================= */
-function hpMul(){return Math.pow(1.95,Math.min(areaI,3))*Math.pow(1.6,Math.max(0,areaI-3))*(1+0.4*Math.min(lvlI,1))}
+function hpMul(){return Math.pow(1.95,Math.min(areaI,3))*Math.pow(1.6,Math.max(0,areaI-3))*(1+0.4*Math.min(lvlI,1))*powerMul()}
+function powerMul(){return 1+0.05*((S&&S.nPick)||0)}
 function spawnEnemy(type,x,z){
   var RL=AREAS[areaI].roles;if(RL&&RL[type])type=RL[type];
   var d=ENEMY[type],a=getActor(type);a.root.scale.setScalar(d.scale);if(d.tint)a.mat.color.setHex(d.tint);
@@ -1299,7 +1306,7 @@ var spawnBudget=0,lastSpawnBeat=-1;
 /* the dead arrive in ranks: a row on every other beat (every beat in the rush), sized by the spawn rate */
 var rowId=0,LANES=[-3.1,-1.55,0,1.55,3.1];
 /* the dead march in ranks: rows lined up on five lanes, on the beat; later in a level they come two deep */
-var squadT=[],swarmT=6,teth=null,fillT=0,VISZ=-42;
+var squadT=[],swarmT=6,teth=null,fillT=0,VISZ=-34;
 /* champions are warded while any guard lives: golden tethers show the link */
 function guardTick(){if(!teth){var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(64*6),3));
     teth=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xffc860,transparent:true,opacity:0.75,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));teth.frustumCulled=false;scene.add(teth)}
@@ -1337,7 +1344,7 @@ function spawnTick(dt){
 function spawnBoss(){
   var b=BOSS[areaI],d=ENEMY[b.type],a=b.q?makeQActor(b.q):makeActor('b_'+areaI,'anims_skeleton');a.root.scale.setScalar(b.scale);if(b.tint)a.mat.color.setHex(b.tint);a.root.position.set(0,0,-52);scene.add(a.root);
   var walkAct=play(a,'Skeletons_Awaken_Standing',{once:true,fade:0});
-  boss={b:b,a:a,x:0,z:-52,waiting:true,gaitOn:true,hp:b.hp,max:b.hp,r:b.r,atkT:3,vx:1.6+areaI*0.4,burn:0,burnT:0,poison:0,poisonT:0,slow:0,freeze:0,flash:-1,ph:0,summonT:9,volley:[],throwT:0,pause:0,tx:0,anim:null,isBoss:true,top:2.6*b.scale,arrived:false,walkAct:walkAct};boss.anim='Walking_A';
+  boss={b:b,a:a,x:0,z:-52,waiting:true,gaitOn:true,hp:b.hp*(1+0.03*((S&&S.nPick)||0)),max:b.hp,r:b.r,atkT:3,vx:1.6+areaI*0.4,burn:0,burnT:0,poison:0,poisonT:0,slow:0,freeze:0,flash:-1,ph:0,summonT:9,volley:[],throwT:0,pause:0,tx:0,anim:null,isBoss:true,top:2.6*b.scale,arrived:false,walkAct:walkAct};boss.anim='Walking_A';
   $('bossn').textContent=b.name;show('bossw',false);shake=Math.max(shake,0.2);
 }
 
