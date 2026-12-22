@@ -140,7 +140,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.4.4</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.4.5</p>
 </div>
 
 <style>
@@ -1567,8 +1567,8 @@ function onHitFx(b,e){if(S.fire){e.burn=Math.min(e.burn+S.fire,S.fire*6);e.burnT
   if(b.ty==='magic')explode(b.x,b.z,b.dmg,e);
   var kb=b.ty==='axe'?0.6:0.035;if(!e.isBoss&&!e.dying&&e.stopZ==null)e.z=Math.max(FAR,e.z-kb/e.d.scale*0.62)}
 var streak=0,streakT=0;
-function killEnemy(e,quiet){if(e.dying)return;e.dying=1.3;kills++;if(!quiet){streak=streakT>0?streak+1:1;streakT=1.5;if(streak>=10&&streak%10===0){var sb=streak;P.gold+=sb;pop('Rampage ×'+streak+' · +'+sb+' gold','#ffb347');SFX.rune()}}P.gold+=Math.round(e.d.gold*(e.elite?4:1)*(pb.magnet>0?1.5:1));if(e.thief){var tg2=40+25*areaI;P.gold+=tg2;pop('+'+tg2+' gold','#f2c14e');burst(parts,PTMAX,e.x,1.2,e.z,14,0xf2c14e,{speed:4,up:5,life:1,size:0.13,coin:1})}
-  if(e.elite){burst(sparks,400,e.x,1.2,e.z,18,[0xffc86a,0xffffff],{speed:4,up:3,life:0.5,size:0.08,grav:6});if(!quiet&&Math.random()<0.5)dropPotion(e.x,e.z)}if(!quiet)themeOnKill(e);if(buff.rage>0){heal(3);floatHeart(e.x,e.z)}var sc=e.d.scale/0.62;
+function killEnemy(e,quiet){if(e.dying)return;e.dying=1.3;kills++;if(!quiet){streak=streakT>0?streak+1:1;streakT=1.5;if(streak>=10&&streak%10===0){var sb=streak;P.gold+=sb;pop('Rampage ×'+streak+' · +'+sb+' gold','#ffb347');SFX.rune()}}P.gold+=Math.round(e.d.gold*(e.elite?4:1)*(pb.magnet>0?1.5:1));if(e.thief){var tg2=40+25*areaI;P.gold+=tg2;if(SFX.coin){SFX.coin();setTimeout(SFX.coin,90)}pop('+'+tg2+' gold','#f2c14e');burst(parts,PTMAX,e.x,1.2,e.z,14,0xf2c14e,{speed:4,up:5,life:1,size:0.13,coin:1})}
+  if(e.elite){burst(sparks,400,e.x,1.2,e.z,18,[0xffc86a,0xffffff],{speed:4,up:3,life:0.5,size:0.08,grav:6});if(SFX.coin)SFX.coin();if(!quiet&&Math.random()<0.5)dropPotion(e.x,e.z)}if(!quiet)themeOnKill(e);if(buff.rage>0){heal(3);floatHeart(e.x,e.z)}var sc=e.d.scale/0.62;
   play(e.a,Math.random()<0.5?'Death_A':'Death_C_Skeletons',{once:true,restart:true,fade:0.08});e.a.mat.emissive.setRGB(0,0,0);
   burst(parts,PTMAX,e.x,0.7*sc,e.z,Math.round(6+sc*5),[0xe2d9c0,0xcfc4a6,0x3a2a1a],{speed:3+sc,up:3,life:0.9,size:0.07*sc+0.03,spread:0.4*sc});
   burst(parts,PTMAX,e.x,1.1*sc,e.z,1,0xf2c14e,{speed:0.6,up:5,life:0.8,size:0.16,coin:1,grav:16});
