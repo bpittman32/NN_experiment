@@ -136,7 +136,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.9</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.2.0</p>
 </div>
 
 <style>
@@ -1164,7 +1164,7 @@ function padsTick(dt,sp){lootTick(dt,sp);if(phase==='combat'&&t<40&&t>3){padT-=d
     if(p.z>3||(!live()&&phase!=='pick')){scene.remove(p.g);pads.splice(i,1)}}
   for(var kk in pb)if(kk!=='ward'&&pb[kk]>0)pb[kk]=Math.max(0,pb[kk]-dt)}
 function takePad(k){var D=PADS[k];if(D.t)pb[k]=D.t;if(k==='ward')pb.ward=3;if(k==='mend')heal(25);pop(D.name+' · '+D.txt,D.col);SFX.padUp();hud()}
-function clearPads(){clearLoot();pads.forEach(function(p){scene.remove(p.g)});pads=[];padT=8}
+function clearPads(){clearLoot();clearHaz();pads.forEach(function(p){scene.remove(p.g)});pads=[];padT=8}
 function buffsHud(){var el=$('pbuffs');if(!el)return;var h='';for(var k in pb){var v=pb[k];if(!(v>0))continue;var D=PADS[k];h+='<span style="border-color:'+D.col+';color:'+D.col+'">'+D.ic+' '+(k==='ward'?'×'+v:Math.ceil(v)+'s')+'</span>'}
   if(P&&P.shield>0)h+='<span style="border-color:#d0343e;color:#ff8a90">❤ shield '+Math.ceil(P.shield)+'</span>';if(el._h!==h){el._h=h;el.innerHTML=h;el.style.display=h?'flex':'none'}}
 
@@ -1275,6 +1275,30 @@ function startLevel(){t=0;press.acc=press.n=press.tm=0;if(lvlI===0)press.d=Math.
   if(lvlI<2){phase='combat';show('pickbar',true);flash(AREAS[areaI].name,'Level '+(lvlI+1)+' of 2',2000)}else{phase='boss';show('pickbar',false);spawnBoss()}}
 function levelDone(){if(lvlI<2){phase='gate';show('pickbar',false);spawnGate()}}
 var runStat={time:0,bosses:0,gold:0};
+/* falling hazards in the deep halls: a shadow spreads on the floor, then an urn, a chandelier or a heap of gold
+   comes down in that lane. Step out of the shadow. */
+var HAZ={4:{m:'r_Pot1',s:0.85},5:{m:'p_Chandelier',s:0.95},6:{m:'i_Gold_Ingots',s:1.5}},hazards=[],hazT=9,hazGeo={},hazShadowMat=null,hazItemMat=null,hazShadowGeo=null;
+function hazModel(ai){var H2=HAZ[ai];if(!H2||!KIT||!KIT[H2.m])return null;var key=ai;if(!hazGeo[key]){var g=kitGeo(H2.m,'s');if(!g)return null;g=g.clone();var bb=KIT[H2.m].bb;
+    g.translate(-(bb[0][0]+bb[1][0])/2,-bb[0][1],-(bb[0][2]+bb[1][2])/2);g.scale(H2.s,H2.s,H2.s);hazGeo[key]=g}
+  var mat;if(H2.m.charAt(0)==='i'){if(!hazItemMat){hazItemMat=new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x2a2418});hazItemMat.color.setRGB(1.3,1.3,1.3)}mat=hazItemMat}else mat=ruinsMat;
+  var m=new THREE.Mesh(hazGeo[key],mat);m.castShadow=false;return m}
+function hazSpawn(){var mdl=hazModel(areaI);if(!mdl)return;if(!hazShadowMat){hazShadowMat=new THREE.MeshBasicMaterial({map:canvasTex(64,64,function(x,w,h){var g=x.createRadialGradient(32,32,2,32,32,32);g.addColorStop(0,'rgba(0,0,0,0.85)');g.addColorStop(0.6,'rgba(0,0,0,0.5)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64)}),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+    hazShadowGeo=new THREE.PlaneGeometry(1,1);hazShadowGeo.rotateX(-Math.PI/2)}
+  var x=Math.max(-HALF+0.8,Math.min(HALF-0.8,P.x+(Math.random()*2-1)*1.4)),fall=1.15,sh=new THREE.Mesh(hazShadowGeo,hazShadowMat);sh.renderOrder=2;scene.add(sh);scene.add(mdl);
+  mdl.rotation.y=Math.random()*6.28;hazards.push({x:x,z:-7-fall*scrollNow(),t:0,fall:fall,m:mdl,sh:sh,landed:false,spin:(Math.random()-0.5)*3});SFX.windup()}
+function scrollNow(){return Math.max(2,lastSp||6)}
+var lastSp=6;
+function hazTick(dt,sp){lastSp=sp;
+  if(phase==='combat'&&areaI>=4&&HAZ[areaI]&&t>6&&t<38){hazT-=dt;if(hazT<=0){hazT=6.5+Math.random()*3.5-Math.min(1.5,(press.d-1)*2);hazSpawn()}}
+  for(var i=hazards.length-1;i>=0;i--){var hz=hazards[i];hz.t+=dt;hz.z+=sp*dt;var k=Math.min(1,hz.t/hz.fall);
+    hz.sh.position.set(hz.x,0.06,hz.z);var ss=0.4+1.5*k;hz.sh.scale.set(ss,1,ss);
+    if(!hz.landed){var y=9*(1-k*k);hz.m.position.set(hz.x,y,hz.z);hz.m.rotation.y+=hz.spin*dt;
+      if(k>=1){hz.landed=true;hz.sh.visible=false;hz.m.position.y=0;shake=Math.max(shake,0.28);SFX.block();
+        burst(parts,PTMAX,hz.x,0.3,hz.z,16,areaI===6?[0xf2c14e,0xffe28a]:[0x8a8070,0x5c564c],{speed:4,up:3,life:0.6,size:0.12});
+}}
+    else{hz.m.position.z=hz.z;if(!hz.hit&&hz.z>-0.7&&Math.abs(P.x-hz.x)<0.95){hz.hit=true;if(phase==='combat')damagePlayer(18*(1+(areaI-4)*0.3));SFX.block();shake=Math.max(shake,0.35);burst(parts,PTMAX,hz.x,0.6,hz.z,18,areaI===6?[0xf2c14e,0xffe28a]:[0x8a8070,0x5c564c],{speed:5,up:3,life:0.6,size:0.12});hz.m.visible=false}}
+    if(hz.z>7){scene.remove(hz.m);scene.remove(hz.sh);hazards.splice(i,1)}}}
+function clearHaz(){hazards.forEach(function(h){scene.remove(h.m);scene.remove(h.sh)});hazards=[];hazT=9}
 function bossDown(){runStat.bosses++;
   var reward=60+40*areaI;P.gold+=reward;var b=boss;
   burst(parts,PTMAX,b.x,2.5,b.z,60,[0xe2d9c0,0x3a2a1a,0xffffff],{speed:7,up:5,life:1.4,size:0.22,spread:1.5});
@@ -1698,6 +1722,7 @@ function step(dt){
     if(pr.kind==='glob'&&pr.z>0.8){burst(parts,PTMAX,pr.x,0.15,pr.z,10,pr.col||0x8fe04a,{speed:3,up:1.5,life:0.4,size:0.09,grav:8});scene.remove(pr.m);projs.splice(p,1);continue}
     if(pr.kind==='breath'&&pr.age>2.2){scene.remove(pr.m);projs.splice(p,1);continue}
     if(pr.z>8){scene.remove(pr.m);projs.splice(p,1)}}
+  hazTick(dt,sp);
   if(gate){gate.z+=sp*dt;gate.g.position.z=gate.z;if(gate.z>=0)passGate()}
 }
 
