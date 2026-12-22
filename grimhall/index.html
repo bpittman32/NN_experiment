@@ -135,7 +135,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.7</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.1.8</p>
 </div>
 
 <style>
@@ -429,7 +429,7 @@ function makeQActor(name){var g=QM[name],I=QINFO[name]||[3,0],fam=QFAM[name]||'b
 function qPrewarm(){if(qWarm||!qReady)return;qWarm=true;qProg(1,"All worlds ready");var tmp=[];
   Object.keys(ENEMY).forEach(function(k,i){var d=ENEMY[k];if(!d.q)return;for(var j=0;j<3;j++){var a=makeQActor(d.q);a.root.scale.setScalar(d.scale);a.root.position.set((i%5-2)*1.5,0,-8-j);scene.add(a.root);play(a,d.walk,{fade:0});a.mixer.update(0.1);tmp.push([k,a])}});
   BOSS.forEach(function(b){if(!b.q)return;var a=makeQActor(b.q);a.root.position.set(0,0,-14);scene.add(a.root);play(a,'Idle',{fade:0});a.mixer.update(0.1);tmp.push([null,a])});
-  var v=ruinsVariant(RDECOR[4],1);['orb','spore','fire','dagger','dart'].forEach(function(k,i){var pm3=projItem(k);if(pm3){pm3.position.set(i-2,1,-10);scene.add(pm3);tmp.push([null,{root:pm3}])}});[new THREE.Mesh(v.geo,ruinsMat),new THREE.Mesh(v.leaf||kitEmpty,leafMat),new THREE.Mesh(v.emis||kitEmpty,emisMat),new THREE.Mesh(orbGeo,projMats.spore),new THREE.Mesh(haloGeo,projMats.sporeHalo),new THREE.Mesh(orbGeo,projMats.fire),new THREE.Mesh(haloGeo,projMats.fireHalo)].forEach(function(m,i){m.position.set(0,0,-12-i);scene.add(m);tmp.push([null,{root:m}])});
+  var v=ruinsVariant(RDECOR[4],1);['dagger','haxe','dart','conj','csword','daxe','glob','breath'].forEach(function(k,i){var pm3=wpnMesh(k,0x7fe6ff);if(pm3){pm3.position.set(i-2,1,-10);scene.add(pm3);tmp.push([null,{root:pm3}])}});[new THREE.Mesh(v.geo,ruinsMat),new THREE.Mesh(v.leaf||kitEmpty,leafMat),new THREE.Mesh(v.emis||kitEmpty,emisMat),new THREE.Mesh(orbGeo,projMats.spore),new THREE.Mesh(haloGeo,projMats.sporeHalo),new THREE.Mesh(orbGeo,projMats.fire),new THREE.Mesh(haloGeo,projMats.fireHalo)].forEach(function(m,i){m.position.set(0,0,-12-i);scene.add(m);tmp.push([null,{root:m}])});
   try{renderer.compile(scene,cam)}catch(e){}
   tmp.forEach(function(t){scene.remove(t[1].root);if(t[0])(actorPool[t[0]]||(actorPool[t[0]]=[])).push(t[1])})}
 /* make sure the deep worlds are ready, showing a note on the given button while they load */
@@ -444,7 +444,7 @@ function kitGeo(name,part){var key=name+'|'+part;if(kitCache[key])return kitCach
   var q=b64(P.p,Int16Array),n=b64(P.n,Int8Array),ix=b64(P.i,P.big?Uint32Array:Uint16Array),pos=new Float32Array(q.length),nor=new Float32Array(n.length);
   for(var i=0;i<q.length;i+=3)for(var k=0;k<3;k++)pos[i+k]=P.mn[k]+(q[i+k]+32767)/65534*(P.mx[k]-P.mn[k]);for(i=0;i<n.length;i++)nor[i]=n[i]/127;
   var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setIndex(new THREE.BufferAttribute(ix,1));
-  if(P.c){var c=b64(P.c,Uint8Array),col=new Float32Array(c.length);for(i=0;i<c.length;i++)col[i]=SRGB2L[c[i]];g.setAttribute('color',new THREE.BufferAttribute(col,3))}
+  if(P.c){var c=b64(P.c,Uint8Array),col=new Float32Array(c.length);var raw=name.charAt(0)==='i';for(i=0;i<c.length;i++)col[i]=raw?c[i]/255:SRGB2L[c[i]];g.setAttribute('color',new THREE.BufferAttribute(col,3))}
   if(P.u){var u=b64(P.u,Uint16Array),uv=new Float32Array(u.length);for(i=0;i<u.length;i++)uv[i]=u[i]/65535;g.setAttribute('uv',new THREE.BufferAttribute(uv,2))}
   return kitCache[key]=g}
 function kitPut(acc,name,x,y,z,ry,sc){var m=pm([x,y,z],[0,ry||0,0],[sc||1,sc||1,sc||1]);['s','l','e'].forEach(function(pt){var g=kitGeo(name,pt);if(g)acc[pt].push(g.clone().applyMatrix4(m))})}
@@ -515,32 +515,32 @@ var ENEMY={
   minion:{file:'Skeleton_Minion',attach:[['w_Skeleton_Blade','handslotr']],keep:[],hp:18,speed:4.4,r:0.42,dmg:8,gold:1,scale:0.62,walk:'Walking_D_Skeletons'},
   archer:{file:'Skeleton_Rogue',attach:[['w_Skeleton_Crossbow','handslotr',[0,Math.PI/2,0]]],keep:[],hp:22,speed:3.0,r:0.42,dmg:8,gold:2,scale:0.64,walk:'Walking_A',ranged:'arrow',shootClip:'1H_Ranged_Shoot'},
   warrior:{file:'Skeleton_Warrior',attach:[['w_Skeleton_Axe','handslotr'],['w_Skeleton_Shield_Small_A','handslotl']],keep:['Skeleton_Warrior_Helmet'],hp:70,speed:3.0,r:0.6,dmg:15,gold:3,scale:0.7,walk:'Walking_D_Skeletons'},
-  mage:{file:'Skeleton_Mage',attach:[['w_Skeleton_Staff','handslotr']],keep:['Skeleton_Mage_Hat'],hp:34,speed:3.2,r:0.45,dmg:10,gold:3,scale:0.66,walk:'Walking_A',ranged:'orb',shootClip:'Spellcast_Shoot',glow:0x7fe6ff},
+  mage:{file:'Skeleton_Mage',attach:[['w_Skeleton_Staff','handslotr']],keep:['Skeleton_Mage_Hat'],hp:34,speed:3.2,r:0.45,dmg:10,gold:3,scale:0.66,walk:'Walking_A',ranged:'conj',spell:0x7fe6ff,shootClip:'Spellcast_Shoot',glow:0x7fe6ff},
   scamp:{file:'Skeleton_Minion',attach:[['w_Skeleton_Blade','handslotr']],keep:[],hp:7,speed:6,r:0.3,dmg:3,gold:1,scale:0.44,walk:'Walking_D_Skeletons',tint:0xd8cbb0},
   champion:{file:'Skeleton_Warrior',attach:[['w_Skeleton_Axe','handslotr'],['w_Skeleton_Shield_Large_A','handslotl']],keep:['Skeleton_Warrior_Helmet'],hp:240,speed:1.9,r:0.8,dmg:26,gold:12,scale:0.92,walk:'Walking_A',tint:0xf0cf86,glow:0xff9a30},
   brute:{file:'Skeleton_Warrior',attach:[['w_Skeleton_Axe','handslotr'],['w_Skeleton_Shield_Large_A','handslotl']],keep:['Skeleton_Warrior_Helmet'],hp:260,speed:1.9,r:0.95,dmg:30,gold:8,scale:1.05,walk:'Walking_A',tint:0xb8b0c8},
   /* world 5: the overgrown ruins */
   q_mush:{q:'Mushnub',hp:18,speed:4.4,r:0.42,dmg:8,gold:2,scale:0.55,walk:'Walking_A',gait:['Walking_A',2]},
   q_gblob:{q:'GreenBlob',hp:7,speed:6,r:0.3,dmg:3,gold:1,scale:0.34,walk:'Walking_A',gait:['Walking_A',4]},
-  q_frog:{q:'Frog',hp:22,speed:3.0,r:0.42,dmg:8,gold:2,scale:0.62,walk:'Walking_A',gait:['Walking_A',1],ranged:'spore',shootClip:'Throw'},
-  q_orc:{q:'Orc',hp:70,speed:3.0,r:0.6,dmg:15,gold:3,scale:0.74,walk:'Walking_A',gait:['Walking_A',1]},
-  q_mushe:{q:'Mushnub_Evolved',hp:34,speed:3.2,r:0.48,dmg:10,gold:3,scale:0.66,walk:'Walking_A',gait:['Walking_A',2],ranged:'spore',shootClip:'Throw'},
+  q_frog:{q:'Frog',hp:22,speed:3.0,r:0.42,dmg:8,gold:2,scale:0.62,walk:'Walking_A',gait:['Walking_A',1],ranged:'glob',spit:1,spell:0x9be04a,shootClip:'Throw'},
+  q_orc:{q:'Orc',toss:'haxe',hp:70,speed:3.0,r:0.6,dmg:15,gold:3,scale:0.74,walk:'Walking_A',gait:['Walking_A',1]},
+  q_mushe:{q:'Mushnub_Evolved',hp:34,speed:3.2,r:0.48,dmg:10,gold:3,scale:0.66,walk:'Walking_A',gait:['Walking_A',2],ranged:'glob',spit:1,spell:0xc6e86a,shootClip:'Throw'},
   q_yeti:{q:'Yeti',hp:260,speed:1.9,r:0.95,dmg:30,gold:8,scale:1.05,walk:'Walking_A',gait:['Walking_A',1]},
-  q_tribal:{q:'Tribal',hp:240,speed:1.9,r:0.8,dmg:26,gold:12,scale:1.0,walk:'Walking_A',gait:['Walking_A',1]},
+  q_tribal:{q:'Tribal',toss:'dart',tossEvery:3.2,hp:240,speed:1.9,r:0.8,dmg:26,gold:12,scale:1.0,walk:'Walking_A',gait:['Walking_A',1]},
   /* world 6: the haunted sanctum */
   q_ghost:{q:'Ghost',hp:18,speed:4.4,r:0.42,dmg:8,gold:2,scale:0.5,walk:'Walking_A',gait:['Running_C',2]},
   q_glub:{q:'Glub',hp:7,speed:6,r:0.3,dmg:3,gold:1,scale:0.42,walk:'Walking_A',gait:['Running_C',4]},
   q_ninja:{q:'Ninja',hp:22,speed:3.0,r:0.42,dmg:8,gold:2,scale:0.64,walk:'Walking_A',gait:['Walking_A',1],ranged:'dagger',shootClip:'Throw'},
   q_skghost:{q:'Ghost_Skull',hp:70,speed:3.0,r:0.6,dmg:15,gold:3,scale:0.78,walk:'Walking_A',gait:['Walking_A',1]},
-  q_wizard:{q:'Wizard',hp:34,speed:3.2,r:0.45,dmg:10,gold:3,scale:0.62,walk:'Walking_A',gait:['Walking_A',2],ranged:'orb',shootClip:'Throw'},
+  q_wizard:{q:'Wizard',hp:34,speed:3.2,r:0.45,dmg:10,gold:3,scale:0.62,walk:'Walking_A',gait:['Walking_A',2],ranged:'conj',spell:0xb070ff,shootClip:'Throw'},
   q_monk:{q:'Monkroose',hp:260,speed:1.9,r:0.95,dmg:30,gold:8,scale:1.05,walk:'Walking_A',gait:['Walking_A',1]},
   q_bdemon:{q:'BlueDemon',hp:240,speed:1.9,r:0.8,dmg:26,gold:12,scale:1.05,walk:'Walking_A',gait:['Walking_A',1]},
   /* world 7: the dragon's hoard */
   q_bee:{q:'Armabee',hp:18,speed:4.4,r:0.42,dmg:8,gold:2,scale:0.44,walk:'Walking_A',gait:['Running_C',2]},
   q_gole:{q:'Goleling',hp:7,speed:6,r:0.3,dmg:3,gold:1,scale:0.46,walk:'Walking_A',gait:['Running_C',4]},
-  q_dino:{q:'Dino',hp:22,speed:3.0,r:0.42,dmg:8,gold:2,scale:0.62,walk:'Walking_A',gait:['Walking_A',1],ranged:'dart',shootClip:'Throw'},
-  q_orcsk:{q:'Orc_Skull',hp:70,speed:3.0,r:0.6,dmg:15,gold:3,scale:0.76,walk:'Walking_A',gait:['Walking_A',1]},
-  q_hywirl:{q:'Hywirl',hp:34,speed:3.2,r:0.45,dmg:10,gold:3,scale:0.56,walk:'Walking_A',gait:['Walking_A',1],ranged:'fire',shootClip:'Throw'},
+  q_dino:{q:'Dino',hp:22,speed:3.0,r:0.42,dmg:8,gold:2,scale:0.62,walk:'Walking_A',gait:['Walking_A',1],ranged:'glob',spit:1,spell:0xffa040,shootClip:'Throw'},
+  q_orcsk:{q:'Orc_Skull',toss:'haxe',hp:70,speed:3.0,r:0.6,dmg:15,gold:3,scale:0.76,walk:'Walking_A',gait:['Walking_A',1]},
+  q_hywirl:{q:'Hywirl',hp:34,speed:3.2,r:0.45,dmg:10,gold:3,scale:0.56,walk:'Walking_A',gait:['Walking_A',1],ranged:'conj',spell:0xffc84a,shootClip:'Throw'},
   q_dragon:{q:'Dragon',hp:260,speed:1.9,r:0.95,dmg:30,gold:8,scale:0.78,walk:'Walking_A',gait:['Walking_A',1]},
   q_beeE:{q:'Armabee_Evolved',hp:240,speed:1.9,r:0.8,dmg:26,gold:12,scale:0.82,walk:'Walking_A',gait:['Walking_A',1]}
 };
@@ -550,11 +550,11 @@ var BOSS=[
   {name:'The Bone Captain',type:'warrior',attach:[['w_Skeleton_Axe','handslotr'],['w_Skeleton_Shield_Large_A','handslotl']],hp:5500,scale:1.9,r:1.4,tint:0xffe2a8,glow:0xff5030,shot:'axe',atkClip:'Throw',held:1,patterns:['aim','aim','bounce'],gap:1.35},
   {name:'The Gravecaller',type:'archer',attach:[['w_Skeleton_Crossbow','handslotr',[0,Math.PI/2,0]]],hp:11000,scale:2.0,r:1.4,tint:0xc8ffc0,glow:0x80ff60,shot:'arrow',atkClip:'1H_Ranged_Shoot',patterns:['fan','aimed'],gap:2.4},
   {name:'The Bone Colossus',type:'warrior',attach:[['w_Skeleton_Axe','handslotr'],['w_Skeleton_Shield_Large_A','handslotl']],hp:30000,scale:2.7,r:1.9,tint:0x9a92b0,glow:0xff8a20,shot:'bigaxe',atkClip:'Throw',held:1,patterns:['aim','aim','bounce'],gap:1.6},
-  {name:'The Lich',type:'mage',attach:[['w_Skeleton_Staff','handslotr']],hp:65000,scale:2.3,r:1.4,tint:0xd0c8ff,glow:0x7fe6ff,shot:'orb',atkClip:'Spellcast_Shoot',lich:1,patterns:['row','aimed','fan'],gap:2.2}
+  {name:'The Lich',type:'mage',attach:[['w_Skeleton_Staff','handslotr']],hp:65000,scale:2.3,r:1.4,tint:0xd0c8ff,glow:0x7fe6ff,shot:'csword',spell:0x7fe6ff,atkClip:'Spellcast_Shoot',lich:1,patterns:['row','aimed','fan'],gap:2.2}
 ];BOSS[1].hold='Aim_Hold';
-BOSS.push({name:'The Mushroom King',q:'MushroomKing',hp:105000,scale:1.95,r:1.4,shot:'spore',atkClip:'Throw',patterns:['row','fan','aimed'],gap:2.0,handBone:'Index1R'},
-  {name:'The Sanctum Demon',q:'Demon',hp:165000,scale:2.1,r:1.4,shot:'fire',atkClip:'Throw',patterns:['aimed','fan','row'],gap:1.8,handBone:'Index1R'},
-  {name:'The Hoard Dragon',q:'Dragon_Evolved',hp:260000,scale:2.5,r:1.6,shot:'fire',atkClip:'Throw',patterns:['fan','row','aimed','fan'],gap:1.6,handBone:'Head'});
+BOSS.push({name:'The Mushroom King',q:'MushroomKing',hp:105000,scale:1.95,r:1.4,shot:'glob',spell:0xc6e86a,spit:1,atkClip:'Throw',patterns:['row','fan','aimed'],gap:2.0,handBone:'Index1R'},
+  {name:'The Sanctum Demon',q:'Demon',hp:165000,scale:2.1,r:1.4,shot:'daxe',atkClip:'Throw',patterns:['aimed','fan','row'],gap:1.8,handBone:'Index1R'},
+  {name:'The Hoard Dragon',q:'Dragon_Evolved',hp:260000,scale:2.5,r:1.6,shot:'breath',spit:1,atkClip:'Throw',patterns:['fan','row','aimed','fan'],gap:1.6,handBone:'Head'});
 var AREAS=[
   {name:'The Catacombs',wall:0x8c7a66,floor:0x6e6052,fog:0x120c08,pool:['minion','minion','minion','archer']},
   {name:'The Ossuary',wall:0x7c6d63,floor:0x5f554c,fog:0x100b0a,pool:['minion','minion','warrior','archer','warrior']},
@@ -1495,27 +1495,56 @@ function killEnemy(e,quiet){if(e.dying)return;e.dying=1.3;kills++;P.gold+=Math.r
 function hurt(e,d,kind){if(e.dying)return;if(e.guarded)d*=0.35;e.hp-=d;dmgNum(e,d,kind||'n');if(kind!=='burn'&&kind!=='poison'&&e.flash<=-0.06)e.flash=0.08;if(e.hp<=0)killEnemy(e)}
 function hurtBoss(d,kind){if(!boss||!boss.arrived)return;boss.hp-=d;dmgNum(boss,d,kind||'n');if(kind!=='burn'&&kind!=='poison'&&boss.flash<=-0.1)boss.flash=0.06;if(boss.hp<=0)bossDown()}
 function damagePlayer(d){if(buff.invuln>0||devGod)return;d=defend(d);if(!(d>0)){hud();return}P.hp-=d*10/(10+S.armor);hurtA=0.85;shake=Math.max(shake,0.3);SFX.hurt();if(P.hp<=0){P.hp=0;hud();endRun(false)}}
-var PROJITEM={orb:['i_Crystal2',0.62,'y'],spore:['i_Crystal5',0.5,'y'],fire:['i_Axe_small_Golden',0.85,'x'],dagger:['i_Dagger',0.78,'x'],dart:['i_Dart',0.7,'']},projItemMat=null,starOn=false;
-function projItem(kind){var P2=PROJITEM[kind];if(!P2||!KIT)return null;var g=itemGeo(P2[0],P2[1]);if(!g)return null;if(!projItemMat)projItemMat=new THREE.MeshBasicMaterial({vertexColors:true});
-  var m=new THREE.Group(),im=new THREE.Mesh(g,projItemMat);if(kind==='dart')im.rotation.x=Math.PI/2;else if(P2[2]==='x')im.rotation.z=Math.PI/2*0;m.add(im);m.userData.spin=P2[2]||0;return m}
-function qWeapons(){if(starOn||!KIT)return;var g=itemGeo('i_Star',0.62);if(!g)return;starOn=true;var pm2=projMeshes.magic;pm2.geometry=g;pm2.material=new THREE.MeshBasicMaterial({vertexColors:true})}
-function addProj(kind,x,z,vz,vx,y0){var m;
+/* ---------- what enemies throw: real weapons from the RPG pack, weapons a caster calls up, or something a creature spits ----------
+   tier 0 = arrow-weight hit, tier 1 = heavy hit. point: flies point-first. glow: conjured, tinted in the caster's spell colour. */
+var WPN={
+  dagger:{m:'i_Dagger',s:1.05,spin:1,r:0.22,tier:0},
+  haxe:{m:'i_Axe_small',s:1.1,spin:1,r:0.3,tier:1},
+  dart:{m:'i_Dart',s:1.6,point:1,r:0.2,tier:0,arc:0.6},
+  conj:{m:'i_Dagger',s:1.0,point:1,glow:1,r:0.24,tier:1},
+  csword:{m:'i_Sword_big',s:1.7,point:1,glow:1,r:0.38,tier:1},
+  daxe:{m:'i_Axe_Double',s:1.5,spin:1,r:0.55,tier:1},
+  glob:{glob:1,r:0.34,tier:1,arc:1.5},
+  breath:{flame:1,r:0.45,tier:1}};
+var wpnMat=null,glowMats={},globMats={},flameMat=null,flameGeo=null,globGeo=null;
+function glowMat(col){var k=col||0x7fe6ff;if(!glowMats[k]){var c=new THREE.Color(k);glowMats[k]=[new THREE.MeshBasicMaterial({vertexColors:true,color:new THREE.Color(1,1,1).lerp(c,0.6)}),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.38,blending:THREE.AdditiveBlending,depthWrite:false})]}return glowMats[k]}
+function wpnMesh(kind,col){var W=WPN[kind];if(!W)return null;var m=new THREE.Group(),inner;
+  if(W.flame){if(!flameMat){flameMat=new THREE.MeshBasicMaterial({map:canvasTex(64,128,function(x,w,h){var g=x.createRadialGradient(w/2,h*0.68,2,w/2,h*0.6,h*0.55);g.addColorStop(0,'rgba(255,214,120,0.9)');g.addColorStop(0.3,'rgba(255,130,30,0.75)');g.addColorStop(0.65,'rgba(200,50,10,0.4)');g.addColorStop(1,'rgba(90,10,0,0)');x.fillStyle=g;x.beginPath();x.moveTo(w/2,0);x.quadraticCurveTo(w*1.05,h*0.62,w/2,h);x.quadraticCurveTo(-w*0.05,h*0.62,w/2,0);x.fill()}),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+      var g1=new THREE.PlaneGeometry(0.7,1.4),g2=g1.clone();g2.rotateY(Math.PI/2);flameGeo=THREE.BufferGeometryUtils.mergeBufferGeometries([g1,g2]);flameGeo.rotateX(-Math.PI/2)}
+    inner=new THREE.Mesh(flameGeo,flameMat);m.add(inner);m.userData.flame=1;return m}
+  if(W.glob){if(!globGeo){globGeo=new THREE.IcosahedronGeometry(0.26,1);var pa=globGeo.attributes.position;for(var i=0;i<pa.count;i++){var f=0.82+0.3*Math.abs(Math.sin(i*12.9898)*43758.5453%1);pa.setXYZ(i,pa.getX(i)*f,pa.getY(i)*f*0.9,pa.getZ(i)*f)}globGeo.computeVertexNormals()}
+    var gk=col||0x8fe04a;if(!globMats[gk])globMats[gk]=new THREE.MeshLambertMaterial({color:new THREE.Color(gk).multiplyScalar(0.8),emissive:new THREE.Color(gk).multiplyScalar(0.12)});
+    inner=new THREE.Mesh(globGeo,globMats[gk]);m.add(inner);m.userData.glob=1;return m}
+  var g=itemGeo(W.m,W.s);if(!g)return null;
+  if(W.glow){var gm=glowMat(col);inner=new THREE.Mesh(g,gm[0]);var halo=new THREE.Mesh(g,gm[1]);halo.scale.setScalar(1.22);inner.add(halo)}
+  else{if(!wpnMat){wpnMat=new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x2a2622});wpnMat.color.setRGB(1.25,1.25,1.25)}inner=new THREE.Mesh(g,wpnMat)}
+  if(W.point)inner.rotation.x=Math.PI/2;
+  m.add(inner);m.userData.spin=W.spin?1:0;m.userData.point=W.point?1:0;m.userData.grow=W.glow?1:0;return m}
+/* where a thrower lets go: its hand, or its mouth for creatures */
+function launchPoint(a,d,out){var b=a._lp;if(b===undefined){b=a.root.getObjectByName(d.spit?'Head':'handslotr')||a.root.getObjectByName('Index1R')||null;a._lp=b}
+  if(b){a.root.updateMatrixWorld(true);b.getWorldPosition(out);if(d.spit){out.z+=0.35*d.scale;out.y-=0.1*d.scale}}else out.set(a.root.position.x,1.1,a.root.position.z+0.6);return out}
+var _lpV=new THREE.Vector3();
+var heroDagger=false;
+function qWeapons(){if(heroDagger||!KIT)return;var g=itemGeo('i_Dagger',0.78);if(!g)return;heroDagger=true;var gd=g.clone();gd.rotateX(-Math.PI/2);
+  var pm2=projMeshes.magic,ph=projMeshes.magicHalo;pm2.geometry=gd;pm2.material=new THREE.MeshBasicMaterial({vertexColors:true,color:0xbfe6ff});
+  var gh=gd.clone();gh.scale(1.25,1.25,1.12);ph.geometry=gh;ph.material=new THREE.MeshBasicMaterial({color:0x5aa8ff,transparent:true,opacity:0.4,blending:THREE.AdditiveBlending,depthWrite:false})}
+function addProj(kind,x,z,vz,vx,y0,col){var m;
   if(kind==='arrow'){m=new THREE.Mesh(A.proj.bolt.geo,projMeshes.bolt.material);m.rotation.y=Math.PI;m.position.set(x,1.1,z);SFX.arrow()}
   else if(kind==='axe'||kind==='bigaxe'){var big=kind==='bigaxe';m=new THREE.Group();var am=new THREE.Mesh(A.proj.boneAxe.geo,projMats.boneAxe);am.rotation.y=Math.PI;m.add(am);m.scale.setScalar(big?1.5:1.05);m.position.set(x,big?1.4:1.15,z);m.userData.spin=1;SFX.bossAxe()}
-  else if((m=projItem(kind))){m.position.set(x,1.05,z);if(m.userData.spin==='x'||kind==='dart')SFX.arrow();else SFX.orb()}
-  else if(kind==='dagger'||kind==='dart'){kind='arrow';m=new THREE.Mesh(A.proj.bolt.geo,projMeshes.bolt.material);m.rotation.y=Math.PI;m.position.set(x,1.1,z);SFX.arrow()}
-  else{m=new THREE.Group();m.add(new THREE.Mesh(orbGeo,projMats[kind]));m.add(new THREE.Mesh(haloGeo,projMats[kind+'Halo']));m.position.set(x,1.0,z);SFX.orb()}
-  var yT=m.position.y;if(y0!=null)m.position.y=y0;scene.add(m);projs.push({m:m,x:x,z:z,y:m.position.y,yT:yT,vz:vz,vx:vx||0,r:kind==='arrow'||kind==='dart'?0.15:kind==='dagger'?0.3:kind==='axe'?0.42:kind==='bigaxe'?0.62:0.32,kind:kind,dmg:kind==='arrow'||kind==='dart'||kind==='dagger'?7*(1+Math.max(0,areaI-3)*0.25):14*(1+Math.min(areaI,3)*0.5+Math.max(0,areaI-3)*0.3)*(kind==='bigaxe'?1.3:1)})}
+  else if(WPN[kind]&&(m=wpnMesh(kind,col))){m.position.set(x,1.05,z);if(m.userData.flame)SFX.orb();else if(m.userData.glob)SFX.orb();else SFX.arrow()}
+  else if(WPN[kind]&&!WPN[kind].glob&&!WPN[kind].flame){kind='arrow';m=new THREE.Mesh(A.proj.bolt.geo,projMeshes.bolt.material);m.rotation.y=Math.PI;m.position.set(x,1.1,z);SFX.arrow()}
+  else{var ok=projMats[kind]?kind:kind==='breath'?'fire':'orb';m=new THREE.Group();m.add(new THREE.Mesh(orbGeo,projMats[ok]));m.add(new THREE.Mesh(haloGeo,projMats[ok+'Halo']));m.position.set(x,1.0,z);SFX.orb()}
+  var yT=m.position.y;if(y0!=null)m.position.y=y0;scene.add(m);projs.push({m:m,x:x,z:z,z0:z,age:0,col:col,y:m.position.y,yT:yT,vz:vz,vx:vx||0,arc:WPN[kind]&&WPN[kind].arc||0,r:WPN[kind]?WPN[kind].r:kind==='arrow'?0.15:kind==='axe'?0.42:kind==='bigaxe'?0.62:0.32,kind:kind,dmg:kind==='arrow'||(WPN[kind]&&WPN[kind].tier===0)?7*(1+Math.max(0,areaI-3)*0.25):14*(1+Math.min(areaI,3)*0.5+Math.max(0,areaI-3)*0.3)*(kind==='bigaxe'?1.3:1)})}
 
 /* ================= boss ================= */
 function bossHand(b){if(b.hand===undefined)b.hand=b.a.root.getObjectByName('handslotr')||(b.b.handBone?b.a.root.getObjectByName(b.b.handBone):null)||null;var v=new THREE.Vector3(b.x,2.4*b.b.scale/1.9,b.z+1);
   if(b.hand){b.a.root.updateMatrixWorld(true);b.hand.getWorldPosition(v)}return v}
-function bossShoot(b,pattern){var kind=b.b.shot,h=bossHand(b),spd=(9+areaI*1.2)*(kind==='bigaxe'?0.8:1),dz=Math.max(4,-h.z);
+function bossShoot(b,pattern){var kind=b.b.shot,h=b.b.spit?launchPoint(b.a,{spit:1,scale:b.b.scale},new THREE.Vector3()):bossHand(b),spd=(9+areaI*1.2)*(kind==='bigaxe'?0.8:1),dz=Math.max(4,-h.z);
   if(kind==='axe'||kind==='bigaxe'){ /* one axe per throw: aimed at you, or thrown wide to ricochet off a wall */
     var vx=pattern==='bounce'?(h.x>0?-1:1)*spd*0.5:(P.x-h.x)/dz*spd;addProj(kind,h.x,h.z,spd,vx,h.y);if(b.a.held)b.a.held.visible=false;return}
-  if(pattern==='row'){var gap=Math.random()*5|0;for(var k=0;k<6;k++)if(k!==gap&&k!==gap+1)addProj(kind,-3.3+k*1.32,b.z+1.5,spd,0,h.y)}
+  if(pattern==='row'){var gap=Math.random()*5|0;for(var k=0;k<6;k++)if(k!==gap&&k!==gap+1)addProj(kind,-3.3+k*1.32,b.z+1.5,spd,0,h.y,b.b.spell)}
   else if(pattern==='aimed'){var n=3+Math.min(areaI,4);for(var j=0;j<n;j++)b.volley.push({t:j*0.26,kind:kind,spd:spd+2})}
-  else{for(var q=-2;q<=2;q++)addProj(kind,h.x,h.z,spd*0.9,q*1.5+(P.x-h.x)/dz*spd,h.y)}}
+  else{for(var q=-2;q<=2;q++)addProj(kind,h.x,h.z,spd*0.9,q*1.5+(P.x-h.x)/dz*spd,h.y,b.b.spell)}}
 function bossAnim(b,name,opt){if(b.anim===name&&!(opt&&opt.restart))return;b.anim=name;return play(b.a,name,opt)}
 function bossAI(dt){
   var b=boss,a=b.a,fz=b.freeze>0,slowF=b.slow>0?0.5:1;if(fz)b.freeze-=dt;if(b.slow>0)b.slow-=dt;
@@ -1526,7 +1555,7 @@ function bossAI(dt){
     if(-17-b.z<0.01){b.arrived=true;b.z=-17;b.pause=0.6;flash(b.b.name,AREAS[areaI].name,2400);SFX.roar();shake=Math.max(shake,0.3);bossAnim(b,b.b.hold||'Idle_Combat',{fade:0.4})}
   }else if(!fz){
     b.summonT-=dt;
-    for(var vi=b.volley.length-1;vi>=0;vi--){b.volley[vi].t-=dt;if(b.volley[vi].t<=0){var hh=bossHand(b);addProj(b.volley[vi].kind,hh.x,hh.z,b.volley[vi].spd,(P.x-hh.x)/Math.max(4,-hh.z)*b.volley[vi].spd,hh.y);b.volley.splice(vi,1)}}
+    for(var vi=b.volley.length-1;vi>=0;vi--){b.volley[vi].t-=dt;if(b.volley[vi].t<=0){var hh=b.b.spit?launchPoint(b.a,{spit:1,scale:b.b.scale},new THREE.Vector3()):bossHand(b);addProj(b.volley[vi].kind,hh.x,hh.z,b.volley[vi].spd,(P.x-hh.x)/Math.max(4,-hh.z)*b.volley[vi].spd,hh.y,b.b.spell);b.volley.splice(vi,1)}}
     if(b.throwT>0){
       /* standing still for the whole throw; release halfway through the clip */
       b.throwT-=dt*slowF;if(!b.released&&b.throwT<=b.relAt){b.released=true;bossShoot(b,b.pat)}
@@ -1629,8 +1658,10 @@ function step(dt){
     var stop=e2.stopZ!=null&&e2.shotsLeft>0&&e2.z>=e2.stopZ;
     if(fz){e2.z+=sp*dt}else if(stop){if(!e2.shooting){e2.shooting=1;play(a,e2.d.hold||'Idle_Combat',{fade:0.3})}e2.z+=sp*dt;e2.shotT-=dt*(e2.slow>0?0.5:1);
       if(e2.shotT<=0.45&&e2.shooting===1){e2.shooting=2;var sa=play(a,e2.d.shootClip,{once:true,restart:true,speed:1.4,fade:0.1});if(e2.d.hold&&sa)sa.time=sa.getClip().duration*0.25}
-      if(e2.shotT<=0){addProj(e2.d.ranged,e2.x,e2.z+0.6,e2.d.ranged==='orb'?11:15);e2.shotsLeft--;e2.shotT=2.2;e2.shooting=1;play(a,e2.d.hold||'Idle_Combat',{fade:0.25});if(e2.shotsLeft<=0)e2.gaitName=null}}
-    else{var gs=e2.slow>0,g2=lockGait(e2,a,gs?'Walking_A':(e2.gait||e2.d.gait)[0],(gs?0.5:(e2.gait||e2.d.gait)[1])*(cond.sprint?0.5:1)*(phase==='combat'&&t>40?2:1),e2.d.scale,dt);e2.speed=sp+g2*(e2.jit||1);e2.z+=e2.speed*dt;if(e2.wob){e2.x=Math.max(-HALF+0.4,Math.min(HALF-0.4,e2.x0+Math.sin(t*e2.wob+e2.id)*0.45))}}
+      if(e2.shotT<=0){var lp=launchPoint(a,e2.d,_lpV),rk=e2.d.ranged;addProj(rk,lp.x,lp.z,rk==='conj'||rk==='glob'?11:15,0,lp.y,e2.d.spell);e2.shotsLeft--;e2.shotT=2.2;e2.shooting=1;play(a,e2.d.hold||'Idle_Combat',{fade:0.25});if(e2.shotsLeft<=0)e2.gaitName=null}}
+    else if(e2.tossing>0){e2.tossing-=dt;e2.z+=sp*dt+0.6*dt;if(e2.tossFire>0){e2.tossFire-=dt;if(e2.tossFire<=0){var tp2=launchPoint(a,e2.d,_lpV);addProj(e2.d.toss,tp2.x,tp2.z,14,(P.x-tp2.x)/Math.max(4,-tp2.z)*14*0.6,tp2.y)}}if(e2.tossing<=0)e2.gaitName=null}
+    else{if(e2.d.toss&&!fz&&e2.z>-26&&e2.z<-8&&(e2.tossNext==null?true:t>=e2.tossNext)&&!(e2.tossNext===-1)){e2.tossing=0.6;e2.tossFire=0.28;e2.tossNext=e2.d.tossEvery?t+e2.d.tossEvery:-1;play(a,'Throw',{once:true,restart:true,speed:1.5,fade:0.1})}
+    var gs=e2.slow>0,g2=lockGait(e2,a,gs?'Walking_A':(e2.gait||e2.d.gait)[0],(gs?0.5:(e2.gait||e2.d.gait)[1])*(cond.sprint?0.5:1)*(phase==='combat'&&t>40?2:1),e2.d.scale,dt);e2.speed=sp+g2*(e2.jit||1);e2.z+=e2.speed*dt;if(e2.wob){e2.x=Math.max(-HALF+0.4,Math.min(HALF-0.4,e2.x0+Math.sin(t*e2.wob+e2.id)*0.45))}}
     if(e2.flash>-0.06)e2.flash-=dt;var f=Math.max(0,e2.flash/0.08);
     if(fz)a.mat.emissive.setRGB(0.12,0.28,0.5);else if(e2.poison>0)a.mat.emissive.setRGB(f*0.7,f*0.7+0.12,f*0.65);else a.mat.emissive.setRGB(f*0.7,f*0.7,f*0.65);
     var dz=(!fz&&!stop&&cond.dance>0.01)?cond.dance:0,bp=cond.beat,par=(e2.row||0)&1?-1:1,fr=bp-Math.floor(bp),sw=0,hop=0,tw=0;
@@ -1643,10 +1674,18 @@ function step(dt){
   if(boss){if(boss.burnT>0){boss.burnT-=dt;hurtBoss(boss.burn*2*S.burnMul*dt,'burn')}if(boss&&boss.poisonT>0){boss.poisonT-=dt;hurtBoss(boss.poison*(0.8+0.06*S.dmg)*dt,'poison')}if(boss){bossAI(dt);if(boss)boss.a.mixer.update(dt*(boss.freeze>0?0:boss.slow>0?0.5:1))}}
   if(dyingBoss){dyingBoss.dying-=dt;dyingBoss.z+=sp*dt;dyingBoss.a.root.position.set(dyingBoss.x,dyingBoss.dying<0.5?-(0.5-dyingBoss.dying)*3:0,dyingBoss.z);dyingBoss.a.mixer.update(dt);if(dyingBoss.dying<=0){scene.remove(dyingBoss.a.root);dyingBoss.a.mat.dispose();dyingBoss=null}}
   /* enemy shots */
-  for(var p=projs.length-1;p>=0;p--){var pr=projs[p];pr.z+=pr.vz*dt;pr.x+=pr.vx*dt;if(Math.abs(pr.x)>HALF-0.1){pr.vx=-pr.vx;pr.x=Math.sign(pr.x)*(HALF-0.1)}pr.y+=(pr.yT-pr.y)*Math.min(1,dt*10);pr.m.position.set(pr.x,pr.y,pr.z);
-    var spn=pr.m.userData.spin;if(spn===1||spn==='x')pr.m.rotation.x+=dt*(pr.kind==='bigaxe'?9:13);else if(spn==='y'){pr.m.rotation.y+=dt*7;pr.m.rotation.z=0.5}else if(pr.kind!=='arrow'&&pr.m.children[1])pr.m.children[1].scale.setScalar(1+Math.sin(t*20+p)*0.15);
+  for(var p=projs.length-1;p>=0;p--){var pr=projs[p];pr.z+=pr.vz*dt;pr.x+=pr.vx*dt;if(Math.abs(pr.x)>HALF-0.1){pr.vx=-pr.vx;pr.x=Math.sign(pr.x)*(HALF-0.1)}pr.age+=dt;pr.y+=(pr.yT-pr.y)*Math.min(1,dt*10);var ud=pr.m.userData,ay2=0;
+    if(pr.arc){var prog=Math.max(0,Math.min(1,(pr.z-pr.z0)/Math.max(1,-pr.z0)));ay2=pr.arc*Math.sin(Math.PI*prog)}
+    pr.m.position.set(pr.x,pr.y+ay2,pr.z);
+    if(ud.point){pr.m.rotation.y=Math.atan2(pr.vx,pr.vz);pr.m.rotation.x=-(pr.arc?pr.arc*Math.PI*Math.cos(Math.PI*Math.max(0,Math.min(1,(pr.z-pr.z0)/Math.max(1,-pr.z0))))/Math.max(1,-pr.z0)*1.2:0)}
+    if(ud.grow){var gs2=Math.min(1,pr.age/0.16);pr.m.scale.setScalar(gs2*(1+0.06*Math.sin(t*30+p)))}
+    if(ud.glob){var wb=1+0.12*Math.sin(pr.age*22);pr.m.scale.set(wb,2-wb,wb);pr.m.rotation.y+=dt*3}
+    if(ud.flame){var fsz=Math.min(2.1,0.55+pr.age*2.4);pr.m.scale.set(fsz,fsz,fsz);pr.m.rotation.z=Math.sin(t*18+p)*0.25;pr.m.children[0].material.opacity=1}
+    var spn=ud.spin;if(spn===1||spn==='x')pr.m.rotation.x+=dt*(pr.kind==='bigaxe'||pr.kind==='daxe'?9:13);else if(!ud.point&&!ud.glob&&!ud.flame&&pr.kind!=='arrow'&&pr.m.children[1])pr.m.children[1].scale.setScalar(1+Math.sin(t*20+p)*0.15);
     if(buff.wall>0&&pr.z>-1.9){SFX.block();burst(sparks,400,pr.x,1.1,-1.8,6,[0x8fc8ff,0xffffff],{speed:3,up:2,life:0.3,size:0.06,grav:4});scene.remove(pr.m);projs.splice(p,1);continue}
-    if(pr.z>-0.6&&pr.z<0.6&&Math.abs(pr.x-P.x)<0.5+pr.r){if(buff.invuln>0){pr.z+=1.2;continue}damagePlayer(pr.dmg);burst(sparks,400,pr.x,1.1,pr.z,8,pr.kind==='arrow'||pr.kind==='axe'||pr.kind==='bigaxe'?0xd0c8b8:pr.kind==='fire'?0xff6a1f:0xc04bff,{speed:3,up:2,life:0.35,size:0.07,grav:6});scene.remove(pr.m);projs.splice(p,1);if(phase==='dead')return;continue}
+    if(pr.z>-0.6&&pr.z<0.6&&Math.abs(pr.x-P.x)<0.5+pr.r){if(buff.invuln>0){pr.z+=1.2;continue}damagePlayer(pr.dmg);var hc=pr.kind==='glob'?(pr.col||0x8fe04a):pr.kind==='breath'||pr.kind==='fire'?0xff6a1f:WPN[pr.kind]&&WPN[pr.kind].glow?(pr.col||0x7fe6ff):0xd0c8b8;burst(pr.kind==='glob'?parts:sparks,pr.kind==='glob'?PTMAX:400,pr.x,1.1,pr.z,pr.kind==='glob'?12:8,hc,{speed:pr.kind==='glob'?4:3,up:2,life:0.35,size:pr.kind==='glob'?0.1:0.07,grav:6});scene.remove(pr.m);projs.splice(p,1);if(phase==='dead')return;continue}
+    if(pr.kind==='glob'&&pr.z>0.8){burst(parts,PTMAX,pr.x,0.15,pr.z,10,pr.col||0x8fe04a,{speed:3,up:1.5,life:0.4,size:0.09,grav:8});scene.remove(pr.m);projs.splice(p,1);continue}
+    if(pr.kind==='breath'&&pr.age>2.2){scene.remove(pr.m);projs.splice(p,1);continue}
     if(pr.z>8){scene.remove(pr.m);projs.splice(p,1)}}
   if(gate){gate.z+=sp*dt;gate.g.position.z=gate.z;if(gate.z>=0)passGate()}
 }
@@ -1711,7 +1750,7 @@ function drawShots(){if(!projMeshes.bolt)return;for(var k in projMeshes)counts[k
     if(b.ty==='bolt'){var bf=Math.max(0,1-(b.z0-b.z)/4),by=1.15+((b.oy||1.15)-1.15)*bf,bx=b.x+(b.ox||0)*bf,bz=b.z+(b.oz||0)*bf;put('bolt',bx,by,bz,0,yaw,0,s);put('glint',bx+Math.sin(-yaw)*0.6,by,bz-0.6,0,0,0,s*(b.kind===2?2:1.3))}
     else if(b.ty==='dagger')put('dagger',b.x,1.1,b.z,-b.spin,yaw,0,s);
     else if(b.ty==='axe')put('axe',b.x,1.1,b.z,-b.spin*0.8,yaw,0,s);
-    else if(b.ty==='magic'){if(starOn)put('magic',b.x,1.15,b.z,0,0,b.spin*1.6,s);else{put('magic',b.x,1.15,b.z,0,0,0,s);put('magicHalo',b.x,1.15,b.z,0,0,0,s*(1+Math.sin(b.spin)*0.12))}}
+    else if(b.ty==='magic'){if(heroDagger){var yw=Math.atan2(-b.vx,32);put('magic',b.x,1.15,b.z,0,yw,0,s);put('magicHalo',b.x,1.15,b.z,0,yw,0,s*(1+Math.sin(b.spin*3)*0.08))}else{put('magic',b.x,1.15,b.z,0,0,0,s);put('magicHalo',b.x,1.15,b.z,0,0,0,s*(1+Math.sin(b.spin)*0.12))}}
     else if(b.ty==='slash'){var fade=Math.max(0.2,1-(b.z0-b.z)/19);put('slash',b.x,0.9,b.z,0,yaw,0,s*fade+0.2,s)}
     else if(b.kind===2)put('glint',b.x,1.15,b.z,0,0,0,s*1.6)}
   if(H&&H.shootLoop&&heroActor&&heroActor._tip&&heroActor._fireAgo<0.07&&live()){var tp=heroActor._tip,fl=1-heroActor._fireAgo/0.07;put('glint',tp.x,tp.y,tp.z,0,0,0,0.9+fl*1.4)}
