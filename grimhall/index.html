@@ -138,7 +138,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.3</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.4</p>
 </div>
 
 <style>
@@ -382,6 +382,7 @@ function loadDungeon(){return new Promise(function(res,rej){var tries=0;(functio
   x.onerror=function(){if(++tries<5)setTimeout(go,400*tries);else rej(new Error('dungeon.json: failed to fetch'))};x.send()})()})}
 /* torchlight: a few flickering lights ride the nearest torches; dust hangs in the air; mist creeps along the floor */
 var tLights=[];for(var tl=0;tl<4;tl++){var pl=new THREE.PointLight(0xff8a30,2.6,9,2);scene.add(pl);tLights.push(pl)}
+var dustRise=0,DUSTW={4:[0xd8f0a8,-0.25,0.1,0.5],5:[0xb8ccff,0.3,0.12,0.6],6:[0xffd27a,0.75,0.12,1]};
 var dust=(function(){var n=320,g=new THREE.BufferGeometry(),p=new Float32Array(n*3);for(var i=0;i<n;i++){p[i*3]=(Math.random()*2-1)*WX;p[i*3+1]=Math.random()*6;p[i*3+2]=12-Math.random()*70}
   g.setAttribute('position',new THREE.BufferAttribute(p,3));var c=document.createElement('canvas');c.width=c.height=32;var x=c.getContext('2d'),gr=x.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'rgba(255,230,190,1)');gr.addColorStop(1,'rgba(255,230,190,0)');x.fillStyle=gr;x.fillRect(0,0,32,32);
   var m=new THREE.PointsMaterial({size:0.09,map:new THREE.CanvasTexture(c),transparent:true,opacity:0.55,depthWrite:false,blending:THREE.AdditiveBlending});var pts=new THREE.Points(g,m);pts.frustumCulled=false;scene.add(pts);return pts})();
@@ -389,7 +390,7 @@ var mist=(function(){var c=document.createElement('canvas');c.width=c.height=128
   var t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,8);var m=new THREE.MeshBasicMaterial({alphaMap:t,transparent:true,opacity:0.32,depthWrite:false,color:0xb8a890});
   var pl=new THREE.Mesh(new THREE.PlaneGeometry(WX*2,90),m);pl.rotation.x=-Math.PI/2;pl.position.set(0,0.12,-33);pl.renderOrder=1;scene.add(pl);return pl})();
 function sceneryTick(dt,sp){var t0=performance.now()/1000,fk=Math.sin(t0*9.1)*Math.sin(t0*5.7+1.3)*0.5+Math.sin(t0*17.3)*0.25;haloTMat.size=1.5*(1+0.12*fk);haloTMat.opacity=0.78+0.12*fk;haloCMat.size=0.7*(1+0.08*Math.sin(t0*13.7)*Math.sin(t0*6.1));poolMat.opacity=0.32+0.06*fk;
-  var dp=dust.geometry.attributes.position.array;for(var i=0;i<dp.length;i+=3){dp[i+2]+=sp*dt*0.35+dt*0.05;dp[i+1]+=Math.sin(t0*0.6+i)*0.002;dp[i]+=Math.cos(t0*0.5+i*1.7)*0.002;if(dp[i+2]>12)dp[i+2]-=70}dust.geometry.attributes.position.needsUpdate=true;
+  var dp=dust.geometry.attributes.position.array;for(var i=0;i<dp.length;i+=3){dp[i+2]+=sp*dt*0.35+dt*0.05;dp[i+1]+=Math.sin(t0*0.6+i)*0.002+dustRise*dt;if(dp[i+1]>6.2)dp[i+1]-=6;else if(dp[i+1]<0)dp[i+1]+=6;dp[i]+=Math.cos(t0*0.5+i*1.7)*0.002;if(dp[i+2]>12)dp[i+2]-=70}dust.geometry.attributes.position.needsUpdate=true;
   mist.material.alphaMap.offset.y+=sp*dt/90*8;mist.material.alphaMap.offset.x=Math.sin(t0*0.07)*0.2;
   /* the four torches nearest in front of the camera get the lights */
   var cand=[];segs.forEach(function(s){var z=s.position.z-SEG/2;if(z<4&&z>-34){cand.push([-1,z]);cand.push([1,z])}});cand.sort(function(a,b){return b[1]-a[1]});
@@ -1199,6 +1200,7 @@ var SHOP=[
 var P,S,H,heroActor=null,phase='title',areaI=0,lvlI=0,t=0,nextPick=15,spawnT=0,enemies=[],bullets=[],gate=null,boss=null,eid=0,shots=0,kills=0,skillT=0,paused=false,queued=[];
 var shake=0,hurtA=0,flashA=0,goldShown=0,fireT=0,scroll=1.3,scrollMul=1,buff={invuln:0,wall:0,rage:0};
 var best={area:0,kills:0};try{var b0=JSON.parse(localStorage.getItem('grimhall_best2')||'null');if(b0)best=b0}catch(e){}
+function heroBest(won){if(!H)return;best.heroes=best.heroes||{};var hb=best.heroes[H.id]||{area:0,depth:0,kills:0};var reach=won?AREAS.length:areaI;if(depth>hb.depth||(depth===hb.depth&&reach>hb.area)){hb.depth=depth;hb.area=reach}hb.kills=Math.max(hb.kills,kills);best.heroes[H.id]=hb;saveBest()}
 function saveBest(){try{localStorage.setItem('grimhall_best2',JSON.stringify(best))}catch(e){}}
 function showBest(){$('best').textContent=best.kills?('Best run: reached '+(best.depth?'depth '+(best.depth+1):best.area>=AREAS.length?'victory':AREAS[Math.min(AREAS.length-1,best.area)].name)+', '+best.kills+' kills'+(best.hero?' as '+best.hero:'')):''}
 showBest();
@@ -1244,6 +1246,7 @@ function openSelect(){
 }
 function drawSelect(){var h=HEROES[selI],c=$('selCard');c.textContent='';
   var nm=document.createElement('div');nm.id='selName';nm.appendChild(document.createTextNode(h.name));var sm=document.createElement('small');sm.textContent=h.role+' · '+h.hp+' health'+(h.armor?' · '+h.armor+' armor':'');nm.appendChild(sm);c.appendChild(nm);
+  var hb=best.heroes&&best.heroes[h.id];if(hb&&hb.kills){var bd=document.createElement('div');bd.className='sk';bd.style.cssText='opacity:.8;font-size:12px';bd.textContent='Best: '+(hb.depth?'depth '+(hb.depth+1):hb.area>=AREAS.length?'victory':'reached '+AREAS[Math.min(AREAS.length-1,hb.area)].name)+' · '+hb.kills+(hb.kills===1?' kill':' kills');c.appendChild(bd)}
   [['ATTACK',describeAttack(h)],['SKILL · '+h.skill.name.toUpperCase(),h.skill.txt+' Recharges in '+h.skill.cd+' s.'],['TRAIT',h.passive.txt]].forEach(function(r){var d=document.createElement('div');d.className='sk';var b=document.createElement('b');b.textContent=r[0];d.appendChild(b);d.appendChild(document.createTextNode(r[1]));c.appendChild(d)});
   selActors.forEach(function(a,i){var on=i===selI;a.root.visible=on;if(on&&a._sel!==true){var hh=HEROES[i];if(hh.selUpper){play(a,'Walking_A',{part:'lower',restart:true,fade:0});play(a,hh.selUpper,{part:'upper',restart:true,fade:0})}else play(a,'Walking_A',{restart:true,fade:0});a.mixer.update(0.01)}a._sel=on})}
 function describeAttack(h){var a=h.attack;return{bolt:'Fast crossbow bolts.',dagger:'Thrown daggers in pairs that pass through an enemy.',magic:'Slower magic bolts that explode on impact.',slash:'Wide sword-slash waves that cut through three enemies but fade at mid range.',axe:'Slow, heavy spinning axes.'}[a.type]+' '+a.dmg+' damage, '+a.rate+' per second.'}
@@ -1288,7 +1291,7 @@ function prewarm(){var tmp=[];Object.keys(ENEMY).forEach(function(k,i){if(ENEMY[
 function clearField(){enemies.forEach(removeEnemy);enemies=[];bullets=[];queued=[];projs.forEach(function(p){scene.remove(p.m)});projs=[];parts=[];sparks=[];clearNums();
   if(gate){scene.remove(gate.g);gate=null}
   if(boss){scene.remove(boss.a.root);boss.a.mat.dispose();boss.gone=true;boss=null}show('bossw',false);show('gatepanel',false);if(wallFx)wallFx.visible=false}
-function theme(){var a=AREAS[areaI];dgWorld(areaI);fxGrade(areaI);hemi.color.setHex(a.hemi||0xffe2b8);tLights.forEach(function(l){l.color.setHex(a.torch||0xff8a30)});mist.material.color.setHex(a.mist||0xb8a890);if(a.kit==='ruins'&&RDECOR[areaI]){ruinsMat.color.setHex(RDECOR[areaI].tint);floorMat.map=ruinsFloorTex(areaI);floorMat.needsUpdate=true;ruinsMat.emissive.setHex(a.hemi).multiplyScalar(0.075);leafMat.emissive.setHex(a.hemi).multiplyScalar(0.06);leafMat.color.setHex(RDECOR[areaI].leaf)}M.wall.color.setHex(a.wall);M.floor.color.setHex(a.floor);if(!scene.background||!scene.background.isColor)scene.background=new THREE.Color();scene.background.setHex(a.fog);if(!scene.fog)scene.fog=new THREE.Fog(a.fog,16,62);else scene.fog.color.setHex(a.fog)}
+function theme(){var a=AREAS[areaI];var dw=DUSTW[areaI]||[0xffffff,0,0.09,0.55];dust.material.color.setHex(dw[0]);dustRise=dw[1];dust.material.size=dw[2];dust.material.opacity=dw[3];dgWorld(areaI);fxGrade(areaI);hemi.color.setHex(a.hemi||0xffe2b8);tLights.forEach(function(l){l.color.setHex(a.torch||0xff8a30)});mist.material.color.setHex(a.mist||0xb8a890);if(a.kit==='ruins'&&RDECOR[areaI]){ruinsMat.color.setHex(RDECOR[areaI].tint);floorMat.map=ruinsFloorTex(areaI);floorMat.needsUpdate=true;ruinsMat.emissive.setHex(a.hemi).multiplyScalar(0.075);leafMat.emissive.setHex(a.hemi).multiplyScalar(0.06);leafMat.color.setHex(RDECOR[areaI].leaf)}M.wall.color.setHex(a.wall);M.floor.color.setHex(a.floor);if(!scene.background||!scene.background.isColor)scene.background=new THREE.Color();scene.background.setHex(a.fog);if(!scene.fog)scene.fog=new THREE.Fog(a.fog,16,62);else scene.fog.color.setHex(a.fog)}
 var thiefAt=-1;
 function spawnThief(){var dir=Math.random()<0.5?1:-1;spawnEnemy('scamp',0,-15-Math.random()*4);var e=enemies[enemies.length-1];if(!e)return;e.thief=1;e.x=-dir*(HALF+0.4);e.vx=dir*(2.3+0.15*areaI);e.hp=e.max=e.hp*5;e.a.root.scale.setScalar(e.d.scale*1.15);e.a.mat.color.setHex(0xffe2a0);SFX.coin&&SFX.coin()}
 function startLevel(){t=0;thiefAt=lvlI<2&&Math.random()<0.4?12+Math.random()*16:-1;press.acc=press.n=press.tm=0;if(lvlI===0)press.d=Math.max(1,press.d*0.85);spawnBudget=0;squadPlan();swarmT=7.5;fillT=0;lastSpawnBeat=-1;nextPick=15;spawnT=0.6;show('gatepanel',false);show('reroll',false);show('keys',!touchFirst);
@@ -1335,7 +1338,7 @@ var dyingBoss=null;
 function endRun(win){
   phase=win?'won':'dead';mus.on=false;show('hud',false);show('skill',false);show('reroll',false);show('gatepanel',false);show('pickbar',false);show('keys',false);clearNums();
   if(win)SFX.win();else{SFX.death();play(heroActor,'Death_A',{once:true,restart:true});heroActor._dead=true}
-  if(!win){best.kills=Math.max(best.kills,kills);best.area=Math.max(best.area,areaI);saveBest()}
+  if(!win){best.kills=Math.max(best.kills,kills);best.area=Math.max(best.area,areaI);saveBest()}heroBest(win);
   $('overt').textContent=win?(depth?'Depth '+(depth+1)+' conquered':'The hoard is yours'):'You fell';show('deeper',win);
   $('overp').textContent=H.name+' · '+(win?'All seven areas cleared. ':'Fell in '+AREAS[areaI].name+'. ')+kills+' kills, '+P.gold+' gold left.';
   var mm=Math.floor(runStat.time/60),ss=Math.floor(runStat.time%60),rows=[['Reached',win?'Victory':AREAS[areaI].name+(phase==='dead'&&boss?' · boss':' · level '+(lvlI+1))],['Time',mm+':'+(ss<10?'0':'')+ss],['Kills',kills],['Bosses slain',runStat.bosses],['Upgrades',S.nPick||0]];
