@@ -61,7 +61,9 @@ body.pz #hud,body.pz #skill{visibility:hidden}
 #pause{min-width:44px;min-height:40px;pointer-events:auto;background:rgba(0,0,0,.45);color:var(--ink);border:1px solid #5a3d1c;padding:5px 11px;font-size:13px;border-radius:6px}
 #bossw{margin-top:8px}
 #bossn{font:700 13px Georgia,serif;text-align:center;color:#ffb199;text-shadow:0 1px 2px #000;margin-bottom:3px}
-#bossbar{height:11px;background:#2a1712;border:2px solid #5a3d1c;border-radius:6px;overflow:hidden}
+#bossbar{position:relative;height:11px;background:#2a1712;border:2px solid #5a3d1c;border-radius:6px;overflow:hidden}
+#bossbar:after{content:'';position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:rgba(255,235,200,.75)}
+#bossw.enr #bosshp{background:linear-gradient(#e0503a,#8a1d1d)}
 #bosshp{height:100%;width:100%;background:linear-gradient(#b14ad6,#6a1d8a)}
 #msg{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 96px);text-align:center;pointer-events:none;font:700 26px Georgia,serif;letter-spacing:.06em;color:var(--ink);text-shadow:0 2px 6px #000;opacity:0;transition:opacity .35s}
 #msg small{display:block;font:15px Georgia,serif;letter-spacing:0;color:var(--dim);margin-top:6px}
@@ -138,7 +140,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.7</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.3.8</p>
 </div>
 
 <style>
@@ -1563,7 +1565,7 @@ function killEnemy(e,quiet){if(e.dying)return;e.dying=1.3;kills++;if(!quiet){str
   burst(parts,PTMAX,e.x,1.1*sc,e.z,1,0xf2c14e,{speed:0.6,up:5,life:0.8,size:0.16,coin:1,grav:16});
   if(!quiet){SFX.kill(sc>1.4);SFX.coin()}}
 function hurt(e,d,kind){if(e.dying)return;if(e.guarded)d*=0.35;e.hp-=d;dmgNum(e,d,kind||'n');if(kind!=='burn'&&kind!=='poison'&&e.flash<=-0.06)e.flash=0.08;if(e.hp<=0)killEnemy(e)}
-function bossEnrage(b){b.enraged=1;b.a.root.scale.multiplyScalar(1.08);shake=Math.max(shake,0.7);SFX.roar();b.pause=Math.max(b.pause||0,0.9);b.atkT=Math.min(b.atkT,0.9);
+function bossEnrage(b){b.enraged=1;$('bossw').classList.add('enr');b.a.root.scale.multiplyScalar(1.08);shake=Math.max(shake,0.7);SFX.roar();b.pause=Math.max(b.pause||0,0.9);b.atkT=Math.min(b.atkT,0.9);
   var gc=b.b.glow||b.b.spell||0xff5030;burst(sparks,400,b.x,2.4*b.b.scale/1.9,b.z,36,[gc,0xffffff],{speed:7,up:5,life:0.8,size:0.12,grav:5});burst(parts,PTMAX,b.x,0.3,b.z,20,0x3a3038,{speed:5,up:2,life:0.7,size:0.16})}
 function hurtBoss(d,kind){if(!boss||!boss.arrived)return;boss.hp-=d;dmgNum(boss,d,kind||'n');if(!boss.enraged&&boss.hp>0&&boss.hp<boss.max*0.5)bossEnrage(boss);if(kind!=='burn'&&kind!=='poison'&&boss.flash<=-0.1)boss.flash=0.06;if(boss.hp<=0)bossDown()}
 function damagePlayer(d){if(buff.invuln>0||devGod)return;d=defend(d);if(!(d>0)){hud();return}P.hp-=d*10/(10+S.armor);hurtA=0.85;shake=Math.max(shake,0.3);SFX.hurt();if(P.hp<=0){P.hp=0;hud();endRun(false)}}
@@ -1622,7 +1624,7 @@ function bossShoot(b,pattern){var kind=b.b.shot,h=b.b.spit?launchPoint(b.a,{spit
 function bossAnim(b,name,opt){if(b.anim===name&&!(opt&&opt.restart))return;b.anim=name;return play(b.a,name,opt)}
 function bossAI(dt){
   var b=boss,a=b.a,fz=b.freeze>0,slowF=b.slow>0?0.5:1;if(fz)b.freeze-=dt;if(b.slow>0)b.slow-=dt;
-  if(b.waiting){b.z+=scroll*scrollMul*dt;a.root.position.set(b.x,0,b.z);var mw=modeAt(condStep()).mode;if(mw==='intro'||mw==='boss'){b.waiting=false;show('bossw',true);SFX.roar();shake=Math.max(shake,0.35)}return}
+  if(b.waiting){b.z+=scroll*scrollMul*dt;a.root.position.set(b.x,0,b.z);var mw=modeAt(condStep()).mode;if(mw==='intro'||mw==='boss'){b.waiting=false;show('bossw',true),$('bossw').classList.remove('enr');SFX.roar();shake=Math.max(shake,0.35)}return}
   if(!b.arrived){
     /* walk in, slowing over the last few steps; stride matched to the ground speed */
     var fl=scroll*scrollMul,g=0;if(fz){if(b.gaitAct)b.gaitAct.timeScale=0}else{g=lockGait(b,a,'Walking_A',b.slow>0?0.5:1,b.b.scale,dt);if(cond.beatI!==b.stompI){b.stompI=cond.beatI;shake=Math.max(shake,0.04*b.b.scale)}}b.z=Math.min(-17,b.z+(fl+g)*dt);
