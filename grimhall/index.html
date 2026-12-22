@@ -140,7 +140,7 @@ body.pz #hud,body.pz #skill{visibility:hidden}
   <p id="best"></p>
   <p style="font-size:11px;opacity:.7">Characters and dungeon by Kay Lousberg (KayKit, CC0)</p>
   <p><a href="../" style="color:#c9b48a;font-size:13px">← All games</a></p>
-  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.4.0</p>
+  <p id="ver" style="font-size:12px;opacity:.75;letter-spacing:.06em;margin:2px 0 0">Version 1.4.1</p>
 </div>
 
 <style>
@@ -1286,7 +1286,7 @@ function newRun(dev){
 /* enemy actors are pooled per type: cloning a skinned model and disposing its material mid-fight caused shader rebuilds and frame hitches */
 var actorPool={};
 function getActor(type){var pl=actorPool[type];if(pl&&pl.length){var a=pl.pop();a.mixer.stopAllAction();a._slot={};a.cur=null;a.root.rotation.set(0,0,0);a.root.visible=true;a.mat.emissive.setRGB(0,0,0);return a}return ENEMY[type].q?makeQActor(ENEMY[type].q):makeActor('e_'+type,'anims_skeleton')}
-function removeEnemy(e){scene.remove(e.a.root);e.a.mixer.stopAllAction();e.gone=true;(actorPool[e.type]||(actorPool[e.type]=[])).push(e.a)}
+function removeEnemy(e){if(e.pouch){e.a.root.remove(e.pouch);e.pouch=null}scene.remove(e.a.root);e.a.mixer.stopAllAction();e.gone=true;(actorPool[e.type]||(actorPool[e.type]=[])).push(e.a)}
 /* build a few of every enemy up front and draw them once, so shaders, shadows and textures are ready before play */
 function prewarm(){var tmp=[];Object.keys(ENEMY).forEach(function(k,i){if(ENEMY[k].q)return;for(var j=0;j<(k==='scamp'||k==='minion'?6:3);j++){var a=makeActor('e_'+k,'anims_skeleton');a.root.position.set((i%5-2)*1.5,0,-8-j);scene.add(a.root);play(a,ENEMY[k].walk,{fade:0});a.mixer.update(0.1);tmp.push([k,a])}});
   for(var bi=0;bi<AREAS.length;bi++)if(!BOSS[bi].q&&A.tpl['b_'+bi]){var ba=makeActor('b_'+bi,'anims_skeleton');ba.root.position.set(0,0,-14);scene.add(ba.root);tmp.push([null,ba])}
@@ -1300,8 +1300,8 @@ function clearField(){enemies.forEach(removeEnemy);enemies=[];bullets=[];queued=
   if(gate){scene.remove(gate.g);gate=null}
   if(boss){scene.remove(boss.a.root);boss.a.mat.dispose();boss.gone=true;boss=null}show('bossw',false);show('gatepanel',false);if(wallFx)wallFx.visible=false}
 function theme(){var a=AREAS[areaI];var dw=DUSTW[areaI]||[0xffffff,0,0.09,0.55];dust.material.color.setHex(dw[0]);dustRise=dw[1];dust.material.size=dw[2];dust.material.opacity=dw[3];dgWorld(areaI);fxGrade(areaI);hemi.color.setHex(a.hemi||0xffe2b8);tLights.forEach(function(l){l.color.setHex(a.torch||0xff8a30)});mist.material.color.setHex(a.mist||0xb8a890);if(a.kit==='ruins'&&RDECOR[areaI]){ruinsMat.color.setHex(RDECOR[areaI].tint);floorMat.map=ruinsFloorTex(areaI);floorMat.needsUpdate=true;ruinsMat.emissive.setHex(a.hemi).multiplyScalar(0.075);leafMat.emissive.setHex(a.hemi).multiplyScalar(0.06);leafMat.color.setHex(RDECOR[areaI].leaf)}M.wall.color.setHex(a.wall);M.floor.color.setHex(a.floor);if(!scene.background||!scene.background.isColor)scene.background=new THREE.Color();scene.background.setHex(a.fog);if(!scene.fog)scene.fog=new THREE.Fog(a.fog,16,62);else scene.fog.color.setHex(a.fog)}
-var thiefAt=-1;
-function spawnThief(){var dir=Math.random()<0.5?1:-1;spawnEnemy('scamp',0,-15-Math.random()*4);var e=enemies[enemies.length-1];if(!e)return;e.thief=1;e.x=-dir*(HALF+0.4);e.vx=dir*(2.3+0.15*areaI);e.hp=e.max=e.hp*5;e.a.root.scale.setScalar(e.d.scale*1.15);e.a.mat.color.setHex(0xffe2a0);SFX.coin&&SFX.coin()}
+var thiefAt=-1,thiefMat=null;
+function spawnThief(){var dir=Math.random()<0.5?1:-1;spawnEnemy('scamp',0,-15-Math.random()*4);var e=enemies[enemies.length-1];if(!e)return;e.thief=1;e.x=-dir*(HALF+0.4);e.vx=dir*(2.3+0.15*areaI);e.hp=e.max=e.hp*5;e.a.root.scale.setScalar(e.d.scale*1.15);e.a.mat.color.setHex(0xffe2a0);var pg=itemGeo('i_Pouch',0.8);if(pg){if(!thiefMat){thiefMat=new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x3a2a10});thiefMat.color.setRGB(1.3,1.2,1)}var pm=new THREE.Mesh(pg,thiefMat),rs=e.a.root.scale.x;pm.scale.setScalar(1/rs);pm.position.set(0,(e.d.q?2.6:2.05)*0.95,-0.15);e.a.root.add(pm);e.pouch=pm}SFX.coin&&SFX.coin()}
 function startLevel(){t=0;thiefAt=lvlI<2&&Math.random()<0.4?12+Math.random()*16:-1;press.acc=press.n=press.tm=0;if(lvlI===0)press.d=Math.max(1,press.d*0.85);spawnBudget=0;squadPlan();swarmT=7.5;fillT=0;lastSpawnBeat=-1;nextPick=15;spawnT=0.6;show('gatepanel',false);show('reroll',false);show('keys',!touchFirst);
   if(lvlI<2){phase='combat';show('pickbar',true);flash(AREAS[areaI].name,(depth?'Depth '+(depth+1)+' · ':'')+'Level '+(lvlI+1)+' of 2',2000)}else{phase='boss';show('pickbar',false);spawnBoss()}}
 function levelDone(){if(lvlI<2){phase='gate';show('pickbar',false);spawnGate()}}
